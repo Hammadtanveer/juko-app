@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.*
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.components.JukoButton
@@ -37,6 +38,7 @@ import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
@@ -47,8 +49,10 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
         val drawerController = LocalDrawerController.current
+        val bookingRepository = koinInject<BookingRepository>()
+        val rideRepository = koinInject<RideRepository>()
 
-        val activeTabFromManager by RideStateManager.selectedRidesTab.collectAsState()
+        val activeTabFromManager by bookingRepository.selectedRidesTab.collectAsState()
         // 0: PUBLISH, 1: REQUEST / BOOKING, 2: HISTORY (Default is 0: PUBLISH)
         var selectedTab by remember { mutableStateOf(initialTab) }
 
@@ -56,11 +60,11 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             selectedTab = activeTabFromManager
         }
 
-        // Reactive State from RideStateManager
-        val bookingsList by RideStateManager.customerBookings.collectAsState()
-        val publishedList by RideStateManager.publishedRides.collectAsState()
-        val requestsList by RideStateManager.bookingRequests.collectAsState()
-        val historyList by RideStateManager.rideHistory.collectAsState()
+        // Reactive State from Repositories
+        val bookingsList by bookingRepository.customerBookings.collectAsState()
+        val publishedList by rideRepository.publishedRides.collectAsState()
+        val requestsList by bookingRepository.bookingRequests.collectAsState()
+        val historyList by bookingRepository.rideHistory.collectAsState()
 
         // Modals & Dialogs State
         var selectedRideForPassengers by remember { mutableStateOf<PublishedRideModel?>(null) }
@@ -160,7 +164,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 selected = selectedTab == 0,
                                 onClick = {
                                     selectedTab = 0
-                                    RideStateManager.selectRidesTab(0)
+                                    bookingRepository.selectRidesTab(0)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -170,7 +174,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 selected = selectedTab == 1,
                                 onClick = {
                                     selectedTab = 1
-                                    RideStateManager.selectRidesTab(1)
+                                    bookingRepository.selectRidesTab(1)
                                 },
                                 modifier = Modifier.weight(1.35f)
                             )
@@ -179,7 +183,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 selected = selectedTab == 2,
                                 onClick = {
                                     selectedTab = 2
-                                    RideStateManager.selectRidesTab(2)
+                                    bookingRepository.selectRidesTab(2)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -228,8 +232,8 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                         },
                                         onViewPassengers = { selectedRideForPassengers = ride },
                                         onDelete = {
-                                            RideStateManager.deletePublishedRide(ride.id)
                                             coroutineScope.launch {
+                                                rideRepository.deletePublishedRide(ride.id)
                                                 snackbarHostState.showSnackbar("Published ride removed")
                                             }
                                         }
@@ -282,14 +286,14 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                                 )
                                             },
                                             onAccept = {
-                                                RideStateManager.acceptRequest(request.id)
                                                 coroutineScope.launch {
+                                                    bookingRepository.acceptRequest(request.id)
                                                     snackbarHostState.showSnackbar("Booking accepted for ${request.passengerName}!")
                                                 }
                                             },
                                             onReject = {
-                                                RideStateManager.rejectRequest(request.id)
                                                 coroutineScope.launch {
+                                                    bookingRepository.rejectRequest(request.id)
                                                     snackbarHostState.showSnackbar("Request declined")
                                                 }
                                             }
@@ -324,8 +328,8 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                                 )
                                             },
                                             onCancel = {
-                                                RideStateManager.cancelBooking(booking.id)
                                                 coroutineScope.launch {
+                                                    bookingRepository.cancelBooking(booking.id)
                                                     snackbarHostState.showSnackbar("Booking cancelled successfully")
                                                 }
                                             },
@@ -431,9 +435,10 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                 isReviewingDriver = reviewTargetRide!!.userRole == "PASSENGER",
                 onDismiss = { reviewTargetRide = null },
                 onSubmit = { rating, comment ->
-                    RideStateManager.submitReview(reviewTargetRide!!.id, rating, comment)
+                    val targetId = reviewTargetRide!!.id
                     reviewTargetRide = null
                     coroutineScope.launch {
+                        bookingRepository.submitReview(targetId, rating, comment)
                         snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
                     }
                 }
@@ -822,6 +827,8 @@ private fun HistorySection(
 ) {
     val navigator = LocalNavigator.currentOrThrow
     val spacing = LocalSpacing.current
+    val rideRepository = koinInject<RideRepository>()
+    val bookingRepository = koinInject<BookingRepository>()
     val filteredHistory = when (statusFilter) {
         "Completed" -> historyList.filter { it.status == "Completed" }
         "Cancelled" -> historyList.filter { it.status == "Cancelled" }
@@ -875,12 +882,12 @@ private fun HistorySection(
                 isPassengerView = historyItem.userRole == "PASSENGER",
                 onClick = {
                     if (historyItem.userRole == "DRIVER") {
-                        val published = RideStateManager.publishedRides.value.find { it.id == historyItem.id }
+                        val published = rideRepository.publishedRides.value.find { it.id == historyItem.id }
                         if (published != null) {
                             navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(published.id))
                         }
                     } else {
-                        val booking = RideStateManager.customerBookings.value.find { it.id == historyItem.id }
+                        val booking = bookingRepository.customerBookings.value.find { it.id == historyItem.id }
                         if (booking != null) {
                             navigator.push(BookedRideDetailScreen(booking.id))
                         }

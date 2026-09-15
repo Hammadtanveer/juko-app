@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.components.JukoButton
@@ -35,6 +36,7 @@ import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 /**
  * Dedicated Ride Details Screen for Confirmed Passenger Bookings.
@@ -52,9 +54,11 @@ data class BookedRideDetailScreen(
         val scrollState = rememberScrollState()
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
+        val bookingRepository = koinInject<BookingRepository>()
+        val rideRepository = koinInject<RideRepository>()
 
-        val bookingsList by RideStateManager.customerBookings.collectAsState()
-        val publishedRides by RideStateManager.publishedRides.collectAsState()
+        val bookingsList by bookingRepository.customerBookings.collectAsState()
+        val publishedRides by rideRepository.publishedRides.collectAsState()
         val booking = bookingsList.find { it.id == bookingId }
 
         var showCancelDialog by remember { mutableStateOf(false) }
@@ -287,58 +291,6 @@ data class BookedRideDetailScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = Color(0xFF737685)
                                     )
-                                }
-                            }
-
-                            // Boarding Passcode PIN Box
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFF1F5FE),
-                                border = BorderStroke(1.dp, Color(0xFFD0DCFF))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.Pin,
-                                                contentDescription = null,
-                                                tint = primaryBlue,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "BOARDING PIN (OTP)",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = primaryBlue
-                                            )
-                                        }
-                                        Text(
-                                            text = "Share with driver at pickup",
-                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                            color = Color(0xFF737685)
-                                        )
-                                    }
-
-                                    Surface(
-                                        color = primaryBlue,
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = booking.boardingPin,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                            style = MaterialTheme.typography.titleMedium.copy(letterSpacing = 2.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
                                 }
                             }
 
@@ -613,7 +565,6 @@ data class BookedRideDetailScreen(
                             AmenityItem(icon = Icons.Outlined.VerifiedUser, label = "Verified Driver Profile & Vehicle")
                             AmenityItem(icon = Icons.Outlined.Roofing, label = "Roof Rail / Luggage Carrier Available")
                             AmenityItem(icon = Icons.Outlined.Payments, label = "Pay ₹${booking.totalFare} directly to driver via Cash or UPI")
-                            AmenityItem(icon = Icons.Outlined.Lock, label = "Secure Boarding Verification with PIN ${booking.boardingPin}")
                         }
                     }
                 }
@@ -657,8 +608,8 @@ data class BookedRideDetailScreen(
                     Button(
                         onClick = {
                             showCancelDialog = false
-                            RideStateManager.cancelBooking(booking.id)
                             coroutineScope.launch {
+                                bookingRepository.cancelBooking(booking.id)
                                 snackbarHostState.showSnackbar("Booking cancelled successfully")
                             }
                             navigator.pop()

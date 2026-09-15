@@ -12,5 +12,5 @@ val postRideModule = module {
     single<PlacesAutocompleteService> { DefaultPlacesAutocompleteService() }
     single<PostRideRepository> { FakePostRideRepository() }
     factory { PublishRideUseCase(get()) }
-    factory { PostRideViewModel(get(), get()) }
+    factory { PostRideViewModel(get(), get(), get()) }
 }

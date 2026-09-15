@@ -1,5 +1,6 @@
 package com.juko.app.feature.auth.di
 
+import com.juko.app.feature.auth.data.repository.AuthRepositoryImpl
 import com.juko.app.feature.auth.data.repository.FakeAuthRepository
 import com.juko.app.feature.auth.domain.repository.AuthRepository
 import com.juko.app.feature.auth.domain.usecase.*
@@ -9,8 +10,8 @@ import com.juko.app.feature.auth.presentation.signup.SignupViewModel
 import org.koin.dsl.module
 
 val authModule = module {
-    // Repository - Using Fake for now as per user request
-    single<AuthRepository> { FakeAuthRepository(get()) }
+    // Primary API Repository
+    single<AuthRepository> { AuthRepositoryImpl(get(), get(), get()) }
 
     // UseCases
     factory { LoginUseCase(get()) }

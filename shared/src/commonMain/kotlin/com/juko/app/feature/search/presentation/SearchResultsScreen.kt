@@ -25,13 +25,15 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.RideRepository
+import com.juko.app.core.domain.repository.SearchRepository
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
+import org.koin.compose.koinInject
 
 data class SearchResultsScreen(
     val origin: String = "Delhi",
@@ -44,18 +46,21 @@ data class SearchResultsScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
+        val searchRepository = koinInject<SearchRepository>()
+        val rideRepository = koinInject<RideRepository>()
 
         var selectedSortOption by remember { mutableStateOf(SearchSortOption.EARLIEST_DEPARTURE) }
         var verifiedProfileOnly by remember { mutableStateOf(false) }
         var showFilterDialog by remember { mutableStateOf(false) }
 
         val primaryBlue = Color(0xFF0052CC)
-        val publishedRidesState by RideStateManager.publishedRides.collectAsState()
+        val publishedRidesState by rideRepository.publishedRides.collectAsState()
         var currentOrigin by remember { mutableStateOf(origin) }
         var currentDestination by remember { mutableStateOf(destination) }
 
-        val rawResults = remember(publishedRidesState, currentOrigin, currentDestination) {
-            RideStateManager.searchRides(currentOrigin, currentDestination)
+        var rawResults by remember { mutableStateOf<List<SearchRideItem>>(emptyList()) }
+        LaunchedEffect(publishedRidesState, currentOrigin, currentDestination) {
+            rawResults = searchRepository.searchRidesSync(currentOrigin, currentDestination)
         }
 
         val searchResults = remember(rawResults, selectedSortOption, verifiedProfileOnly) {

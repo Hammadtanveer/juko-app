@@ -28,7 +28,7 @@ import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoGhostButton
 import com.juko.app.core.presentation.components.LocationAutocompleteRow
@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import org.koin.compose.koinInject
 
 class PostRideRouteScreen : Screen {
     @Composable
@@ -52,6 +53,7 @@ class PostRideRouteScreen : Screen {
         val scrollState = rememberScrollState()
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
+        val bookingRepository = koinInject<BookingRepository>()
 
         var showIncompleteProfileDialog by remember { mutableStateOf(false) }
 
@@ -66,7 +68,7 @@ class PostRideRouteScreen : Screen {
                     }
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         viewModel.onEvent(PostRideEvent.ResetForm)
-                        RideStateManager.selectRidesTab(0)
+                        bookingRepository.selectRidesTab(0)
                         tabNavigator.current = YourRidesTab
                     }
                     else -> {}

@@ -16,7 +16,7 @@ data class CustomerBookingModel(
     val vehicleName: String,
     val seatsBooked: Int,
     val totalFare: Int,
-    val boardingPin: String = "4829",
+    val boardingPin: String = "",
     val status: String = "Confirmed"
 )
 

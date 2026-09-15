@@ -23,8 +23,9 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.model.CustomerBookingModel
+import org.koin.compose.koinInject
 import com.juko.app.core.model.RouteHelper
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.RouteLocationState
@@ -49,6 +50,7 @@ data class RideDetailsScreen(
         val spacing = LocalSpacing.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
+        val bookingRepository = koinInject<BookingRepository>()
 
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
@@ -177,19 +179,19 @@ data class RideDetailsScreen(
                                     showAuthRequiredDialog = true
                                     return@Button
                                 }
-                                val result = RideStateManager.bookRide(
-                                    rideId = ride.id,
-                                    pickupStopIndex = selectedPickupIndex,
-                                    seats = selectedSeats,
-                                    isFrontSeat = isFrontSeatSelected,
-                                    isWindowSeat = isWindowSeatSelected,
-                                    passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value ?: "Alex Rivera"
-                                )
-                                result.onSuccess { booking ->
-                                    confirmedBooking = booking
-                                    showBookingSuccessDialog = true
-                                }.onFailure { error ->
-                                    coroutineScope.launch {
+                                coroutineScope.launch {
+                                    val result = bookingRepository.bookRide(
+                                        rideId = ride.id,
+                                        pickupStopIndex = selectedPickupIndex,
+                                        seats = selectedSeats,
+                                        isFrontSeat = isFrontSeatSelected,
+                                        isWindowSeat = isWindowSeatSelected,
+                                        passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value ?: "Alex Rivera"
+                                    )
+                                    result.onSuccess { booking ->
+                                        confirmedBooking = booking
+                                        showBookingSuccessDialog = true
+                                    }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.message ?: "Booking failed")
                                     }
                                 }
@@ -270,7 +272,7 @@ data class RideDetailsScreen(
                                     color = primaryBlue
                                 )
                                 Text(
-                                    text = "Tap a stop below to choose your pickup location. Travel is forward-only.",
+                                    text = "Tap any stop below to choose your pickup location.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFF737685)
                                 )
@@ -284,7 +286,7 @@ data class RideDetailsScreen(
                                         stateItem = stateItem,
                                         isLast = isLast,
                                         onSelect = {
-                                            if (!stateItem.location.isDestination && !stateItem.isDisabled) {
+                                            if (!stateItem.location.isDestination) {
                                                 selectedPickupIndex = index
                                             }
                                         }
@@ -662,7 +664,7 @@ private fun BoardingStopTimelineRow(
     val trackColor = if (stateItem.isDisabled) Color(0xFFE0E0E0) else Color(0xFFD0DCFF)
 
     val isDestination = loc.isDestination
-    val isClickable = !isDestination && !stateItem.isDisabled
+    val isClickable = !isDestination && !stateItem.isSelected
 
     Row(
         modifier = Modifier

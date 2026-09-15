@@ -25,7 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.presentation.components.JukoButton
@@ -34,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import org.koin.compose.koinInject
 
 /**
  * Screen to edit an existing published ride when no seats have been booked yet.
@@ -48,8 +49,9 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         val coroutineScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         val primaryBlue = Color(0xFF0052CC)
+        val rideRepository = koinInject<RideRepository>()
 
-        val publishedList by RideStateManager.publishedRides.collectAsState()
+        val publishedList by rideRepository.publishedRides.collectAsState()
         val ride = remember(publishedList, rideId) {
             publishedList.find { it.id == rideId }
         }
@@ -405,19 +407,20 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                     return@JukoButton
                                 }
 
-                                RideStateManager.updatePublishedRide(
-                                    rideId = ride.id,
-                                    origin = origin.trim(),
-                                    destination = destination.trim(),
-                                    intermediateStops = intermediateStops,
-                                    departureDate = departureDate,
-                                    departureTime = departureTime,
-                                    totalSeats = totalSeats,
-                                    pricePerSeat = priceInt,
-                                    destinationPrices = destinationPrices
-                                )
-
-                                navigator.pop()
+                                coroutineScope.launch {
+                                    rideRepository.updatePublishedRide(
+                                        rideId = ride.id,
+                                        origin = origin.trim(),
+                                        destination = destination.trim(),
+                                        intermediateStops = intermediateStops,
+                                        departureDate = departureDate,
+                                        departureTime = departureTime,
+                                        totalSeats = totalSeats,
+                                        pricePerSeat = priceInt,
+                                        destinationPrices = destinationPrices
+                                    )
+                                    navigator.pop()
+                                }
                             },
                             modifier = Modifier.weight(1.5f).height(50.dp),
                             shape = RoundedCornerShape(12.dp)

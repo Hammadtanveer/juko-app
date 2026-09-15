@@ -198,7 +198,28 @@ data class ProfileScreen(
                             JukoAvatar(
                                 imageUrl = avatarUrl,
                                 size = 120.dp,
-                                modifier = Modifier.border(4.dp, Color.White, CircleShape)
+                                modifier = Modifier
+                                    .border(4.dp, Color.White, CircleShape)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        navigator.push(
+                                            PublicUserProfileScreen(
+                                                userName = fullName.ifBlank { "Alexander Mitchell" },
+                                                userAvatar = avatarUrl,
+                                                role = ProfileRole.DRIVER,
+                                                rating = 4.8,
+                                                ridesCount = 124,
+                                                bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
+                                                memberSince = "Member since Jan 2024",
+                                                phoneVerified = true,
+                                                idVerified = true,
+                                                emailVerified = true,
+                                                vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
+                                                vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                                isOwnProfile = true
+                                            )
+                                        )
+                                    }
                             )
                             IconButton(
                                 onClick = {
