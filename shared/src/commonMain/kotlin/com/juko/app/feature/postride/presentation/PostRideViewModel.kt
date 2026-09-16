@@ -2,7 +2,7 @@ package com.juko.app.feature.postride.presentation
 
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.core.location.PlacesAutocompleteService
@@ -23,7 +23,8 @@ import kotlinx.datetime.toLocalDateTime
 
 class PostRideViewModel(
     private val publishRideUseCase: PublishRideUseCase,
-    private val placesAutocompleteService: PlacesAutocompleteService
+    private val placesAutocompleteService: PlacesAutocompleteService,
+    private val rideRepository: RideRepository
 ) : ScreenModel {
 
     private val _state = MutableStateFlow(PostRideState())
@@ -280,22 +281,22 @@ class PostRideViewModel(
             is PostRideEvent.Submit -> performPublish()
             is PostRideEvent.ResetForm -> resetForm()
             is PostRideEvent.SaveDraft -> {
-                val published = RideStateManager.publishRide(
-                    origin = _state.value.origin,
-                    destination = _state.value.destination,
-                    stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
-                    departureDate = _state.value.departureDate,
-                    departureTime = _state.value.departureTime,
-                    totalSeats = _state.value.availableSeats,
-                    pricePerSeat = _state.value.pricePerSeat,
-                    destinationPrices = _state.value.destinationPrices,
-                    vehicleName = _state.value.vehicleName,
-                    isDraft = true,
-                    originLocation = _state.value.originLocation,
-                    destinationLocation = _state.value.destinationLocation,
-                    pickupLocations = _state.value.pickupPoints
-                )
                 screenModelScope.launch {
+                    val published = rideRepository.publishRide(
+                        origin = _state.value.origin,
+                        destination = _state.value.destination,
+                        stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
+                        departureDate = _state.value.departureDate,
+                        departureTime = _state.value.departureTime,
+                        totalSeats = _state.value.availableSeats,
+                        pricePerSeat = _state.value.pricePerSeat,
+                        destinationPrices = _state.value.destinationPrices,
+                        vehicleName = _state.value.vehicleName,
+                        isDraft = true,
+                        originLocation = _state.value.originLocation,
+                        destinationLocation = _state.value.destinationLocation,
+                        pickupLocations = _state.value.pickupPoints
+                    )
                     _effect.send(PostRideSideEffect.ShowToast("Draft saved successfully!"))
                     _effect.send(PostRideSideEffect.NavigateToPublishedDetail(published.id))
                 }
@@ -380,7 +381,7 @@ class PostRideViewModel(
         screenModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
 
-            val publishedRide = RideStateManager.publishRide(
+            val publishedRide = rideRepository.publishRide(
                 origin = _state.value.origin,
                 destination = _state.value.destination,
                 stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },

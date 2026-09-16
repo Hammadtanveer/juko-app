@@ -15,18 +15,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
+import org.koin.compose.koinInject
 
 class PostRideDetailsScreen(private val sharedViewModel: PostRideViewModel) : Screen {
     @Composable
@@ -36,6 +40,7 @@ class PostRideDetailsScreen(private val sharedViewModel: PostRideViewModel) : Sc
         val tabNavigator = LocalTabNavigator.current
         val spacing = LocalSpacing.current
         val scrollState = rememberScrollState()
+        val bookingRepository = koinInject<BookingRepository>()
 
         LaunchedEffect(Unit) {
             sharedViewModel.effect.collect { effect ->
@@ -47,7 +52,7 @@ class PostRideDetailsScreen(private val sharedViewModel: PostRideViewModel) : Sc
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         sharedViewModel.onEvent(PostRideEvent.ResetForm)
                         navigator.popUntilRoot()
-                        RideStateManager.selectRidesTab(0)
+                        bookingRepository.selectRidesTab(0)
                         tabNavigator.current = YourRidesTab
                     }
                     is PostRideSideEffect.ShowError -> { /* Show error */ }
@@ -380,11 +385,34 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("WHOLE CAR PRICE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
                     OutlinedTextField(
-                        value = "₹${state.wholeCarPrice}",
-                        onValueChange = { 
-                            val newVal = it.replace(Regex("[^0-9]"), "").toIntOrNull() ?: 0
+                        value = if (state.wholeCarPrice == 0) "" else state.wholeCarPrice.toString(),
+                        onValueChange = { input ->
+                            val digitsOnly = input.filter { it.isDigit() }.take(6)
+                            val newVal = digitsOnly.toIntOrNull() ?: 0
                             onEvent(PostRideEvent.WholeCarPriceChanged(newVal))
                         },
+                        prefix = {
+                            Text(
+                                "₹ ",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1E1E1E)
+                                )
+                            )
+                        },
+                        placeholder = {
+                            Text(
+                                "0",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = Color(0xFFB0B3C1)
+                                )
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                         shape = RoundedCornerShape(12.dp)

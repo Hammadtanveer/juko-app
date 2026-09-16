@@ -1,16 +1,33 @@
 package com.juko.app.di
 
-import com.juko.app.core.data.InMemoryTokenManager
+import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.TokenManager
+import com.juko.app.core.data.createPersistentTokenManager
+import com.juko.app.core.data.repository.BookingRepositoryImpl
+import com.juko.app.core.data.repository.RideRepositoryImpl
+import com.juko.app.core.data.repository.SearchRepositoryImpl
+import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.domain.repository.RideRepository
+import com.juko.app.core.domain.repository.SearchRepository
+import com.juko.app.core.network.createJson
+import com.juko.app.core.network.createPlatformHttpClient
 import com.juko.app.feature.auth.di.authModule
 import com.juko.app.feature.postride.di.postRideModule
 import org.koin.dsl.module
 
 val coreModule = module {
-    single<TokenManager> { InMemoryTokenManager() }
-    // ApiClient will be added to DI after Ktor is added to shared module
+    single { AppConfig }
+    single { createJson() }
+    single<TokenManager> { createPersistentTokenManager() }
+    single { createPlatformHttpClient(json = get(), tokenManager = get()) }
+}
+
+val repositoryModule = module {
+    single<SearchRepository> { SearchRepositoryImpl(httpClient = get(), appConfig = get()) }
+    single<RideRepository> { RideRepositoryImpl(httpClient = get(), appConfig = get()) }
+    single<BookingRepository> { BookingRepositoryImpl(httpClient = get(), appConfig = get()) }
 }
 
 val appModule = module {
-    includes(coreModule, authModule, postRideModule)
+    includes(coreModule, repositoryModule, authModule, postRideModule)
 }

@@ -1,0 +1,78 @@
+﻿package com.juko.app.core.domain.repository
+
+import com.juko.app.core.model.BookingRequestModel
+import com.juko.app.core.model.CustomerBookingModel
+import com.juko.app.core.model.HistoryRideModel
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Domain repository for managing passenger bookings, incoming requests, and ride history.
+ */
+interface BookingRepository {
+    /**
+     * Active bookings booked by the current passenger.
+     */
+    val customerBookings: StateFlow<List<CustomerBookingModel>>
+
+    /**
+     * Pending booking requests awaiting driver action.
+     */
+    val bookingRequests: StateFlow<List<BookingRequestModel>>
+
+    /**
+     * Past completed and cancelled ride history.
+     */
+    val rideHistory: StateFlow<List<HistoryRideModel>>
+
+    /**
+     * Active sub-tab in MyRidesScreen (0: PUBLISH, 1: REQUEST/BOOKING, 2: HISTORY).
+     */
+    val selectedRidesTab: StateFlow<Int>
+
+    /**
+     * Select active sub-tab in MyRidesScreen.
+     */
+    fun selectRidesTab(tabIndex: Int)
+
+    /**
+     * Fetch customer bookings.
+     */
+    suspend fun getCustomerBookings(): List<CustomerBookingModel>
+
+    /**
+     * Retrieve a booking by ID.
+     */
+    suspend fun getBookingById(bookingId: String): CustomerBookingModel?
+
+    /**
+     * Book seats on a published ride.
+     */
+    suspend fun bookRide(
+        rideId: String,
+        pickupStopIndex: Int,
+        seats: Int,
+        isFrontSeat: Boolean = false,
+        isWindowSeat: Boolean = false,
+        passengerName: String = "Alex Rivera"
+    ): Result<CustomerBookingModel>
+
+    /**
+     * Cancel an existing customer booking.
+     */
+    suspend fun cancelBooking(bookingId: String): Boolean
+
+    /**
+     * Accept a pending booking request.
+     */
+    suspend fun acceptRequest(requestId: String): Boolean
+
+    /**
+     * Reject a pending booking request.
+     */
+    suspend fun rejectRequest(requestId: String): Boolean
+
+    /**
+     * Submit a rating and review for a completed ride.
+     */
+    suspend fun submitReview(rideId: String, rating: Int, comment: String): Boolean
+}

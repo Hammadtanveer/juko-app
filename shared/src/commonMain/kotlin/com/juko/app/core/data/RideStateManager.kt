@@ -113,7 +113,6 @@ object RideStateManager {
         val totalFare = (pricePerSeat * seats) + extraCost
 
         val newBookingId = "bk_${(1000..9999).random()}"
-        val pin = (1000..9999).random().toString()
 
         val booking = CustomerBookingModel(
             id = newBookingId,
@@ -129,7 +128,6 @@ object RideStateManager {
             vehicleName = ride?.vehicleName ?: "Swift Dzire",
             seatsBooked = seats,
             totalFare = totalFare,
-            boardingPin = pin,
             status = "Confirmed"
         )
 
@@ -242,6 +240,13 @@ object RideStateManager {
 
         _publishedRides.update { listOf(newRide) + it }
         return newRide
+    }
+
+    /**
+     * Retrieve a customer booking by ID.
+     */
+    fun getBookingById(bookingId: String): CustomerBookingModel? {
+        return _customerBookings.value.find { it.id == bookingId }
     }
 
     /**
@@ -576,7 +581,6 @@ object RideStateManager {
                 vehicleName = "Swift Dzire",
                 seatsBooked = 2,
                 totalFare = 740,
-                boardingPin = "7419",
                 status = "Confirmed"
             )
         )

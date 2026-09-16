@@ -21,11 +21,12 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
+import org.koin.compose.koinInject
 
 /**
  * Step 3: Review & Publish Screen
@@ -44,6 +45,7 @@ class PostRideReviewScreen(
         val tabNavigator = LocalTabNavigator.current
         val spacing = LocalSpacing.current
         val scrollState = rememberScrollState()
+        val bookingRepository = koinInject<BookingRepository>()
 
         LaunchedEffect(Unit) {
             sharedViewModel.effect.collect { effect ->
@@ -55,7 +57,7 @@ class PostRideReviewScreen(
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         sharedViewModel.onEvent(PostRideEvent.ResetForm)
                         navigator.popUntilRoot()
-                        RideStateManager.selectRidesTab(0)
+                        bookingRepository.selectRidesTab(0)
                         tabNavigator.current = YourRidesTab
                     }
                     is PostRideSideEffect.ShowError -> { /* Handled via snackbar/state */ }

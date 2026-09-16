@@ -48,8 +48,8 @@ object RouteHelper {
             RouteLocationState(
                 location = loc,
                 isSelected = index == safeIndex,
-                isAvailable = index >= safeIndex,
-                isDisabled = index < safeIndex
+                isAvailable = !loc.isDestination,
+                isDisabled = false
             )
         }
     }

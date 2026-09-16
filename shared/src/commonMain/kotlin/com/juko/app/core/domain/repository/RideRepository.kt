@@ -1,0 +1,64 @@
+﻿package com.juko.app.core.domain.repository
+
+import com.juko.app.core.location.PlaceLocation
+import com.juko.app.core.model.PublishedRideModel
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Domain repository for managing driver's published rides.
+ */
+interface RideRepository {
+    /**
+     * Reactive state stream of all published rides for the active user.
+     */
+    val publishedRides: StateFlow<List<PublishedRideModel>>
+
+    /**
+     * Fetch all published rides.
+     */
+    suspend fun getPublishedRides(): List<PublishedRideModel>
+
+    /**
+     * Retrieve a specific published ride by its ID.
+     */
+    suspend fun getRideById(rideId: String): PublishedRideModel?
+
+    /**
+     * Publish a new ride (or save as draft).
+     */
+    suspend fun publishRide(
+        origin: String,
+        destination: String,
+        stops: List<String>,
+        departureDate: String = "Today",
+        departureTime: String = "08:00 AM",
+        totalSeats: Int = 4,
+        pricePerSeat: Int = 450,
+        destinationPrices: Map<String, Int> = emptyMap(),
+        vehicleName: String = "Swift Dzire",
+        isDraft: Boolean = false,
+        originLocation: PlaceLocation? = null,
+        destinationLocation: PlaceLocation? = null,
+        pickupLocations: List<PlaceLocation> = emptyList()
+    ): PublishedRideModel
+
+    /**
+     * Update an existing published ride's details.
+     */
+    suspend fun updatePublishedRide(
+        rideId: String,
+        origin: String? = null,
+        destination: String? = null,
+        intermediateStops: List<String>? = null,
+        departureDate: String? = null,
+        departureTime: String? = null,
+        totalSeats: Int? = null,
+        pricePerSeat: Int? = null,
+        destinationPrices: Map<String, Int>? = null
+    ): Boolean
+
+    /**
+     * Delete or cancel a published ride.
+     */
+    suspend fun deletePublishedRide(rideId: String): Boolean
+}

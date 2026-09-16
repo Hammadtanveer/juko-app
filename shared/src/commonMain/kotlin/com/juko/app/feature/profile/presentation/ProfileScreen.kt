@@ -65,8 +65,6 @@ data class ProfileScreen(
         val drawerController = LocalDrawerController.current
 
         val primaryBlue = Color(0xFF0052CC)
-        val onlineGreen = Color(0xFF006844)
-        val onlineGreenBg = Color(0xFF82F9BE)
 
         var fullName by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) }
         var email by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email) }
@@ -135,29 +133,30 @@ data class ProfileScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                         ) {
-                            // Online Status Pill
-                            Surface(
-                                color = onlineGreenBg,
-                                shape = RoundedCornerShape(percent = 50)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(onlineGreen)
+                            IconButton(onClick = {
+                                navigator.push(
+                                    PublicUserProfileScreen(
+                                        userName = fullName.ifBlank { "Alexander Mitchell" },
+                                        userAvatar = avatarUrl,
+                                        role = ProfileRole.DRIVER,
+                                        rating = 4.8,
+                                        ridesCount = 124,
+                                        bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
+                                        memberSince = "Member since Jan 2024",
+                                        phoneVerified = true,
+                                        idVerified = true,
+                                        emailVerified = true,
+                                        vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
+                                        vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                        isOwnProfile = true
                                     )
-                                    Text(
-                                        text = "Online",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = onlineGreen
-                                    )
-                                }
+                                )
+                            }) {
+                                Icon(
+                                    Icons.Outlined.Visibility,
+                                    contentDescription = "View Public Profile",
+                                    tint = primaryBlue
+                                )
                             }
 
                             IconButton(onClick = {
@@ -199,7 +198,28 @@ data class ProfileScreen(
                             JukoAvatar(
                                 imageUrl = avatarUrl,
                                 size = 120.dp,
-                                modifier = Modifier.border(4.dp, Color.White, CircleShape)
+                                modifier = Modifier
+                                    .border(4.dp, Color.White, CircleShape)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        navigator.push(
+                                            PublicUserProfileScreen(
+                                                userName = fullName.ifBlank { "Alexander Mitchell" },
+                                                userAvatar = avatarUrl,
+                                                role = ProfileRole.DRIVER,
+                                                rating = 4.8,
+                                                ridesCount = 124,
+                                                bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
+                                                memberSince = "Member since Jan 2024",
+                                                phoneVerified = true,
+                                                idVerified = true,
+                                                emailVerified = true,
+                                                vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
+                                                vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                                isOwnProfile = true
+                                            )
+                                        )
+                                    }
                             )
                             IconButton(
                                 onClick = {
@@ -232,7 +252,27 @@ data class ProfileScreen(
                 // Ratings & Rides Card
                 item {
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                navigator.push(
+                                    PublicUserProfileScreen(
+                                        userName = fullName.ifBlank { "Alexander Mitchell" },
+                                        userAvatar = avatarUrl,
+                                        role = ProfileRole.DRIVER,
+                                        rating = 4.8,
+                                        ridesCount = 124,
+                                        bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
+                                        memberSince = "Member since Jan 2024",
+                                        phoneVerified = true,
+                                        idVerified = true,
+                                        emailVerified = true,
+                                        vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
+                                        vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                        isOwnProfile = true
+                                    )
+                                )
+                            },
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White,
                         shadowElevation = 1.dp,
@@ -264,17 +304,45 @@ data class ProfileScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Surface(
-                                color = Color(0xFFE0E8FF),
-                                shape = RoundedCornerShape(percent = 50)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Member since Jan 2024",
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Surface(
+                                    color = Color(0xFFE0E8FF),
+                                    shape = RoundedCornerShape(percent = 50)
+                                ) {
+                                    Text(
+                                        text = "Member since Jan 2024",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                Surface(
+                                    color = Color(0xFFF0F4FF),
+                                    shape = RoundedCornerShape(percent = 50)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Visibility,
+                                            contentDescription = null,
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                        Text(
+                                            text = "View Public Profile",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = primaryBlue,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

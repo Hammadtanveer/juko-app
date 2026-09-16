@@ -4,5 +4,20 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>Juko needs camera access to capture driver license and vehicle documents.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Juko needs photo library access to upload driver license and vehicle documents.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Juko needs permission to save ride receipts and documents to your photo library.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Juko needs your location to suggest nearby pickup and drop-off stations.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Juko needs your location to track rides and calculate routes in real time.</string>
 </dict>
 </plist>

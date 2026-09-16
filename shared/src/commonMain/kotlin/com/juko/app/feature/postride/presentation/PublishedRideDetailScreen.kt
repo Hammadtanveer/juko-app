@@ -20,12 +20,14 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 /**
  * Dedicated Full Screen details for a Published Ride.
@@ -45,8 +47,10 @@ class PublishedRideDetailScreen(
         val scrollState = rememberScrollState()
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
+        val rideRepository = koinInject<RideRepository>()
+        val bookingRepository = koinInject<BookingRepository>()
 
-        val publishedList by RideStateManager.publishedRides.collectAsState()
+        val publishedList by rideRepository.publishedRides.collectAsState()
         val ride = publishedList.find { it.id == rideId }
 
         val primaryBlue = Color(0xFF0052CC)
@@ -69,7 +73,7 @@ class PublishedRideDetailScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = {
-                                RideStateManager.selectRidesTab(0)
+                                bookingRepository.selectRidesTab(0)
                                 tabNavigator.current = YourRidesTab
                                 if (navigator.canPop) {
                                     navigator.popUntilRoot()
@@ -133,10 +137,10 @@ class PublishedRideDetailScreen(
                         OutlinedButton(
                             onClick = {
                                 if (ride != null) {
-                                    RideStateManager.deletePublishedRide(ride.id)
                                     coroutineScope.launch {
+                                        rideRepository.deletePublishedRide(ride.id)
                                         snackbarHostState.showSnackbar("Ride cancelled")
-                                        RideStateManager.selectRidesTab(0)
+                                        bookingRepository.selectRidesTab(0)
                                         tabNavigator.current = YourRidesTab
                                         navigator.popUntilRoot()
                                     }
@@ -152,7 +156,7 @@ class PublishedRideDetailScreen(
                         JukoButton(
                             text = "Back to Rides",
                             onClick = {
-                                RideStateManager.selectRidesTab(0)
+                                bookingRepository.selectRidesTab(0)
                                 tabNavigator.current = YourRidesTab
                                 navigator.popUntilRoot()
                             },

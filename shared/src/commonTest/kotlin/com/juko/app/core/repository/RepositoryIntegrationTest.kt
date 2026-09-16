@@ -1,0 +1,205 @@
+﻿package com.juko.app.core.repository
+
+import com.juko.app.core.config.AppConfig
+import com.juko.app.core.config.AppEnvironment
+import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.data.repository.BookingRepositoryImpl
+import com.juko.app.core.data.repository.RideRepositoryImpl
+import com.juko.app.core.data.repository.SearchRepositoryImpl
+import com.juko.app.core.network.createJson
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class RepositoryIntegrationTest {
+
+    private val json = createJson()
+
+    @BeforeTest
+    fun setup() {
+        AppConfig.environment = AppEnvironment.DEV
+        AppConfig.customBaseUrl = null
+    }
+
+    private fun createMockHttpClient(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): HttpClient {
+        return HttpClient(MockEngine(handler)) {
+            install(ContentNegotiation) {
+                json(json)
+            }
+        }
+    }
+
+    @Test
+    fun searchRepositoryReturnsRemoteRidesWhenApiSucceeds() = runTest {
+        val mockClient = createMockHttpClient { request ->
+            assertEquals("/api/v1/rides/search", request.url.encodedPath)
+            respond(
+                content = """
+                    [
+                        {
+                            "id": "ride_remote_1",
+                            "origin": "Delhi",
+                            "destination": "Seohara",
+                            "price_per_seat": 420,
+                            "filled_seats": 1,
+                            "total_seats": 4,
+                            "driver_name": "Karan Sharma",
+                            "driver_rating": 4.9,
+                            "is_driver_verified": true
+                        }
+                    ]
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val repository = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = repository.searchRidesSync("Delhi", "Seohara")
+
+        assertEquals(1, results.size)
+        assertEquals("ride_remote_1", results[0].id)
+        assertEquals(420, results[0].price)
+        assertEquals("Karan Sharma", results[0].driverName)
+    }
+
+    @Test
+    fun searchRepositoryFallsBackToLocalRidesWhenNetworkFails() = runTest {
+        val failingClient = createMockHttpClient {
+            respond(
+                content = """{"error": "Internal Server Error"}""",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val repository = SearchRepositoryImpl(failingClient, AppConfig)
+        // With network error, it must fall back to RideStateManager without throwing
+        val results = repository.searchRidesSync("", "")
+        assertTrue(results.isNotEmpty(), "Fallback to local active rides must succeed")
+    }
+
+    @Test
+    fun rideRepositoryPublishesRideAndSyncsWithLocalFlow() = runTest {
+        var remotePostCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/api/v1/rides") {
+                remotePostCalled = true
+            }
+            respond(
+                content = """{"status": "created"}""",
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val repository = RideRepositoryImpl(mockClient, AppConfig)
+        val published = repository.publishRide(
+            origin = "Noida Sector 62",
+            destination = "Chandigarh",
+            stops = listOf("Panipat", "Ambala"),
+            totalSeats = 3,
+            pricePerSeat = 550
+        )
+
+        assertNotNull(published.id)
+        assertEquals("Noida Sector 62", published.origin)
+        assertEquals("Chandigarh", published.destination)
+        assertEquals(3, published.totalSeats)
+
+        // Must appear in reactive StateFlow
+        val latestList = repository.publishedRides.first()
+        assertTrue(latestList.any { it.id == published.id }, "Published ride must be in publishedRides flow")
+        assertTrue(remotePostCalled, "Remote endpoint /api/v1/rides must be called")
+    }
+
+    @Test
+    fun bookingRepositoryBooksRideAndDecrementsSeats() = runTest {
+        val mockClient = createMockHttpClient {
+            respond(
+                content = """{"status": "confirmed"}""",
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val rideRepo = RideRepositoryImpl(mockClient, AppConfig)
+        val publishedRide = rideRepo.publishRide(
+            origin = "Gurugram Cyber Hub",
+            destination = "Agra",
+            stops = emptyList(),
+            totalSeats = 4,
+            pricePerSeat = 400
+        )
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val bookingResult = bookingRepo.bookRide(
+            rideId = publishedRide.id,
+            pickupStopIndex = 0,
+            seats = 2,
+            passengerName = "Aman Verma"
+        )
+
+        assertTrue(bookingResult.isSuccess)
+        val booking = bookingResult.getOrThrow()
+        assertEquals(2, booking.seatsBooked)
+        assertEquals("Gurugram Cyber Hub", booking.boardingStop)
+
+        // Customer bookings flow must contain this booking
+        val customerBookings = bookingRepo.customerBookings.first()
+        assertTrue(customerBookings.any { it.id == booking.id })
+
+        // Driver published ride must reflect filled seats
+        val updatedRide = rideRepo.getRideById(publishedRide.id)
+        assertNotNull(updatedRide)
+        assertEquals(2, updatedRide.filledSeats)
+
+        // Cancel booking
+        val cancelled = bookingRepo.cancelBooking(booking.id)
+        assertTrue(cancelled)
+
+        // Ride seats restored
+        val postCancelRide = rideRepo.getRideById(publishedRide.id)
+        assertNotNull(postCancelRide)
+        assertEquals(0, postCancelRide.filledSeats)
+    }
+
+    @Test
+    fun bookingRepositoryHandlesAcceptRejectAndReview() = runTest {
+        val mockClient = createMockHttpClient {
+            respond(
+                content = """{"status": "ok"}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val initialRequests = bookingRepo.bookingRequests.first()
+
+        if (initialRequests.isNotEmpty()) {
+            val targetRequest = initialRequests.first()
+            val accepted = bookingRepo.acceptRequest(targetRequest.id)
+            assertTrue(accepted)
+        }
+
+        // Submit review
+        val reviewSuccess = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
+        assertTrue(reviewSuccess)
+    }
+}

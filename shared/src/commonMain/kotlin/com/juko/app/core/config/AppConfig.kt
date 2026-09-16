@@ -1,11 +1,36 @@
 package com.juko.app.core.config
 
 /**
+ * Supported runtime backend environments.
+ */
+enum class AppEnvironment(val defaultBaseUrl: String) {
+    DEV("https://dev-api.juko.app"),
+    STAGING("https://staging-api.juko.app"),
+    PROD("https://api.juko.app")
+}
+
+/**
  * Global application configuration.
- * The [googlePlacesApiKey] can be provided via local.properties (GOOGLE_PLACES_API_KEY)
- * or set at runtime.
+ * Configures API base URLs, environments, and service keys.
  */
 object AppConfig {
+
+    /**
+     * Active backend environment. Defaults to [AppEnvironment.DEV].
+     */
+    var environment: AppEnvironment = AppEnvironment.DEV
+
+    /**
+     * Custom override for base URL (e.g. for local testing via 10.0.2.2 or ngrok).
+     */
+    var customBaseUrl: String? = null
+
+    /**
+     * Active API Base URL.
+     */
+    val baseUrl: String
+        get() = customBaseUrl?.takeIf { it.isNotBlank() } ?: environment.defaultBaseUrl
+
     /**
      * Google Places API Key.
      * Initialized from BuildConfig on Android or can be set programmatically.

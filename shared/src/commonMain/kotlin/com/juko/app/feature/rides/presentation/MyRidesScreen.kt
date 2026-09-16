@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -25,7 +26,8 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.*
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.components.JukoButton
@@ -36,6 +38,7 @@ import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
@@ -46,8 +49,10 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
         val drawerController = LocalDrawerController.current
+        val bookingRepository = koinInject<BookingRepository>()
+        val rideRepository = koinInject<RideRepository>()
 
-        val activeTabFromManager by RideStateManager.selectedRidesTab.collectAsState()
+        val activeTabFromManager by bookingRepository.selectedRidesTab.collectAsState()
         // 0: PUBLISH, 1: REQUEST / BOOKING, 2: HISTORY (Default is 0: PUBLISH)
         var selectedTab by remember { mutableStateOf(initialTab) }
 
@@ -55,11 +60,11 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             selectedTab = activeTabFromManager
         }
 
-        // Reactive State from RideStateManager
-        val bookingsList by RideStateManager.customerBookings.collectAsState()
-        val publishedList by RideStateManager.publishedRides.collectAsState()
-        val requestsList by RideStateManager.bookingRequests.collectAsState()
-        val historyList by RideStateManager.rideHistory.collectAsState()
+        // Reactive State from Repositories
+        val bookingsList by bookingRepository.customerBookings.collectAsState()
+        val publishedList by rideRepository.publishedRides.collectAsState()
+        val requestsList by bookingRepository.bookingRequests.collectAsState()
+        val historyList by bookingRepository.rideHistory.collectAsState()
 
         // Modals & Dialogs State
         var selectedRideForPassengers by remember { mutableStateOf<PublishedRideModel?>(null) }
@@ -159,7 +164,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 selected = selectedTab == 0,
                                 onClick = {
                                     selectedTab = 0
-                                    RideStateManager.selectRidesTab(0)
+                                    bookingRepository.selectRidesTab(0)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -169,7 +174,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 selected = selectedTab == 1,
                                 onClick = {
                                     selectedTab = 1
-                                    RideStateManager.selectRidesTab(1)
+                                    bookingRepository.selectRidesTab(1)
                                 },
                                 modifier = Modifier.weight(1.35f)
                             )
@@ -178,7 +183,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 selected = selectedTab == 2,
                                 onClick = {
                                     selectedTab = 2
-                                    RideStateManager.selectRidesTab(2)
+                                    bookingRepository.selectRidesTab(2)
                                 },
                                 modifier = Modifier.weight(1f)
                             )
@@ -227,8 +232,8 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                         },
                                         onViewPassengers = { selectedRideForPassengers = ride },
                                         onDelete = {
-                                            RideStateManager.deletePublishedRide(ride.id)
                                             coroutineScope.launch {
+                                                rideRepository.deletePublishedRide(ride.id)
                                                 snackbarHostState.showSnackbar("Published ride removed")
                                             }
                                         }
@@ -266,15 +271,29 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                     items(requestsList) { request ->
                                         BookingRequestCard(
                                             request = request,
+                                            onPassengerClick = {
+                                                navigator.push(
+                                                    PublicUserProfileScreen(
+                                                        userName = request.passengerName,
+                                                        userAvatar = request.avatarUrl,
+                                                        role = ProfileRole.PASSENGER,
+                                                        rating = request.rating,
+                                                        ridesCount = request.ridesCount,
+                                                        boardingStop = request.pickupStation,
+                                                        seatsBooked = request.seatsRequested,
+                                                        memberSince = "Member since 2023"
+                                                    )
+                                                )
+                                            },
                                             onAccept = {
-                                                RideStateManager.acceptRequest(request.id)
                                                 coroutineScope.launch {
+                                                    bookingRepository.acceptRequest(request.id)
                                                     snackbarHostState.showSnackbar("Booking accepted for ${request.passengerName}!")
                                                 }
                                             },
                                             onReject = {
-                                                RideStateManager.rejectRequest(request.id)
                                                 coroutineScope.launch {
+                                                    bookingRepository.rejectRequest(request.id)
                                                     snackbarHostState.showSnackbar("Request declined")
                                                 }
                                             }
@@ -295,6 +314,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                     items(bookingsList) { booking ->
                                         PassengerBookingCard(
                                             booking = booking,
+                                            onClick = {
+                                                navigator.push(BookedRideDetailScreen(booking.id))
+                                            },
                                             onChat = {
                                                 navigator.push(
                                                     ChatScreen(
@@ -306,8 +328,8 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                                 )
                                             },
                                             onCancel = {
-                                                RideStateManager.cancelBooking(booking.id)
                                                 coroutineScope.launch {
+                                                    bookingRepository.cancelBooking(booking.id)
                                                     snackbarHostState.showSnackbar("Booking cancelled successfully")
                                                 }
                                             },
@@ -413,9 +435,10 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                 isReviewingDriver = reviewTargetRide!!.userRole == "PASSENGER",
                 onDismiss = { reviewTargetRide = null },
                 onSubmit = { rating, comment ->
-                    RideStateManager.submitReview(reviewTargetRide!!.id, rating, comment)
+                    val targetId = reviewTargetRide!!.id
                     reviewTargetRide = null
                     coroutineScope.launch {
+                        bookingRepository.submitReview(targetId, rating, comment)
                         snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
                     }
                 }
@@ -495,6 +518,7 @@ private fun SubTabItem(
 @Composable
 private fun PassengerBookingCard(
     booking: CustomerBookingModel,
+    onClick: () -> Unit = {},
     onChat: () -> Unit,
     onCancel: () -> Unit,
     onDriverClick: () -> Unit = {}
@@ -503,7 +527,9 @@ private fun PassengerBookingCard(
     val primaryBlue = Color(0xFF0052CC)
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
         shape = RoundedCornerShape(12.dp),
         color = Color.White,
         shadowElevation = 2.dp,
@@ -513,13 +539,15 @@ private fun PassengerBookingCard(
             modifier = Modifier.padding(spacing.md),
             verticalArrangement = Arrangement.spacedBy(spacing.sm)
         ) {
-            // Header: Route & Status
+            // Header: Route & Status (clickable)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onClick() },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.xs)
@@ -529,6 +557,12 @@ private fun PassengerBookingCard(
                             text = "${booking.boardingStop} → ${booking.destination}",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowForwardIos,
+                            contentDescription = "View Ride Details",
+                            tint = primaryBlue,
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                     Text(
@@ -791,7 +825,10 @@ private fun HistorySection(
     onToggleFilterMenu: (Boolean) -> Unit,
     onReviewClick: (HistoryRideModel) -> Unit
 ) {
+    val navigator = LocalNavigator.currentOrThrow
     val spacing = LocalSpacing.current
+    val rideRepository = koinInject<RideRepository>()
+    val bookingRepository = koinInject<BookingRepository>()
     val filteredHistory = when (statusFilter) {
         "Completed" -> historyList.filter { it.status == "Completed" }
         "Cancelled" -> historyList.filter { it.status == "Cancelled" }
@@ -843,6 +880,19 @@ private fun HistorySection(
             HistoryCardItem(
                 history = historyItem,
                 isPassengerView = historyItem.userRole == "PASSENGER",
+                onClick = {
+                    if (historyItem.userRole == "DRIVER") {
+                        val published = rideRepository.publishedRides.value.find { it.id == historyItem.id }
+                        if (published != null) {
+                            navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(published.id))
+                        }
+                    } else {
+                        val booking = bookingRepository.customerBookings.value.find { it.id == historyItem.id }
+                        if (booking != null) {
+                            navigator.push(BookedRideDetailScreen(booking.id))
+                        }
+                    }
+                },
                 onReviewClick = { onReviewClick(historyItem) }
             )
         }
@@ -853,6 +903,7 @@ private fun HistorySection(
 private fun HistoryCardItem(
     history: HistoryRideModel,
     isPassengerView: Boolean,
+    onClick: () -> Unit = {},
     onReviewClick: () -> Unit
 ) {
     val spacing = LocalSpacing.current
@@ -860,7 +911,9 @@ private fun HistoryCardItem(
     val isCancelled = history.status == "Cancelled"
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
         shape = RoundedCornerShape(12.dp),
         color = Color.White,
         shadowElevation = 1.dp,
@@ -962,6 +1015,7 @@ private fun HistoryCardItem(
 @Composable
 private fun BookingRequestCard(
     request: BookingRequestModel,
+    onPassengerClick: () -> Unit = {},
     onAccept: () -> Unit,
     onReject: () -> Unit
 ) {
@@ -985,6 +1039,9 @@ private fun BookingRequestCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier
+                        .clickable { onPassengerClick() }
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
@@ -1111,7 +1168,9 @@ private fun ViewPassengersDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onViewPassengerProfile(p) },
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
