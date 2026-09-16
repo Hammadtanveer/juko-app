@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.data.repository
+package com.juko.app.core.data.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.RideStateManager
@@ -78,11 +78,11 @@ class BookingRepositoryImpl(
         if (localResult.isSuccess) {
             val booking = localResult.getOrThrow()
             try {
+                // Server calculates total fare based on ride_id, boarding_stop, and seats
                 val requestDto = CreateBookingRequestDto(
                     rideId = rideId,
                     boardingStop = booking.boardingStop,
-                    seats = seats,
-                    totalFare = booking.totalFare
+                    seats = seats
                 )
                 httpClient.post("${appConfig.baseUrl}/api/v1/rides/$rideId/book") {
                     contentType(ContentType.Application.Json)

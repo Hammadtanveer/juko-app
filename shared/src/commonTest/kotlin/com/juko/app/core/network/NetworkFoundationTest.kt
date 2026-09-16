@@ -56,7 +56,7 @@ class NetworkFoundationTest {
     fun testAppConfigEnvironmentSwitching() {
         AppConfig.environment = AppEnvironment.DEV
         AppConfig.customBaseUrl = null
-        assertEquals("https://dev-api.juko.app", AppConfig.baseUrl)
+        assertEquals("https://w8z21f7d-8000.inc1.devtunnels.ms", AppConfig.baseUrl)
 
         AppConfig.environment = AppEnvironment.PROD
         assertEquals("https://api.juko.app", AppConfig.baseUrl)

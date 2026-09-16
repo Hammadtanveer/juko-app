@@ -4,7 +4,7 @@ package com.juko.app.core.config
  * Supported runtime backend environments.
  */
 enum class AppEnvironment(val defaultBaseUrl: String) {
-    DEV("https://dev-api.juko.app"),
+    DEV("https://w8z21f7d-8000.inc1.devtunnels.ms"),
     STAGING("https://staging-api.juko.app"),
     PROD("https://api.juko.app")
 }
@@ -45,4 +45,11 @@ object AppConfig {
         get() = googlePlacesApiKey.isNotBlank() &&
                 googlePlacesApiKey != "YOUR_GOOGLE_PLACES_API_KEY_HERE" &&
                 !googlePlacesApiKey.startsWith("YOUR_")
+
+    /**
+     * When true, places autocomplete, details, and directions requests are routed through
+     * the backend proxy endpoints instead of calling Google Web Services directly.
+     * This protects the Google Maps API key by keeping it server-side.
+     */
+    var useBackendPlacesProxy: Boolean = false
 }

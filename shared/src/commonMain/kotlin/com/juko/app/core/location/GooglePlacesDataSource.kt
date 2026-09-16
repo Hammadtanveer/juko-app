@@ -1,5 +1,6 @@
 package com.juko.app.core.location
 
+import com.juko.app.core.config.AppConfig
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.createPlatformHttpClient
 import io.ktor.client.HttpClient
@@ -37,11 +38,16 @@ class GooglePlacesDataSource(
     ): List<PlaceSuggestion> = withContext(Dispatchers.IO) {
         try {
             val encodedQuery = query.encodeURLParameter()
-            val urlString = "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
-                    "?input=$encodedQuery" +
-                    "&components=country:in" +
-                    "&sessiontoken=$sessionToken" +
-                    "&key=$apiKey"
+            val urlString = if (AppConfig.useBackendPlacesProxy) {
+                "${AppConfig.baseUrl}/v1/places/autocomplete?query=$encodedQuery&sessiontoken=$sessionToken"
+            } else {
+                if (!AppConfig.isGooglePlacesConfigured) return@withContext emptyList()
+                "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
+                        "?input=$encodedQuery" +
+                        "&components=country:in" +
+                        "&sessiontoken=$sessionToken" +
+                        "&key=$apiKey"
+            }
 
             val response = client.get(urlString)
             if (response.status.value !in 200..299) return@withContext emptyList()
@@ -86,11 +92,16 @@ class GooglePlacesDataSource(
         sessionToken: String
     ): PlaceLocation? = withContext(Dispatchers.IO) {
         try {
-            val urlString = "https://maps.googleapis.com/maps/api/place/details/json" +
-                    "?place_id=$placeId" +
-                    "&fields=geometry,name,formatted_address" +
-                    "&sessiontoken=$sessionToken" +
-                    "&key=$apiKey"
+            val urlString = if (AppConfig.useBackendPlacesProxy) {
+                "${AppConfig.baseUrl}/v1/places/details?place_id=$placeId&sessiontoken=$sessionToken"
+            } else {
+                if (!AppConfig.isGooglePlacesConfigured) return@withContext null
+                "https://maps.googleapis.com/maps/api/place/details/json" +
+                        "?place_id=$placeId" +
+                        "&fields=geometry,name,formatted_address" +
+                        "&sessiontoken=$sessionToken" +
+                        "&key=$apiKey"
+            }
 
             val response = client.get(urlString)
             if (response.status.value !in 200..299) return@withContext null
@@ -135,11 +146,16 @@ class GooglePlacesDataSource(
                 "&waypoints=" + waypoints.joinToString("|").encodeURLParameter()
             } else ""
 
-            val urlString = "https://maps.googleapis.com/maps/api/directions/json" +
-                    "?origin=$encodedOrigin" +
-                    "&destination=$encodedDest" +
-                    waypointsParam +
-                    "&key=$apiKey"
+            val urlString = if (AppConfig.useBackendPlacesProxy) {
+                "${AppConfig.baseUrl}/v1/routes/directions?origin=$encodedOrigin&destination=$encodedDest$waypointsParam"
+            } else {
+                if (!AppConfig.isGooglePlacesConfigured) return@withContext null
+                "https://maps.googleapis.com/maps/api/directions/json" +
+                        "?origin=$encodedOrigin" +
+                        "&destination=$encodedDest" +
+                        waypointsParam +
+                        "&key=$apiKey"
+            }
 
             val response = client.get(urlString)
             if (response.status.value !in 200..299) return@withContext null
