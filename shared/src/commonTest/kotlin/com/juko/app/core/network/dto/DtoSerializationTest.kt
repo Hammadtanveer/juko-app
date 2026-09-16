@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.network.dto
+package com.juko.app.core.network.dto
 
 import com.juko.app.core.model.CustomerBookingModel
 import com.juko.app.core.model.PublishedRideModel
@@ -183,4 +183,125 @@ class DtoSerializationTest {
         assertEquals("I am waiting outside", parsedMsg.text)
         assertTrue(parsedMsg.isMine)
     }
+
+    @Test
+    fun createBookingRequestDtoOmitsClientTotalFareByDefault() {
+        val request = CreateBookingRequestDto(
+            rideId = "ride_501",
+            boardingStop = "Kashmere Gate",
+            seats = 2
+        )
+        val jsonString = json.encodeToString(request)
+        assertTrue(!jsonString.contains("total_fare"), "Client request should not contain total_fare to prevent tampering")
+        assertTrue(jsonString.contains("\"seats\":2"))
+        assertTrue(jsonString.contains("\"ride_id\":\"ride_501\""))
+        assertTrue(jsonString.contains("\"boarding_stop\":\"Kashmere Gate\""))
+    }
+
+    @Test
+    fun searchRidesApiRequestDtoSerializationMatchesSwaggerSpec() {
+        val request = SearchRidesApiRequestDto(
+            pickupLatitude = "-.98006",
+            pickupLongitude = "-443",
+            destinationLatitude = "10.796994",
+            destinationLongitude = "-40",
+            seats = 1,
+            date = "2026-09-16",
+            time = "06:54:30.104Z",
+            sort = "earliest_departure"
+        )
+        val jsonString = json.encodeToString(request)
+        assertTrue(jsonString.contains("\"pickup_latitude\":\"-.98006\""))
+        assertTrue(jsonString.contains("\"pickup_longitude\":\"-443\""))
+        assertTrue(jsonString.contains("\"destination_latitude\":\"10.796994\""))
+        assertTrue(jsonString.contains("\"destination_longitude\":\"-40\""))
+        assertTrue(jsonString.contains("\"seats\":1"))
+        assertTrue(jsonString.contains("\"date\":\"2026-09-16\""))
+        assertTrue(jsonString.contains("\"time\":\"06:54:30.104Z\""))
+        assertTrue(jsonString.contains("\"sort\":\"earliest_departure\""))
+    }
+
+    @Test
+    fun searchRidesApiResponseDtoDeserializationMatchesSwaggerSpec() {
+        val swaggerJson = """
+            {
+              "data": [
+                {
+                  "id": 42,
+                  "driver": {
+                    "id": 7,
+                    "name": "Alex Rivera",
+                    "email": "alex@example.com",
+                    "phone_number": "+919876543210",
+                    "profile_image": "https://example.com/avatar.jpg"
+                  },
+                  "vehicle": 12,
+                  "source": "Delhi",
+                  "destination": "Seohara",
+                  "start_time": "2026-09-16T06:54:30.149Z",
+                  "end_time": "2026-09-16T08:54:30.149Z",
+                  "price_per_seat": "23",
+                  "available_seats": 3,
+                  "allow_full_vehicle": true,
+                  "whole_car_price": "5939513",
+                  "source_point": "Delhi Point",
+                  "destination_point": "Seohara Point",
+                  "average_rating": "4.9",
+                  "stops": [
+                    {
+                      "id": 1,
+                      "source_point": "Gajraula",
+                      "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                      "location": "Gajraula Highway"
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString<SearchRidesApiResponseDto>(swaggerJson)
+        assertEquals(1, response.data.size)
+        val item = response.data[0]
+        assertEquals("42", item.id)
+        assertEquals("Alex Rivera", item.driver?.name)
+        assertEquals("23", item.pricePerSeat)
+        assertEquals(3, item.availableSeats)
+        assertEquals(1, item.stops.size)
+        assertEquals("Gajraula Highway", item.stops[0].location)
+
+        val domainItem = item.toSearchRideItem()
+        assertEquals("42", domainItem.id)
+        assertEquals(23, domainItem.price)
+        assertEquals("Delhi", domainItem.departureLocation)
+        assertEquals("Seohara", domainItem.arrivalLocation)
+        assertEquals(4.9, domainItem.driverRating)
+        assertEquals(3, domainItem.seatsLeft)
+        assertEquals("Gajraula Highway", domainItem.viaStops)
+    }
+
+    @Test
+    fun lenientStringSerializerHandlesNumericAndStringTypes() {
+        val numericJson = """
+            {
+              "data": [
+                {
+                  "id": 1,
+                  "source": "A",
+                  "destination": "B",
+                  "price_per_seat": 150,
+                  "whole_car_price": 500,
+                  "average_rating": 4.5
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<SearchRidesApiResponseDto>(numericJson)
+        assertEquals("150", parsed.data[0].pricePerSeat)
+        assertEquals("500", parsed.data[0].wholeCarPrice)
+        assertEquals("4.5", parsed.data[0].averageRating)
+        assertEquals(150, parsed.data[0].toSearchRideItem().price)
+    }
 }
+

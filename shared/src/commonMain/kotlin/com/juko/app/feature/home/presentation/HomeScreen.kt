@@ -96,7 +96,7 @@ class HomeScreen : Screen {
                     item {
                         Spacer(modifier = Modifier.height(12.dp))
                         SearchCard(
-                            onSearch = { from, to, date, passengers ->
+                            onSearch = { from, to, date, passengers, fromLat, fromLng, toLat, toLng ->
                                 RecentSearchesManager.addSearch(
                                     from = from,
                                     to = to,
@@ -108,7 +108,11 @@ class HomeScreen : Screen {
                                         origin = from,
                                         destination = to,
                                         date = date,
-                                        passengers = passengers
+                                        passengers = passengers,
+                                        originLatitude = fromLat,
+                                        originLongitude = fromLng,
+                                        destLatitude = toLat,
+                                        destLongitude = toLng
                                     )
                                 )
                             }
@@ -249,13 +253,17 @@ private fun HeroSection(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchCard(
-    onSearch: (String, String, String, Int) -> Unit
+    onSearch: (String, String, String, Int, Double?, Double?, Double?, Double?) -> Unit
 ) {
     val spacing = LocalSpacing.current
     var fromText by remember { mutableStateOf("") }
     var toText by remember { mutableStateOf("") }
     var dateText by remember { mutableStateOf("Today") }
     var passengers by remember { mutableStateOf(1) }
+    var fromLat by remember { mutableStateOf<Double?>(null) }
+    var fromLng by remember { mutableStateOf<Double?>(null) }
+    var toLat by remember { mutableStateOf<Double?>(null) }
+    var toLng by remember { mutableStateOf<Double?>(null) }
 
     val placesService = remember { DefaultPlacesAutocompleteService() }
     val coroutineScope = rememberCoroutineScope()
@@ -316,11 +324,15 @@ private fun SearchCard(
                 suggestions = fromSuggestions,
                 onSelectSuggestion = { suggestion ->
                     fromText = suggestion.primaryText
+                    fromLat = suggestion.latitude
+                    fromLng = suggestion.longitude
                     fromSuggestions = emptyList()
                     fromSearchJob?.cancel()
                 },
                 onClear = {
                     fromText = ""
+                    fromLat = null
+                    fromLng = null
                     fromSuggestions = emptyList()
                     fromSearchJob?.cancel()
                 },
@@ -346,11 +358,15 @@ private fun SearchCard(
                 suggestions = toSuggestions,
                 onSelectSuggestion = { suggestion ->
                     toText = suggestion.primaryText
+                    toLat = suggestion.latitude
+                    toLng = suggestion.longitude
                     toSuggestions = emptyList()
                     toSearchJob?.cancel()
                 },
                 onClear = {
                     toText = ""
+                    toLat = null
+                    toLng = null
                     toSuggestions = emptyList()
                     toSearchJob?.cancel()
                 },
@@ -449,7 +465,7 @@ private fun SearchCard(
             JukoButton(
                 text = "Search",
                 onClick = {
-                    onSearch(fromText, toText, dateText, passengers)
+                    onSearch(fromText, toText, dateText, passengers, fromLat, fromLng, toLat, toLng)
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(8.dp),

@@ -15,17 +15,25 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.domain.repository.SearchRepository
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.SearchRideItem
@@ -39,7 +47,11 @@ data class SearchResultsScreen(
     val origin: String = "Delhi",
     val destination: String = "Seohara",
     val date: String = "Today",
-    val passengers: Int = 1
+    val passengers: Int = 1,
+    val originLatitude: Double? = null,
+    val originLongitude: Double? = null,
+    val destLatitude: Double? = null,
+    val destLongitude: Double? = null
 ) : Screen {
 
     @Composable
@@ -47,20 +59,32 @@ data class SearchResultsScreen(
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
         val searchRepository = koinInject<SearchRepository>()
-        val rideRepository = koinInject<RideRepository>()
-
         var selectedSortOption by remember { mutableStateOf(SearchSortOption.EARLIEST_DEPARTURE) }
         var verifiedProfileOnly by remember { mutableStateOf(false) }
         var showFilterDialog by remember { mutableStateOf(false) }
 
         val primaryBlue = Color(0xFF0052CC)
-        val publishedRidesState by rideRepository.publishedRides.collectAsState()
         var currentOrigin by remember { mutableStateOf(origin) }
         var currentDestination by remember { mutableStateOf(destination) }
 
         var rawResults by remember { mutableStateOf<List<SearchRideItem>>(emptyList()) }
-        LaunchedEffect(publishedRidesState, currentOrigin, currentDestination) {
-            rawResults = searchRepository.searchRidesSync(currentOrigin, currentDestination)
+        var isLoading by remember { mutableStateOf(true) }
+
+        LaunchedEffect(currentOrigin, currentDestination, selectedSortOption, date, passengers) {
+            isLoading = true
+            val sortParam = selectedSortOption.apiValue
+            rawResults = searchRepository.searchRidesSync(
+                origin = currentOrigin,
+                destination = currentDestination,
+                originLat = originLatitude,
+                originLng = originLongitude,
+                destLat = destLatitude,
+                destLng = destLongitude,
+                seats = passengers,
+                date = date,
+                sort = sortParam
+            )
+            isLoading = false
         }
 
         val searchResults = remember(rawResults, selectedSortOption, verifiedProfileOnly) {
@@ -71,8 +95,8 @@ data class SearchResultsScreen(
             when (selectedSortOption) {
                 SearchSortOption.EARLIEST_DEPARTURE -> list.sortedBy { parseTimeToMinutes(it.departureTime) }
                 SearchSortOption.LOWEST_PRICE -> list.sortedBy { it.price }
-                SearchSortOption.CLOSE_TO_DEPARTURE -> list.sortedBy { it.departureDistanceKm }
-                SearchSortOption.CLOSE_TO_ARRIVAL -> list.sortedBy { it.arrivalDistanceKm }
+                SearchSortOption.NEARBY_DEPARTURE -> list.sortedBy { it.departureDistanceKm }
+                SearchSortOption.NEARBY_ARRIVAL -> list.sortedBy { it.arrivalDistanceKm }
             }
         }
 
@@ -242,21 +266,21 @@ data class SearchResultsScreen(
                                 )
                             }
 
-                            // 5. Quick Sort: Close to departure point
+                            // 5. Quick Sort: Nearby departure
                             item {
                                 FilterChipPill(
-                                    label = "Close to departure point",
-                                    isSelected = selectedSortOption == SearchSortOption.CLOSE_TO_DEPARTURE,
-                                    onClick = { selectedSortOption = SearchSortOption.CLOSE_TO_DEPARTURE }
+                                    label = "Nearby departure",
+                                    isSelected = selectedSortOption == SearchSortOption.NEARBY_DEPARTURE,
+                                    onClick = { selectedSortOption = SearchSortOption.NEARBY_DEPARTURE }
                                 )
                             }
 
-                            // 7. Quick Sort: Close to arrival point
+                            // 6. Quick Sort: Nearby arrival
                             item {
                                 FilterChipPill(
-                                    label = "Close to arrival point",
-                                    isSelected = selectedSortOption == SearchSortOption.CLOSE_TO_ARRIVAL,
-                                    onClick = { selectedSortOption = SearchSortOption.CLOSE_TO_ARRIVAL }
+                                    label = "Nearby arrival",
+                                    isSelected = selectedSortOption == SearchSortOption.NEARBY_ARRIVAL,
+                                    onClick = { selectedSortOption = SearchSortOption.NEARBY_ARRIVAL }
                                 )
                             }
                         }
@@ -266,6 +290,7 @@ data class SearchResultsScreen(
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { padding ->
+            val shimmer = searchResultsShimmerBrush()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -274,7 +299,11 @@ data class SearchResultsScreen(
                 contentPadding = PaddingValues(top = spacing.md, bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing.md)
             ) {
-                if (searchResults.isEmpty()) {
+                if (isLoading) {
+                    items(3) {
+                        SearchResultSkeletonCard(shimmerBrush = shimmer)
+                    }
+                } else if (searchResults.isEmpty()) {
                     item {
                         Surface(
                             modifier = Modifier
@@ -451,82 +480,160 @@ private fun SearchResultCard(
             modifier = Modifier.padding(spacing.md),
             verticalArrangement = Arrangement.spacedBy(spacing.sm)
         ) {
-            // Top Section: Timeline & Price
+            // Top Section: Route (Pickups One by One Vertically) & Price
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
-                    // Timeline Graphic
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(top = 4.dp)
+                // Route details column takes available space
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // 1. Departure Point
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(10.dp)
                                 .border(2.dp, primaryBlue, CircleShape)
                         )
-                        Box(
-                            modifier = Modifier
-                                .width(2.dp)
-                                .height(40.dp)
-                                .background(Color(0xFFE0E8FF))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                        )
-                    }
-
-                    // Times & Locations
-                    Column(verticalArrangement = Arrangement.SpaceBetween) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = ride.departureTime,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.width(spacing.xs))
-                            Text(
-                                text = ride.departureLocation,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
                         Text(
-                            text = "via ${ride.viaStops} • ${ride.duration}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            text = ride.departureTime,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
                         )
+                        Text(
+                            text = ride.departureLocation,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
 
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = ride.arrivalTime,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
+                    // 2. Intermediate Pickup Stops (Rendered one by one vertically)
+                    val intermediateStops = ride.routeLocations
+                        .filter { !it.isSource && !it.isDestination }
+                        .map { it.name.trim() }
+                        .filter { it.isNotBlank() }
+                        .ifEmpty {
+                            if (ride.viaStops.isNotBlank() && ride.viaStops != "Direct") {
+                                ride.viaStops.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                            } else {
+                                emptyList()
+                            }
+                        }
+
+                    if (intermediateStops.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.padding(start = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            intermediateStops.forEach { stopName ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.dp)
+                                            .height(14.dp)
+                                            .background(Color(0xFFCCD9FF))
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(5.dp)
+                                            .background(primaryBlue, CircleShape)
+                                    )
+                                    Text(
+                                        text = stopName,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                        color = Color(0xFF424754),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.padding(start = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .height(14.dp)
+                                    .background(Color(0xFFCCD9FF))
                             )
-                            Spacer(modifier = Modifier.width(spacing.xs))
                             Text(
-                                text = ride.arrivalLocation,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Direct route",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = Color(0xFF737685)
                             )
                         }
                     }
+
+                    // 3. Arrival Point
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(MaterialTheme.colorScheme.onSurface, CircleShape)
+                        )
+                        Text(
+                            text = ride.arrivalTime,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = ride.arrivalLocation,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // Trip Duration
+                    Text(
+                        text = "Trip duration: ${ride.duration}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = primaryBlue,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 18.dp, top = 2.dp)
+                    )
                 }
 
-                // Price
-                Text(
-                    text = "₹${ride.price}",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = primaryBlue
-                )
+                // Price (Fixed right, never wrapped across lines)
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.Top
+                ) {
+                    Text(
+                        text = "₹${ride.price}",
+                        style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = primaryBlue,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "per seat",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             HorizontalDivider(color = Color(0xFFE8EDFF), modifier = Modifier.padding(vertical = 4.dp))
@@ -616,11 +723,11 @@ private fun SearchResultCard(
     }
 }
 
-enum class SearchSortOption(val title: String) {
-    EARLIEST_DEPARTURE("Earliest departure"),
-    LOWEST_PRICE("Lowest price"),
-    CLOSE_TO_DEPARTURE("Close to departure point"),
-    CLOSE_TO_ARRIVAL("Close to arrival point")
+enum class SearchSortOption(val title: String, val apiValue: String) {
+    EARLIEST_DEPARTURE("Earliest departure", "earliest_departure"),
+    LOWEST_PRICE("Lowest price", "lowest_price"),
+    NEARBY_DEPARTURE("Nearby departure", "nearby_departure"),
+    NEARBY_ARRIVAL("Nearby arrival", "nearby_arrival")
 }
 
 private fun parseTimeToMinutes(timeStr: String): Int {
@@ -782,6 +889,196 @@ private fun FilterSortDialog(
             }
         }
     )
+}
+
+@Composable
+fun searchResultsShimmerBrush(): Brush {
+    val shimmerColors = listOf(
+        Color(0xFFE2E8F0),
+        Color(0xFFF1F5F9),
+        Color(0xFFE2E8F0),
+    )
+    val transition = rememberInfiniteTransition(label = "shimmerTransition")
+    val translateAnimation = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerTranslation"
+    )
+    return Brush.linearGradient(
+        colors = shimmerColors,
+        start = Offset.Zero,
+        end = Offset(x = translateAnimation.value, y = translateAnimation.value)
+    )
+}
+
+@Composable
+fun SearchResultSkeletonCard(
+    shimmerBrush: Brush,
+    modifier: Modifier = Modifier
+) {
+    val spacing = LocalSpacing.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        shadowElevation = 1.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Top section: departure, stop, arrival + price
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                // Route column
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Departure placeholder
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 110.dp, height = 14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+
+                    // Connecting vertical line and waypoint placeholder
+                    Row(
+                        modifier = Modifier.padding(start = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(2.dp)
+                                .height(16.dp)
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 75.dp, height = 10.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+
+                    // Arrival placeholder
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 95.dp, height = 14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+                }
+
+                // Price placeholder (top-right)
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 64.dp, height = 22.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(shimmerBrush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 42.dp, height = 11.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(shimmerBrush)
+                    )
+                }
+            }
+
+            HorizontalDivider(color = Color(0xFFF1F5F9), modifier = Modifier.padding(vertical = 4.dp))
+
+            // Bottom section: Driver avatar, name, and seats remaining
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(shimmerBrush)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 85.dp, height = 12.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = 50.dp, height = 10.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(shimmerBrush)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(width = 72.dp, height = 16.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(shimmerBrush)
+                )
+            }
+        }
+    }
 }
 
 

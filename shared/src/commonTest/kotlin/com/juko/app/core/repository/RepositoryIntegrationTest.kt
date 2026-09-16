@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.repository
+package com.juko.app.core.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.config.AppEnvironment
@@ -15,6 +15,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
@@ -47,22 +48,37 @@ class RepositoryIntegrationTest {
     @Test
     fun searchRepositoryReturnsRemoteRidesWhenApiSucceeds() = runTest {
         val mockClient = createMockHttpClient { request ->
-            assertEquals("/api/v1/rides/search", request.url.encodedPath)
+            assertEquals("/v1/rides/search/", request.url.encodedPath)
+            assertEquals(HttpMethod.Post, request.method)
             respond(
                 content = """
-                    [
+                    {
+                      "data": [
                         {
-                            "id": "ride_remote_1",
-                            "origin": "Delhi",
-                            "destination": "Seohara",
-                            "price_per_seat": 420,
-                            "filled_seats": 1,
-                            "total_seats": 4,
-                            "driver_name": "Karan Sharma",
-                            "driver_rating": 4.9,
-                            "is_driver_verified": true
+                          "id": 101,
+                          "driver": {
+                            "id": 1,
+                            "name": "Karan Sharma",
+                            "email": "karan@example.com",
+                            "phone_number": "+919876543210",
+                            "profile_image": null
+                          },
+                          "vehicle": 1,
+                          "source": "Delhi",
+                          "destination": "Seohara",
+                          "start_time": "2026-09-16T08:00:00Z",
+                          "end_time": "2026-09-16T10:00:00Z",
+                          "price_per_seat": "420",
+                          "available_seats": 3,
+                          "allow_full_vehicle": true,
+                          "whole_car_price": "1600",
+                          "source_point": "Delhi",
+                          "destination_point": "Seohara",
+                          "average_rating": "4.9",
+                          "stops": []
                         }
-                    ]
+                      ]
+                    }
                 """.trimIndent(),
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
@@ -73,13 +89,13 @@ class RepositoryIntegrationTest {
         val results = repository.searchRidesSync("Delhi", "Seohara")
 
         assertEquals(1, results.size)
-        assertEquals("ride_remote_1", results[0].id)
+        assertEquals("101", results[0].id)
         assertEquals(420, results[0].price)
         assertEquals("Karan Sharma", results[0].driverName)
     }
 
     @Test
-    fun searchRepositoryFallsBackToLocalRidesWhenNetworkFails() = runTest {
+    fun searchRepositoryReturnsEmptyListWhenNetworkFails() = runTest {
         val failingClient = createMockHttpClient {
             respond(
                 content = """{"error": "Internal Server Error"}""",
@@ -89,9 +105,23 @@ class RepositoryIntegrationTest {
         }
 
         val repository = SearchRepositoryImpl(failingClient, AppConfig)
-        // With network error, it must fall back to RideStateManager without throwing
         val results = repository.searchRidesSync("", "")
-        assertTrue(results.isNotEmpty(), "Fallback to local active rides must succeed")
+        assertTrue(results.isEmpty(), "Must return empty list with zero dummy data when network fails")
+    }
+
+    @Test
+    fun searchRepositoryReturnsEmptyListWhenServerReturnsEmptyData() = runTest {
+        val emptyClient = createMockHttpClient {
+            respond(
+                content = """{"data": []}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val repository = SearchRepositoryImpl(emptyClient, AppConfig)
+        val results = repository.searchRidesSync("Delhi", "Seohara")
+        assertTrue(results.isEmpty(), "Must return empty list with zero dummy data when backend has 0 matches")
     }
 
     @Test

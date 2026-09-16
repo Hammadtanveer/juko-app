@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.network.dto
+package com.juko.app.core.network.dto
 
 import com.juko.app.core.model.BookingRequestModel
 import com.juko.app.core.model.CustomerBookingModel
@@ -49,8 +49,7 @@ data class BookingRequestDto(
 data class CreateBookingRequestDto(
     @SerialName("ride_id") val rideId: String,
     @SerialName("boarding_stop") val boardingStop: String,
-    @SerialName("seats") val seats: Int,
-    @SerialName("total_fare") val totalFare: Int
+    @SerialName("seats") val seats: Int
 )
 
 @Serializable

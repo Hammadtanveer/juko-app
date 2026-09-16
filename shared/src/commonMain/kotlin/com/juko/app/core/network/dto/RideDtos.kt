@@ -1,12 +1,23 @@
-﻿package com.juko.app.core.network.dto
+package com.juko.app.core.network.dto
 
 import com.juko.app.core.model.PassengerEntry
 import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.feature.postride.domain.model.RideOffer
+import kotlinx.datetime.Instant
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
 
 @Serializable
 data class RouteLocationDto(
@@ -67,6 +78,96 @@ data class SearchRidesRequestDto(
     @SerialName("to") val to: String,
     @SerialName("date") val date: String? = null,
     @SerialName("passengers") val passengers: Int = 1
+)
+
+/**
+ * Lenient deserializer that reads either raw numbers or strings into a String.
+ * Prevents schema mismatch crashes if the backend returns numeric values for string fields.
+ */
+object LenientStringSerializer : KSerializer<String> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientString", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: String) {
+        encoder.encodeString(value)
+    }
+
+    override fun deserialize(decoder: Decoder): String {
+        return if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            if (element is JsonPrimitive) {
+                element.content
+            } else {
+                element.toString()
+            }
+        } else {
+            decoder.decodeString()
+        }
+    }
+}
+
+/**
+ * Request DTO for POST /v1/rides/search/ (Swagger PostGIS match)
+ */
+@Serializable
+data class SearchRidesApiRequestDto(
+    @SerialName("pickup_latitude") val pickupLatitude: String,
+    @SerialName("pickup_longitude") val pickupLongitude: String,
+    @SerialName("destination_latitude") val destinationLatitude: String,
+    @SerialName("destination_longitude") val destinationLongitude: String,
+    @SerialName("seats") val seats: Int = 1,
+    @SerialName("date") val date: String,
+    @SerialName("time") val time: String,
+    @SerialName("sort") val sort: String = "earliest_departure"
+)
+
+/**
+ * Response envelope DTO for POST /v1/rides/search/
+ */
+@Serializable
+data class SearchRidesApiResponseDto(
+    @SerialName("data") val data: List<SearchRideItemResponseDto> = emptyList()
+)
+
+@Serializable
+data class SearchRideDriverDto(
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("id") val id: String? = "0",
+    @SerialName("name") val name: String? = null,
+    @SerialName("email") val email: String? = null,
+    @SerialName("phone_number") val phoneNumber: String? = null,
+    @SerialName("profile_image") val profileImage: String? = null
+)
+
+@Serializable
+data class SearchRideStopDto(
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("id") val id: String? = "0",
+    @SerialName("source_point") val sourcePoint: String? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("location") val location: String? = null
+)
+
+@Serializable
+data class SearchRideItemResponseDto(
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("id") val id: String = "0",
+    @SerialName("driver") val driver: SearchRideDriverDto? = null,
+    @SerialName("vehicle") val vehicle: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("source") val source: String = "",
+    @SerialName("destination") val destination: String = "",
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("price_per_seat") val pricePerSeat: String? = null,
+    @SerialName("available_seats") val availableSeats: Int = 1,
+    @SerialName("allow_full_vehicle") val allowFullVehicle: Boolean = false,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("whole_car_price") val wholeCarPrice: String? = null,
+    @SerialName("source_point") val sourcePoint: String? = null,
+    @SerialName("destination_point") val destinationPoint: String? = null,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("average_rating") val averageRating: String? = "0.0",
+    @SerialName("stops") val stops: List<SearchRideStopDto> = emptyList()
 )
 
 @Serializable
@@ -235,3 +336,98 @@ fun RideOffer.toPublishRequestDto(): PublishRideRequestDto = PublishRideRequestD
     destinationLatitude = destinationLatitude,
     destinationLongitude = destinationLongitude
 )
+
+fun formatIsoDisplayTime(isoString: String?): String {
+    if (isoString.isNullOrBlank()) return ""
+    return try {
+        val instant = Instant.parse(isoString)
+        val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+        val hour12 = if (local.hour == 0) 12 else if (local.hour > 12) local.hour - 12 else local.hour
+        val amPm = if (local.hour >= 12) "PM" else "AM"
+        val min = local.minute.toString().padStart(2, '0')
+        "$hour12:$min $amPm"
+    } catch (e: Exception) {
+        try {
+            val clean = isoString.trim()
+            val timePart = when {
+                clean.contains(" ") -> clean.substringAfterLast(" ")
+                clean.contains("T") -> clean.substringAfter("T").substringBefore("Z").substringBefore("+")
+                else -> clean
+            }
+            val parts = timePart.split(":")
+            val rawH = parts[0].toIntOrNull() ?: 8
+            val rawM = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            val hour12 = if (rawH == 0) 12 else if (rawH > 12) rawH - 12 else rawH
+            val amPm = if (rawH >= 12) "PM" else "AM"
+            "$hour12:${rawM.toString().padStart(2, '0')} $amPm"
+        } catch (e2: Exception) {
+            isoString.take(8)
+        }
+    }
+}
+
+fun calculateIsoDurationMinutes(startIso: String?, endIso: String?): Int {
+    if (startIso.isNullOrBlank() || endIso.isNullOrBlank()) return 120
+    return try {
+        val startInstant = Instant.parse(startIso)
+        val endInstant = Instant.parse(endIso)
+        val diffMs = endInstant.toEpochMilliseconds() - startInstant.toEpochMilliseconds()
+        (diffMs / (1000 * 60)).toInt().coerceAtLeast(10)
+    } catch (e: Exception) {
+        120
+    }
+}
+
+// Mappings: SearchRideItemResponseDto -> SearchRideItem
+fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
+    val departureDisplay = formatIsoDisplayTime(startTime)
+    val arrivalDisplay = formatIsoDisplayTime(endTime)
+    val priceInt = pricePerSeat?.toDoubleOrNull()?.toInt()
+        ?: pricePerSeat?.toIntOrNull()
+        ?: 0
+    val rating = averageRating?.toDoubleOrNull() ?: 4.8
+    val stopNames = stops.mapNotNull { it.location?.ifBlank { null } ?: it.sourcePoint?.ifBlank { null } }
+    val durMinutes = calculateIsoDurationMinutes(startTime, endTime)
+    val durationStr = if (durMinutes > 0) {
+        val hrs = durMinutes / 60
+        val mins = durMinutes % 60
+        if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
+    } else {
+        "2h"
+    }
+
+    val sourceName = source.ifBlank { sourcePoint ?: "Pickup" }
+    val destName = destination.ifBlank { destinationPoint ?: "Destination" }
+
+    val routeLocs = buildList {
+        add(RouteLocation(id = "start", name = sourceName, order = 0, isSource = true))
+        stopNames.forEachIndexed { index, stop ->
+            add(RouteLocation(id = "stop_$index", name = stop, order = index + 1))
+        }
+        add(RouteLocation(id = "dest", name = destName, order = stopNames.size + 1, isDestination = true))
+    }
+
+    return SearchRideItem(
+        id = id,
+        departureTime = departureDisplay.ifBlank { "08:00 AM" },
+        departureLocation = sourceName,
+        viaStops = if (stopNames.isNotEmpty()) stopNames.joinToString(", ") else "Direct",
+        duration = durationStr,
+        arrivalTime = arrivalDisplay.ifBlank { "10:00 AM" },
+        arrivalLocation = destination,
+        price = priceInt,
+        driverName = driver?.name?.ifBlank { "Driver" } ?: "Driver",
+        driverRating = rating,
+        driverAvatar = driver?.profileImage,
+        seatsLeft = availableSeats,
+        vehicleName = "Car",
+        vehicleModel = "Car",
+        vehiclePlate = "",
+        routeLocations = routeLocs,
+        isDriverVerified = true,
+        departureDistanceKm = 0.5,
+        arrivalDistanceKm = 0.5,
+        durationMinutes = durMinutes
+    )
+}
+
