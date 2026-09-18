@@ -34,7 +34,8 @@ android {
     if (localFile.exists()) {
         localProps.load(FileInputStream(localFile))
     }
-    val googlePlacesApiKey = localProps.getProperty("GOOGLE_PLACES_API_KEY") ?: "YOUR_GOOGLE_PLACES_API_KEY_HERE"
+    val googlePlacesApiKey = localProps.getProperty("GOOGLE_PLACES_API_KEY")?.takeIf { it.isNotBlank() }
+        ?: "YOUR_GOOGLE_PLACES_API_KEY_HERE"
 
     defaultConfig {
         applicationId = "com.example.juko"

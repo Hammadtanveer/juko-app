@@ -6,7 +6,7 @@ import platform.Foundation.NSUserDefaults
 actual class RecentSearchStorage actual constructor() {
     actual fun saveSearches(searches: List<RecentSearch>) {
         val serialized = searches.joinToString(";") {
-            "${it.from}|${it.to}|${it.passengers}|${it.date}|${it.timestamp}"
+            "${it.from}|${it.to}|${it.passengers}|${it.date}|${it.timestamp}|${it.originLatitude ?: ""}|${it.originLongitude ?: ""}|${it.destLatitude ?: ""}|${it.destLongitude ?: ""}"
         }
         NSUserDefaults.standardUserDefaults.setObject(serialized, forKey = KEY_SEARCHES)
     }
@@ -22,7 +22,11 @@ actual class RecentSearchStorage actual constructor() {
                     to = tokens.getOrElse(1) { "" },
                     passengers = tokens.getOrElse(2) { "1" }.toIntOrNull() ?: 1,
                     date = tokens.getOrElse(3) { "Today" },
-                    timestamp = tokens.getOrElse(4) { "0" }.toLongOrNull() ?: 0L
+                    timestamp = tokens.getOrElse(4) { "0" }.toLongOrNull() ?: 0L,
+                    originLatitude = tokens.getOrNull(5)?.toDoubleOrNull(),
+                    originLongitude = tokens.getOrNull(6)?.toDoubleOrNull(),
+                    destLatitude = tokens.getOrNull(7)?.toDoubleOrNull(),
+                    destLongitude = tokens.getOrNull(8)?.toDoubleOrNull()
                 )
             }
         } catch (e: Exception) {

@@ -44,8 +44,8 @@ import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import org.koin.compose.koinInject
 
 data class SearchResultsScreen(
-    val origin: String = "Delhi",
-    val destination: String = "Seohara",
+    val origin: String = "",
+    val destination: String = "",
     val date: String = "Today",
     val passengers: Int = 1,
     val originLatitude: Double? = null,

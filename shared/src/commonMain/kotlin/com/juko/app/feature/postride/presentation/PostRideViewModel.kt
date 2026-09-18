@@ -12,6 +12,7 @@ import com.juko.app.feature.profile.domain.DriverProfileManager
 import com.juko.app.feature.profile.presentation.VehicleItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -45,7 +46,8 @@ class PostRideViewModel(
     private fun initializeDefaults() {
         val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         val formattedDate = "${now.date.dayOfMonth} ${now.date.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
-        
+        val initialFutureTime = calculateNextFutureDepartureTime(now)
+
         val primaryVehicle = DriverProfileManager.vehicles.firstOrNull()
         // Driver occupies 1 seat; passenger seats offered = (total vehicle seating capacity - 1), clamped between 1 and 6
         val defaultSeats = primaryVehicle?.let { (it.seatingCapacity - 1).coerceIn(1, 6) } ?: 3
@@ -53,6 +55,7 @@ class PostRideViewModel(
         _state.update {
             it.copy(
                 departureDate = formattedDate,
+                departureTime = initialFutureTime,
                 arrivalDate = formattedDate,
                 selectedVehicle = primaryVehicle,
                 vehicleName = primaryVehicle?.let { v -> "${v.brand} ${v.model} - ${v.plateNumber}" } ?: it.vehicleName,
@@ -75,9 +78,17 @@ class PostRideViewModel(
                     )
                 }
                 originSearchJob?.cancel()
+                if (event.query.isBlank()) {
+                    recalculateRouteSchedule()
+                }
                 originSearchJob = screenModelScope.launch {
-                    val suggestions = placesAutocompleteService.searchPlaces(event.query)
-                    _state.update { it.copy(originSuggestions = suggestions) }
+                    delay(350)
+                    if (event.query.trim().length >= 3) {
+                        val suggestions = placesAutocompleteService.searchPlaces(event.query)
+                        _state.update { it.copy(originSuggestions = suggestions) }
+                    } else {
+                        _state.update { it.copy(originSuggestions = emptyList()) }
+                    }
                 }
             }
             is PostRideEvent.OriginSelected -> {
@@ -116,9 +127,17 @@ class PostRideViewModel(
                     )
                 }
                 destinationSearchJob?.cancel()
+                if (event.query.isBlank()) {
+                    recalculateRouteSchedule()
+                }
                 destinationSearchJob = screenModelScope.launch {
-                    val suggestions = placesAutocompleteService.searchPlaces(event.query)
-                    _state.update { it.copy(destinationSuggestions = suggestions) }
+                    delay(350)
+                    if (event.query.trim().length >= 3) {
+                        val suggestions = placesAutocompleteService.searchPlaces(event.query)
+                        _state.update { it.copy(destinationSuggestions = suggestions) }
+                    } else {
+                        _state.update { it.copy(destinationSuggestions = emptyList()) }
+                    }
                 }
             }
             is PostRideEvent.DestinationSelected -> {
@@ -169,11 +188,20 @@ class PostRideViewModel(
                 }
                 pickupSearchJobs[event.index]?.cancel()
                 pickupSearchJobs[event.index] = screenModelScope.launch {
-                    val suggestions = placesAutocompleteService.searchPlaces(event.query)
-                    _state.update { state ->
-                        val map = state.activePickupSuggestions.toMutableMap()
-                        map[event.index] = suggestions
-                        state.copy(activePickupSuggestions = map)
+                    delay(350)
+                    if (event.query.trim().length >= 3) {
+                        val suggestions = placesAutocompleteService.searchPlaces(event.query)
+                        _state.update { state ->
+                            val map = state.activePickupSuggestions.toMutableMap()
+                            map[event.index] = suggestions
+                            state.copy(activePickupSuggestions = map)
+                        }
+                    } else {
+                        _state.update { state ->
+                            val map = state.activePickupSuggestions.toMutableMap()
+                            map.remove(event.index)
+                            state.copy(activePickupSuggestions = map)
+                        }
                     }
                 }
             }
@@ -237,7 +265,23 @@ class PostRideViewModel(
 
             // Schedule
             is PostRideEvent.DepartureDateChanged -> {
-                _state.update { it.copy(departureDate = event.value) }
+                val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                val todayFormatted = "${now.dayOfMonth} ${now.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
+                val isToday = event.value.equals("Today", ignoreCase = true) ||
+                        event.value.equals(todayFormatted, ignoreCase = true) ||
+                        event.value.startsWith(todayFormatted, ignoreCase = true)
+
+                val currentTime = _state.value.departureTime
+                val (hour, minute) = parseTimeString(currentTime)
+                val isPast = isToday && ((hour < now.hour) || (hour == now.hour && minute <= now.minute))
+
+                val updatedTime = if (isPast) {
+                    calculateNextFutureDepartureTime(now)
+                } else {
+                    currentTime
+                }
+
+                _state.update { it.copy(departureDate = event.value, departureTime = updatedTime) }
                 recalculateRouteSchedule()
             }
             is PostRideEvent.DepartureTimeChanged -> {
@@ -366,6 +410,11 @@ class PostRideViewModel(
             return "Final destination cannot be added as a pickup point"
         }
 
+        // Validate Departure Time is not in past
+        if (isDepartureTimeInPast(s.departureDate, s.departureTime)) {
+            return "Departure time cannot be in the past. Please select a future time."
+        }
+
         return null
     }
 
@@ -435,6 +484,16 @@ class PostRideViewModel(
         routeCalcJob?.cancel()
         routeCalcJob = screenModelScope.launch {
             val currentState = _state.value
+            if (currentState.origin.isBlank() || currentState.destination.isBlank()) {
+                _state.update {
+                    it.copy(
+                        arrivalTime = "",
+                        arrivalDate = currentState.departureDate,
+                        journeyTime = ""
+                    )
+                }
+                return@launch
+            }
             val durationMinutes = placesAutocompleteService.calculateRouteDurationMinutes(
                 origin = currentState.origin,
                 destination = currentState.destination,
@@ -458,6 +517,9 @@ class PostRideViewModel(
     }
 
     private fun calculateArrival(departureDate: String, departureTime: String, durationMinutes: Int): Triple<String, String, String> {
+        if (durationMinutes <= 0) {
+            return Triple("", departureDate, "")
+        }
         val durationHours = durationMinutes / 60
         val durationMins = durationMinutes % 60
         val journeyTime = if (durationHours > 0) "${durationHours}h ${durationMins}m" else "${durationMins}m"
@@ -511,5 +573,45 @@ class PostRideViewModel(
             return "${dayNum + daysOffset} $monthStr"
         }
         return "$trimmed (+$daysOffset d)"
+    }
+
+    private fun calculateNextFutureDepartureTime(now: kotlinx.datetime.LocalDateTime): String {
+        val targetMins = now.minute + 15
+        val roundedMins = ((targetMins + 14) / 15) * 15
+        val futureHour = (now.hour + (roundedMins / 60)) % 24
+        val futureMinute = roundedMins % 60
+        val amPm = if (futureHour >= 12) "PM" else "AM"
+        val hour12 = if (futureHour % 12 == 0) 12 else futureHour % 12
+        return "${hour12.toString().padStart(2, '0')}:${futureMinute.toString().padStart(2, '0')} $amPm"
+    }
+
+    private fun isDepartureTimeInPast(dateStr: String, timeStr: String): Boolean {
+        val trimmed = dateStr.trim()
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val todayFormatted = "${now.dayOfMonth} ${now.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
+        val isToday = trimmed.equals("Today", ignoreCase = true) ||
+                trimmed.equals(todayFormatted, ignoreCase = true) ||
+                trimmed.startsWith(todayFormatted, ignoreCase = true)
+
+        if (!isToday) return false
+
+        val (hour, minute) = parseTimeString(timeStr)
+        return (hour < now.hour) || (hour == now.hour && minute <= now.minute)
+    }
+
+    private fun parseTimeString(time: String): Pair<Int, Int> {
+        val clean = time.trim().uppercase()
+        val isPm = clean.contains("PM")
+        val isAm = clean.contains("AM")
+        val raw = clean.replace("AM", "").replace("PM", "").trim()
+        val parts = raw.split(":")
+        val rawHour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+        val min = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        val hour24 = when {
+            isPm && rawHour < 12 -> rawHour + 12
+            isAm && rawHour == 12 -> 0
+            else -> rawHour
+        }
+        return hour24 to min
     }
 }

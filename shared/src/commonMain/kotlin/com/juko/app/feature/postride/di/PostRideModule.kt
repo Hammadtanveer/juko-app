@@ -9,7 +9,6 @@ import com.juko.app.feature.postride.presentation.PostRideViewModel
 import org.koin.dsl.module
 
 val postRideModule = module {
-    single<PlacesAutocompleteService> { DefaultPlacesAutocompleteService() }
     single<PostRideRepository> { FakePostRideRepository() }
     factory { PublishRideUseCase(get()) }
     factory { PostRideViewModel(get(), get(), get()) }

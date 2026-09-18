@@ -68,4 +68,36 @@ class NetworkFoundationTest {
         AppConfig.customBaseUrl = null
         AppConfig.environment = AppEnvironment.DEV
     }
+
+    @Test
+    fun testCoordinateDecimalLimitMax7() {
+        fun formatCoordinate(value: Double): String {
+            val rounded = kotlin.math.round(value * 10_000_000.0) / 10_000_000.0
+            val str = rounded.toString()
+            val dotIndex = str.indexOf('.')
+            return if (dotIndex != -1 && str.length > dotIndex + 8) {
+                str.substring(0, dotIndex + 8)
+            } else {
+                str
+            }
+        }
+
+        // Test the exact failing coordinate from log
+        val formattedLong = formatCoordinate(77.10249019999999)
+        val dotIdx = formattedLong.indexOf('.')
+        val decimalsCount = if (dotIdx != -1) formattedLong.length - dotIdx - 1 else 0
+        val totalDigits = formattedLong.filter { it.isDigit() }.length
+
+        assertTrue(decimalsCount <= 7, "Decimals must be <= 7, got $decimalsCount")
+        assertTrue(totalDigits <= 10, "Total digits must be <= 10, got $totalDigits")
+        assertEquals("77.1024902", formattedLong)
+
+        // Test random high-precision coordinate
+        val formattedHigh = formatCoordinate(28.123456789012345)
+        val dotIdx2 = formattedHigh.indexOf('.')
+        val decimalsCount2 = if (dotIdx2 != -1) formattedHigh.length - dotIdx2 - 1 else 0
+        val totalDigits2 = formattedHigh.filter { it.isDigit() }.length
+        assertTrue(decimalsCount2 <= 7, "Decimals must be <= 7, got $decimalsCount2")
+        assertTrue(totalDigits2 <= 10, "Total digits must be <= 10, got $totalDigits2")
+    }
 }

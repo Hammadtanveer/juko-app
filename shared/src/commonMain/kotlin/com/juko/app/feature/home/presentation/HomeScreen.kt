@@ -101,7 +101,11 @@ class HomeScreen : Screen {
                                     from = from,
                                     to = to,
                                     passengers = passengers,
-                                    date = date
+                                    date = date,
+                                    originLatitude = fromLat,
+                                    originLongitude = fromLng,
+                                    destLatitude = toLat,
+                                    destLongitude = toLng
                                 )
                                 navigator.push(
                                     SearchResultsScreen(
@@ -138,14 +142,22 @@ class HomeScreen : Screen {
                                         from = search.from,
                                         to = search.to,
                                         passengers = search.passengers,
-                                        date = search.date
+                                        date = search.date,
+                                        originLatitude = search.originLatitude,
+                                        originLongitude = search.originLongitude,
+                                        destLatitude = search.destLatitude,
+                                        destLongitude = search.destLongitude
                                     )
                                     navigator.push(
                                         SearchResultsScreen(
                                             origin = search.from,
                                             destination = search.to,
                                             date = search.date.ifBlank { "Today" },
-                                            passengers = search.passengers
+                                            passengers = search.passengers,
+                                            originLatitude = search.originLatitude,
+                                            originLongitude = search.originLongitude,
+                                            destLatitude = search.destLatitude,
+                                            destLongitude = search.destLongitude
                                         )
                                     )
                                 }
@@ -313,8 +325,8 @@ private fun SearchCard(
                     fromText = query
                     fromSearchJob?.cancel()
                     fromSearchJob = coroutineScope.launch {
-                        delay(200)
-                        if (query.trim().length >= 2) {
+                        delay(350)
+                        if (query.trim().length >= 3) {
                             fromSuggestions = placesService.searchPlaces(query)
                         } else {
                             fromSuggestions = emptyList()
@@ -328,6 +340,15 @@ private fun SearchCard(
                     fromLng = suggestion.longitude
                     fromSuggestions = emptyList()
                     fromSearchJob?.cancel()
+                    if (fromLat == null && suggestion.placeId.isNotBlank()) {
+                        coroutineScope.launch {
+                            val details = placesService.getPlaceDetails(suggestion.placeId)
+                            if (details?.latitude != null && details.longitude != null) {
+                                fromLat = details.latitude
+                                fromLng = details.longitude
+                            }
+                        }
+                    }
                 },
                 onClear = {
                     fromText = ""
@@ -347,8 +368,8 @@ private fun SearchCard(
                     toText = query
                     toSearchJob?.cancel()
                     toSearchJob = coroutineScope.launch {
-                        delay(200)
-                        if (query.trim().length >= 2) {
+                        delay(350)
+                        if (query.trim().length >= 3) {
                             toSuggestions = placesService.searchPlaces(query)
                         } else {
                             toSuggestions = emptyList()
@@ -362,6 +383,15 @@ private fun SearchCard(
                     toLng = suggestion.longitude
                     toSuggestions = emptyList()
                     toSearchJob?.cancel()
+                    if (toLat == null && suggestion.placeId.isNotBlank()) {
+                        coroutineScope.launch {
+                            val details = placesService.getPlaceDetails(suggestion.placeId)
+                            if (details?.latitude != null && details.longitude != null) {
+                                toLat = details.latitude
+                                toLng = details.longitude
+                            }
+                        }
+                    }
                 },
                 onClear = {
                     toText = ""
@@ -460,12 +490,54 @@ private fun SearchCard(
                 }
             }
             
-            Spacer(modifier = Modifier.height(spacing.lg))
-            
+            val isSearchValid = fromText.isNotBlank() && toText.isNotBlank()
+            var isResolvingCoords by remember { mutableStateOf(false) }
+
             JukoButton(
-                text = "Search",
+                text = if (isResolvingCoords) "Searching..." else "Search",
+                enabled = isSearchValid && !isResolvingCoords,
                 onClick = {
-                    onSearch(fromText, toText, dateText, passengers, fromLat, fromLng, toLat, toLng)
+                    if (isSearchValid && !isResolvingCoords) {
+                        coroutineScope.launch {
+                            isResolvingCoords = true
+                            var resolvedFromLat = fromLat
+                            var resolvedFromLng = fromLng
+                            var resolvedToLat = toLat
+                            var resolvedToLng = toLng
+
+                            if ((resolvedFromLat == null || resolvedFromLng == null) && fromText.isNotBlank()) {
+                                val coords = placesService.resolveCoordinatesForPlace(fromText)
+                                if (coords != null) {
+                                    resolvedFromLat = coords.first
+                                    resolvedFromLng = coords.second
+                                    fromLat = coords.first
+                                    fromLng = coords.second
+                                }
+                            }
+
+                            if ((resolvedToLat == null || resolvedToLng == null) && toText.isNotBlank()) {
+                                val coords = placesService.resolveCoordinatesForPlace(toText)
+                                if (coords != null) {
+                                    resolvedToLat = coords.first
+                                    resolvedToLng = coords.second
+                                    toLat = coords.first
+                                    toLng = coords.second
+                                }
+                            }
+
+                            isResolvingCoords = false
+                            onSearch(
+                                fromText,
+                                toText,
+                                dateText,
+                                passengers,
+                                resolvedFromLat,
+                                resolvedFromLng,
+                                resolvedToLat,
+                                resolvedToLng
+                            )
+                        }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(8.dp),
