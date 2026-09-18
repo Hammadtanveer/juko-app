@@ -5,8 +5,14 @@ import com.juko.app.core.network.createJson
 import com.juko.app.core.network.createPlatformHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -24,7 +30,7 @@ data class RouteDirectionsResult(
 
 /**
  * Universal Multiplatform Google Places and Directions API client using Ktor.
- * Replaces platform-specific HttpURLConnection to provide identical functionality on Android & iOS.
+ * Supports modern Google Places API (New) & Routes API with seamless fallback.
  */
 class GooglePlacesDataSource(
     private val client: HttpClient = createPlatformHttpClient(),
@@ -38,49 +44,66 @@ class GooglePlacesDataSource(
     ): List<PlaceSuggestion> = withContext(Dispatchers.IO) {
         try {
             val encodedQuery = query.encodeURLParameter()
-            val urlString = if (AppConfig.useBackendPlacesProxy) {
-                "${AppConfig.baseUrl}/v1/places/autocomplete?query=$encodedQuery&sessiontoken=$sessionToken"
+
+            // 1. Backend Proxy Route
+            if (AppConfig.useBackendPlacesProxy) {
+                val urlString = "${AppConfig.baseUrl}/v1/places/autocomplete?query=$encodedQuery&sessiontoken=$sessionToken"
+                val response = client.get(urlString)
+                if (!response.status.isSuccess()) return@withContext emptyList()
+                return@withContext parseLegacyPredictions(response.bodyAsText())
+            }
+
+            if (!AppConfig.isGooglePlacesConfigured) return@withContext emptyList()
+
+            // 2. Modern Google Places API (New)
+            val newApiUrl = "https://places.googleapis.com/v1/places:autocomplete"
+            val requestBody = """{"input":"${query.replace("\"", "\\\"")}","includedRegionCodes":["in"],"sessionToken":"$sessionToken"}"""
+
+            val response = client.post(newApiUrl) {
+                contentType(ContentType.Application.Json)
+                header("X-Goog-Api-Key", apiKey)
+                setBody(requestBody)
+            }
+
+            if (response.status.isSuccess()) {
+                val body = response.bodyAsText()
+                val root = json.parseToJsonElement(body).jsonObject
+                val suggestionsArray = root["suggestions"]?.jsonArray
+                if (suggestionsArray != null && suggestionsArray.isNotEmpty()) {
+                    val list = mutableListOf<PlaceSuggestion>()
+                    for (elem in suggestionsArray) {
+                        val pred = elem.jsonObject["placePrediction"]?.jsonObject ?: continue
+                        val placeId = pred["placeId"]?.jsonPrimitive?.content ?: continue
+                        val structured = pred["structuredFormat"]?.jsonObject
+                        val mainText = structured?.get("mainText")?.jsonObject?.get("text")?.jsonPrimitive?.content
+                            ?: pred["text"]?.jsonObject?.get("text")?.jsonPrimitive?.content
+                            ?: ""
+                        val secondaryText = structured?.get("secondaryText")?.jsonObject?.get("text")?.jsonPrimitive?.content ?: ""
+
+                        list.add(
+                            PlaceSuggestion(
+                                placeId = placeId,
+                                primaryText = mainText,
+                                secondaryText = secondaryText
+                            )
+                        )
+                    }
+                    if (list.isNotEmpty()) return@withContext list
+                }
+            }
+
+            // 3. Fallback to Legacy Places API if needed
+            val legacyUrl = "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
+                    "?input=$encodedQuery" +
+                    "&components=country:in" +
+                    "&sessiontoken=$sessionToken" +
+                    "&key=$apiKey"
+            val legacyResp = client.get(legacyUrl)
+            if (legacyResp.status.isSuccess()) {
+                parseLegacyPredictions(legacyResp.bodyAsText())
             } else {
-                if (!AppConfig.isGooglePlacesConfigured) return@withContext emptyList()
-                "https://maps.googleapis.com/maps/api/place/autocomplete/json" +
-                        "?input=$encodedQuery" +
-                        "&components=country:in" +
-                        "&sessiontoken=$sessionToken" +
-                        "&key=$apiKey"
+                emptyList()
             }
-
-            val response = client.get(urlString)
-            if (response.status.value !in 200..299) return@withContext emptyList()
-
-            val body = response.bodyAsText()
-            val root = json.parseToJsonElement(body).jsonObject
-            val status = root["status"]?.jsonPrimitive?.content ?: ""
-
-            if (status != "OK" && status != "ZERO_RESULTS") {
-                return@withContext emptyList()
-            }
-
-            val predictions = root["predictions"]?.jsonArray ?: return@withContext emptyList()
-            val list = mutableListOf<PlaceSuggestion>()
-
-            for (element in predictions) {
-                val item = element.jsonObject
-                val placeId = item["place_id"]?.jsonPrimitive?.content ?: continue
-                val structured = item["structured_formatting"] as? JsonObject
-                val mainText = structured?.get("main_text")?.jsonPrimitive?.content
-                    ?: item["description"]?.jsonPrimitive?.content
-                    ?: ""
-                val secondaryText = structured?.get("secondary_text")?.jsonPrimitive?.content ?: ""
-
-                list.add(
-                    PlaceSuggestion(
-                        placeId = placeId,
-                        primaryText = mainText,
-                        secondaryText = secondaryText
-                    )
-                )
-            }
-            list
         } catch (e: Exception) {
             emptyList()
         }
@@ -92,42 +115,55 @@ class GooglePlacesDataSource(
         sessionToken: String
     ): PlaceLocation? = withContext(Dispatchers.IO) {
         try {
-            val urlString = if (AppConfig.useBackendPlacesProxy) {
-                "${AppConfig.baseUrl}/v1/places/details?place_id=$placeId&sessiontoken=$sessionToken"
-            } else {
-                if (!AppConfig.isGooglePlacesConfigured) return@withContext null
-                "https://maps.googleapis.com/maps/api/place/details/json" +
-                        "?place_id=$placeId" +
-                        "&fields=geometry,name,formatted_address" +
-                        "&sessiontoken=$sessionToken" +
-                        "&key=$apiKey"
+            // 1. Backend Proxy Route
+            if (AppConfig.useBackendPlacesProxy) {
+                val urlString = "${AppConfig.baseUrl}/v1/places/details?place_id=$placeId&sessiontoken=$sessionToken"
+                val response = client.get(urlString)
+                if (!response.status.isSuccess()) return@withContext null
+                return@withContext parseLegacyPlaceDetails(placeId, response.bodyAsText())
             }
 
-            val response = client.get(urlString)
-            if (response.status.value !in 200..299) return@withContext null
+            if (!AppConfig.isGooglePlacesConfigured) return@withContext null
 
-            val body = response.bodyAsText()
-            val root = json.parseToJsonElement(body).jsonObject
-            val status = root["status"]?.jsonPrimitive?.content ?: ""
+            // 2. Modern Google Places API (New)
+            val newDetailsUrl = "https://places.googleapis.com/v1/places/$placeId?fields=id,displayName,formattedAddress,location&key=$apiKey&sessionToken=$sessionToken"
+            val response = client.get(newDetailsUrl)
 
-            if (status != "OK") return@withContext null
+            if (response.status.isSuccess()) {
+                val body = response.bodyAsText()
+                val root = json.parseToJsonElement(body).jsonObject
+                val name = root["displayName"]?.jsonObject?.get("text")?.jsonPrimitive?.content
+                    ?: root["formattedAddress"]?.jsonPrimitive?.content
+                    ?: ""
+                val formattedAddress = root["formattedAddress"]?.jsonPrimitive?.content
+                val location = root["location"]?.jsonObject
+                val lat = location?.get("latitude")?.jsonPrimitive?.content?.toDoubleOrNull()
+                val lng = location?.get("longitude")?.jsonPrimitive?.content?.toDoubleOrNull()
 
-            val result = root["result"]?.jsonObject ?: return@withContext null
-            val name = result["name"]?.jsonPrimitive?.content ?: ""
-            val formattedAddress = result["formatted_address"]?.jsonPrimitive?.content
-            val geometry = result["geometry"]?.jsonObject
-            val location = geometry?.get("location")?.jsonObject
-            val lat = location?.get("lat")?.jsonPrimitive?.content?.toDoubleOrNull()
-            val lng = location?.get("lng")?.jsonPrimitive?.content?.toDoubleOrNull()
+                if (lat != null && lng != null) {
+                    return@withContext PlaceLocation(
+                        name = name,
+                        placeId = placeId,
+                        secondaryText = formattedAddress,
+                        latitude = lat,
+                        longitude = lng,
+                        isConfirmed = true
+                    )
+                }
+            }
 
-            PlaceLocation(
-                name = name,
-                placeId = placeId,
-                secondaryText = formattedAddress,
-                latitude = lat,
-                longitude = lng,
-                isConfirmed = true
-            )
+            // 3. Fallback to Legacy Place Details API
+            val legacyUrl = "https://maps.googleapis.com/maps/api/place/details/json" +
+                    "?place_id=$placeId" +
+                    "&fields=geometry,name,formatted_address" +
+                    "&sessiontoken=$sessionToken" +
+                    "&key=$apiKey"
+            val legacyResp = client.get(legacyUrl)
+            if (legacyResp.status.isSuccess()) {
+                parseLegacyPlaceDetails(placeId, legacyResp.bodyAsText())
+            } else {
+                null
+            }
         } catch (e: Exception) {
             null
         }
@@ -140,55 +176,162 @@ class GooglePlacesDataSource(
         apiKey: String
     ): RouteDirectionsResult? = withContext(Dispatchers.IO) {
         try {
+            // 1. Backend Proxy Route
+            if (AppConfig.useBackendPlacesProxy) {
+                val encodedOrigin = origin.encodeURLParameter()
+                val encodedDest = destination.encodeURLParameter()
+                val waypointsParam = if (waypoints.isNotEmpty()) {
+                    "&waypoints=" + waypoints.joinToString("|").encodeURLParameter()
+                } else ""
+                val urlString = "${AppConfig.baseUrl}/v1/routes/directions?origin=$encodedOrigin&destination=$encodedDest$waypointsParam"
+                val response = client.get(urlString)
+                if (!response.status.isSuccess()) return@withContext null
+                return@withContext parseLegacyDirections(response.bodyAsText())
+            }
+
+            if (!AppConfig.isGooglePlacesConfigured) return@withContext null
+
+            // 2. Modern Google Routes API (computeRoutes)
+            val routesApiUrl = "https://routes.googleapis.com/directions/v2:computeRoutes"
+            val originJson = buildLocationOrAddressJson(origin)
+            val destJson = buildLocationOrAddressJson(destination)
+            val intermediatesStr = if (waypoints.isNotEmpty()) {
+                val items = waypoints.map { buildLocationOrAddressJson(it) }
+                ""","intermediates":[${items.joinToString(",")}]"""
+            } else ""
+
+            val requestBody = """{"origin":$originJson,"destination":$destJson$intermediatesStr,"travelMode":"DRIVE"}"""
+
+            val response = client.post(routesApiUrl) {
+                contentType(ContentType.Application.Json)
+                header("X-Goog-Api-Key", apiKey)
+                header("X-Goog-FieldMask", "routes.duration,routes.distanceMeters")
+                setBody(requestBody)
+            }
+
+            if (response.status.isSuccess()) {
+                val body = response.bodyAsText()
+                val root = json.parseToJsonElement(body).jsonObject
+                val routes = root["routes"]?.jsonArray
+                if (routes != null && routes.isNotEmpty()) {
+                    val firstRoute = routes[0].jsonObject
+                    val durationStr = firstRoute["duration"]?.jsonPrimitive?.content ?: ""
+                    val durationSeconds = durationStr.removeSuffix("s").toLongOrNull() ?: 0L
+                    val distanceMeters = firstRoute["distanceMeters"]?.jsonPrimitive?.longOrNull ?: 0L
+
+                    if (durationSeconds > 0) {
+                        val hours = durationSeconds / 3600
+                        val mins = (durationSeconds % 3600) / 60
+                        val durationText = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+                        return@withContext RouteDirectionsResult(
+                            durationSeconds = durationSeconds,
+                            distanceMeters = distanceMeters,
+                            durationText = durationText
+                        )
+                    }
+                }
+            }
+
+            // 3. Fallback to Legacy Directions API
             val encodedOrigin = origin.encodeURLParameter()
             val encodedDest = destination.encodeURLParameter()
             val waypointsParam = if (waypoints.isNotEmpty()) {
                 "&waypoints=" + waypoints.joinToString("|").encodeURLParameter()
             } else ""
-
-            val urlString = if (AppConfig.useBackendPlacesProxy) {
-                "${AppConfig.baseUrl}/v1/routes/directions?origin=$encodedOrigin&destination=$encodedDest$waypointsParam"
+            val legacyUrl = "https://maps.googleapis.com/maps/api/directions/json" +
+                    "?origin=$encodedOrigin" +
+                    "&destination=$encodedDest" +
+                    waypointsParam +
+                    "&key=$apiKey"
+            val legacyResp = client.get(legacyUrl)
+            if (legacyResp.status.isSuccess()) {
+                parseLegacyDirections(legacyResp.bodyAsText())
             } else {
-                if (!AppConfig.isGooglePlacesConfigured) return@withContext null
-                "https://maps.googleapis.com/maps/api/directions/json" +
-                        "?origin=$encodedOrigin" +
-                        "&destination=$encodedDest" +
-                        waypointsParam +
-                        "&key=$apiKey"
+                null
             }
-
-            val response = client.get(urlString)
-            if (response.status.value !in 200..299) return@withContext null
-
-            val body = response.bodyAsText()
-            val root = json.parseToJsonElement(body).jsonObject
-            val status = root["status"]?.jsonPrimitive?.content ?: ""
-            if (status != "OK") return@withContext null
-
-            val routes = root["routes"]?.jsonArray ?: return@withContext null
-            if (routes.isEmpty()) return@withContext null
-            val route = routes[0].jsonObject
-            val legs = route["legs"]?.jsonArray ?: return@withContext null
-
-            var totalSeconds = 0L
-            var totalMeters = 0L
-            for (element in legs) {
-                val leg = element.jsonObject
-                totalSeconds += leg["duration"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
-                totalMeters += leg["distance"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
-            }
-
-            val hours = totalSeconds / 3600
-            val mins = (totalSeconds % 3600) / 60
-            val durationText = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
-
-            RouteDirectionsResult(
-                durationSeconds = totalSeconds,
-                distanceMeters = totalMeters,
-                durationText = durationText
-            )
         } catch (e: Exception) {
             null
         }
+    }
+
+    private fun buildLocationOrAddressJson(input: String): String {
+        val trimmed = input.trim()
+        if (trimmed.contains(",")) {
+            val parts = trimmed.split(",")
+            val lat = parts.getOrNull(0)?.trim()?.toDoubleOrNull()
+            val lon = parts.getOrNull(1)?.trim()?.toDoubleOrNull()
+            if (lat != null && lon != null) {
+                return """{"location":{"latLng":{"latitude":$lat,"longitude":$lon}}}"""
+            }
+        }
+        return """{"address":"${trimmed.replace("\"", "\\\"")}"}"""
+    }
+
+    private fun parseLegacyPredictions(body: String): List<PlaceSuggestion> {
+        val root = json.parseToJsonElement(body).jsonObject
+        val status = root["status"]?.jsonPrimitive?.content ?: ""
+        if (status != "OK" && status != "ZERO_RESULTS") return emptyList()
+
+        val predictions = root["predictions"]?.jsonArray ?: return emptyList()
+        val list = mutableListOf<PlaceSuggestion>()
+        for (element in predictions) {
+            val item = element.jsonObject
+            val placeId = item["place_id"]?.jsonPrimitive?.content ?: continue
+            val structured = item["structured_formatting"] as? JsonObject
+            val mainText = structured?.get("main_text")?.jsonPrimitive?.content
+                ?: item["description"]?.jsonPrimitive?.content
+                ?: ""
+            val secondaryText = structured?.get("secondary_text")?.jsonPrimitive?.content ?: ""
+            list.add(PlaceSuggestion(placeId = placeId, primaryText = mainText, secondaryText = secondaryText))
+        }
+        return list
+    }
+
+    private fun parseLegacyPlaceDetails(placeId: String, body: String): PlaceLocation? {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root["status"]?.jsonPrimitive?.content != "OK") return null
+
+        val result = root["result"]?.jsonObject ?: return null
+        val name = result["name"]?.jsonPrimitive?.content ?: ""
+        val formattedAddress = result["formatted_address"]?.jsonPrimitive?.content
+        val location = result["geometry"]?.jsonObject?.get("location")?.jsonObject
+        val lat = location?.get("lat")?.jsonPrimitive?.content?.toDoubleOrNull()
+        val lng = location?.get("lng")?.jsonPrimitive?.content?.toDoubleOrNull()
+
+        return PlaceLocation(
+            name = name,
+            placeId = placeId,
+            secondaryText = formattedAddress,
+            latitude = lat,
+            longitude = lng,
+            isConfirmed = true
+        )
+    }
+
+    private fun parseLegacyDirections(body: String): RouteDirectionsResult? {
+        val root = json.parseToJsonElement(body).jsonObject
+        if (root["status"]?.jsonPrimitive?.content != "OK") return null
+
+        val routes = root["routes"]?.jsonArray ?: return null
+        if (routes.isEmpty()) return null
+        val legs = routes[0].jsonObject["legs"]?.jsonArray ?: return null
+
+        var totalSeconds = 0L
+        var totalMeters = 0L
+        for (element in legs) {
+            val leg = element.jsonObject
+            totalSeconds += leg["duration"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
+            totalMeters += leg["distance"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
+        }
+
+        val hours = totalSeconds / 3600
+        val mins = (totalSeconds % 3600) / 60
+        val durationText = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
+
+        return RouteDirectionsResult(
+            durationSeconds = totalSeconds,
+            distanceMeters = totalMeters,
+            durationText = durationText
+        )
     }
 }

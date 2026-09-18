@@ -8,5 +8,9 @@ data class RecentSearch(
     val to: String,
     val passengers: Int = 1,
     val date: String = "Today",
-    val timestamp: Long = 0L
+    val timestamp: Long = 0L,
+    val originLatitude: Double? = null,
+    val originLongitude: Double? = null,
+    val destLatitude: Double? = null,
+    val destLongitude: Double? = null
 )

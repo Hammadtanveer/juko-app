@@ -2,9 +2,10 @@ package com.juko.app.core.data.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.domain.repository.SearchRepository
+import com.juko.app.core.location.DefaultPlacesAutocompleteService
+import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.network.createJson
-import com.juko.app.core.network.dto.SearchRidesApiRequestDto
 import com.juko.app.core.network.dto.SearchRidesApiResponseDto
 import com.juko.app.core.network.dto.SearchRideItemResponseDto
 import com.juko.app.core.network.dto.calculateIsoDurationMinutes
@@ -18,6 +19,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.datetime.Clock
@@ -25,10 +27,6 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Repository implementation for ride searching.
@@ -37,18 +35,11 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 class SearchRepositoryImpl(
     private val httpClient: HttpClient,
-    private val appConfig: AppConfig = AppConfig
+    private val appConfig: AppConfig = AppConfig,
+    private val placesService: PlacesAutocompleteService = DefaultPlacesAutocompleteService()
 ) : SearchRepository {
 
     private val json = createJson()
-
-    private data class CachedSearchResults(
-        val timestamp: Long,
-        val items: List<SearchRideItem>
-    )
-
-    private val searchMemoryCache = mutableMapOf<String, CachedSearchResults>()
-    private val CACHE_TTL_MS = 3 * 60 * 1000L // 3 minutes in-memory TTL
 
     override fun searchRides(
         origin: String,
@@ -100,21 +91,46 @@ class SearchRepositoryImpl(
             }
             val resolvedSeats = if (seats > 0) seats else 2
 
-            val cacheKey = "$origin|$destination|$resolvedSeats|$resolvedDate|$resolvedSort"
-            val now = Clock.System.now().toEpochMilliseconds()
-            val cached = searchMemoryCache[cacheKey]
-            if (cached != null && (now - cached.timestamp) < CACHE_TTL_MS && cached.items.isNotEmpty()) {
-                println("[SearchAPI] ⚡ Cache HIT: Serving ${cached.items.size} ride(s) instantly (0ms) for [$cacheKey]")
-                return cached.items
+            // Dynamic coordinate resolution via Google Places API:
+            var pickupLat = originLat
+            var pickupLng = originLng
+            if ((pickupLat == null || pickupLng == null) && origin.isNotBlank()) {
+                val resolved = placesService.resolveCoordinatesForPlace(origin)
+                if (resolved != null) {
+                    pickupLat = resolved.first
+                    pickupLng = resolved.second
+                    println("[SearchAPI] 📍 Dynamically resolved origin '$origin' -> ($pickupLat, $pickupLng)")
+                }
             }
 
-            // Background test payload with dynamic date & seats from user input:
-            val requestBodyString = """{"pickup_latitude":29.2135,"pickup_longitude":78.5835,"destination_latitude":28.6139,"destination_longitude":77.2090,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
+            var destinationLat = destLat
+            var destinationLng = destLng
+            if ((destinationLat == null || destinationLng == null) && destination.isNotBlank()) {
+                val resolved = placesService.resolveCoordinatesForPlace(destination)
+                if (resolved != null) {
+                    destinationLat = resolved.first
+                    destinationLng = resolved.second
+                    println("[SearchAPI] 📍 Dynamically resolved destination '$destination' -> ($destinationLat, $destinationLng)")
+                }
+            }
+
+            val finalPickupLat = pickupLat ?: 0.0
+            val finalPickupLng = pickupLng ?: 0.0
+            val finalDestLat = destinationLat ?: 0.0
+            val finalDestLng = destinationLng ?: 0.0
+
+            val formattedPickupLat = formatCoordinate(finalPickupLat)
+            val formattedPickupLng = formatCoordinate(finalPickupLng)
+            val formattedDestLat = formatCoordinate(finalDestLat)
+            val formattedDestLng = formatCoordinate(finalDestLng)
+
+            // Payload with 100% dynamic coordinates, date & seats (formatted to max 7 decimals to satisfy backend max 10 digits constraint):
+            val requestBodyString = """{"pickup_latitude":$formattedPickupLat,"pickup_longitude":$formattedPickupLng,"destination_latitude":$formattedDestLat,"destination_longitude":$formattedDestLng,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
 
             println("[SearchAPI] --> POST ${appConfig.baseUrl}/v1/rides/search/")
-            println("[SearchAPI] --> Payload: $requestBodyString")
+            println("[SearchAPI] --> Dynamic Payload: $requestBodyString")
 
-            val startTime = Clock.System.now().toEpochMilliseconds()
+            val timeMark = TimeSource.Monotonic.markNow()
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/search/") {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
@@ -122,7 +138,7 @@ class SearchRepositoryImpl(
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
                 setBody(requestBodyString)
             }
-            val durationMs = Clock.System.now().toEpochMilliseconds() - startTime
+            val durationMs = timeMark.elapsedNow().inWholeMilliseconds
 
             val statusCode = response.status.value
             val statusDesc = response.status.description
@@ -135,9 +151,6 @@ class SearchRepositoryImpl(
                 println("[SearchAPI] Successfully parsed ${rides.size} ride(s).")
                 rides.forEachIndexed { i, r ->
                     println("[SearchAPI] Ride #$i: id=${r.id}, from=${r.departureLocation}, to=${r.arrivalLocation}, price=${r.price}, driver=${r.driverName}, time=${r.departureTime}")
-                }
-                if (rides.isNotEmpty()) {
-                    searchMemoryCache[cacheKey] = CachedSearchResults(now, rides)
                 }
                 rides
             } else {
@@ -396,6 +409,18 @@ class SearchRepositoryImpl(
         val m = now.minute.toString().padStart(2, '0')
         val s = now.second.toString().padStart(2, '0')
         return "$h:$m:$s.000Z"
+    }
+
+    private fun formatCoordinate(value: Double): String {
+        // Round to max 7 decimal places (guarantees <= 10 total digits for backend validation)
+        val rounded = kotlin.math.round(value * 10_000_000.0) / 10_000_000.0
+        val str = rounded.toString()
+        val dotIndex = str.indexOf('.')
+        return if (dotIndex != -1 && str.length > dotIndex + 8) {
+            str.substring(0, dotIndex + 8)
+        } else {
+            str
+        }
     }
 
     companion object {

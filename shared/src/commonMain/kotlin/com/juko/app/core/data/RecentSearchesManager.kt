@@ -1,5 +1,6 @@
 package com.juko.app.core.data
 
+import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.core.model.RecentSearch
 import com.juko.app.core.storage.RecentSearchStorage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,11 +15,7 @@ object RecentSearchesManager {
 
     private val storage = RecentSearchStorage()
 
-    // Default seeded recent searches matching the design & user interface
-    private val defaultSearches = listOf(
-        RecentSearch(from = "Seohara", to = "Delhi", passengers = 2, date = "Today"),
-        RecentSearch(from = "Seohara", to = "Pune", passengers = 3, date = "Today")
-    )
+    private val defaultSearches = emptyList<RecentSearch>()
 
     private val _recentSearches = MutableStateFlow<List<RecentSearch>>(emptyList())
     val recentSearches: StateFlow<List<RecentSearch>> = _recentSearches.asStateFlow()
@@ -45,7 +42,11 @@ object RecentSearchesManager {
         from: String,
         to: String,
         passengers: Int = 1,
-        date: String = "Today"
+        date: String = "Today",
+        originLatitude: Double? = null,
+        originLongitude: Double? = null,
+        destLatitude: Double? = null,
+        destLongitude: Double? = null
     ) {
         val cleanFrom = from.trim()
         val cleanTo = to.trim()
@@ -57,7 +58,11 @@ object RecentSearchesManager {
             to = cleanTo,
             passengers = passengers.coerceIn(1, 6),
             date = date.ifBlank { "Today" },
-            timestamp = now
+            timestamp = now,
+            originLatitude = originLatitude,
+            originLongitude = originLongitude,
+            destLatitude = destLatitude,
+            destLongitude = destLongitude
         )
 
         // Remove any existing entry for the same route (case-insensitive)
@@ -90,5 +95,83 @@ object RecentSearchesManager {
     fun clearAll() {
         _recentSearches.value = emptyList()
         storage.clearSearches()
+    }
+
+    /**
+     * Searches local recent searches for exact or prefix matching place and returns its saved coordinates.
+     * Saves Google Places API calls completely for previously searched cities.
+     */
+    fun findMatchingPlace(query: String): Pair<String, Pair<Double, Double>>? {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return null
+
+        // 1. Exact match
+        for (s in _recentSearches.value) {
+            if (s.from.equals(trimmed, ignoreCase = true) && s.originLatitude != null && s.originLongitude != null) {
+                return s.from to (s.originLatitude to s.originLongitude)
+            }
+            if (s.to.equals(trimmed, ignoreCase = true) && s.destLatitude != null && s.destLongitude != null) {
+                return s.to to (s.destLatitude to s.destLongitude)
+            }
+        }
+
+        // 2. Prefix match
+        for (s in _recentSearches.value) {
+            if (s.from.startsWith(trimmed, ignoreCase = true) && s.originLatitude != null && s.originLongitude != null) {
+                return s.from to (s.originLatitude to s.originLongitude)
+            }
+            if (s.to.startsWith(trimmed, ignoreCase = true) && s.destLatitude != null && s.destLongitude != null) {
+                return s.to to (s.destLatitude to s.destLongitude)
+            }
+        }
+
+        // 3. Substring match
+        for (s in _recentSearches.value) {
+            if (s.from.contains(trimmed, ignoreCase = true) && s.originLatitude != null && s.originLongitude != null) {
+                return s.from to (s.originLatitude to s.originLongitude)
+            }
+            if (s.to.contains(trimmed, ignoreCase = true) && s.destLatitude != null && s.destLongitude != null) {
+                return s.to to (s.destLatitude to s.destLongitude)
+            }
+        }
+
+        return null
+    }
+
+    /**
+     * Returns matching PlaceSuggestions directly from recent searches without calling Google Places API.
+     */
+    fun findRecentSuggestions(query: String): List<PlaceSuggestion> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        val results = mutableListOf<PlaceSuggestion>()
+        val seenNames = mutableSetOf<String>()
+
+        for (s in _recentSearches.value) {
+            if (s.from.contains(trimmed, ignoreCase = true) && seenNames.add(s.from.lowercase())) {
+                results.add(
+                    PlaceSuggestion(
+                        placeId = "recent_${s.from.lowercase().replace(" ", "_")}",
+                        primaryText = s.from,
+                        secondaryText = "Recent Search",
+                        latitude = s.originLatitude,
+                        longitude = s.originLongitude
+                    )
+                )
+            }
+            if (s.to.contains(trimmed, ignoreCase = true) && seenNames.add(s.to.lowercase())) {
+                results.add(
+                    PlaceSuggestion(
+                        placeId = "recent_${s.to.lowercase().replace(" ", "_")}",
+                        primaryText = s.to,
+                        secondaryText = "Recent Search",
+                        latitude = s.destLatitude,
+                        longitude = s.destLongitude
+                    )
+                )
+            }
+        }
+        return results
     }
 }

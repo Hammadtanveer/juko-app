@@ -200,8 +200,11 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         val datePickerState = rememberDatePickerState(
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                    val nowMillis = Clock.System.now().toEpochMilliseconds() - 86_400_000L
-                    return utcTimeMillis >= nowMillis
+                    val todayDate = Clock.System.now()
+                        .toLocalDateTime(TimeZone.currentSystemDefault()).date
+                    val selectedDate = kotlinx.datetime.Instant.fromEpochMilliseconds(utcTimeMillis)
+                        .toLocalDateTime(TimeZone.UTC).date
+                    return selectedDate >= todayDate
                 }
             }
         )
@@ -228,18 +231,38 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         }
 
         if (showTimePicker) {
-            val isPm = departureTime.contains("PM", ignoreCase = true)
-            val isAm = departureTime.contains("AM", ignoreCase = true)
-            val raw = departureTime.replace("AM", "", ignoreCase = true).replace("PM", "", ignoreCase = true).trim()
-            val timeParts = raw.split(":")
-            val rawH = timeParts.getOrNull(0)?.toIntOrNull() ?: 8
-            val rawM = timeParts.getOrNull(1)?.toIntOrNull() ?: 0
-            val initH = when {
-                isPm && rawH < 12 -> rawH + 12
-                isAm && rawH == 12 -> 0
-                else -> rawH
+            val (initH, rawM) = remember(departureDate, departureTime) {
+                val isPm = departureTime.contains("PM", ignoreCase = true)
+                val isAm = departureTime.contains("AM", ignoreCase = true)
+                val raw = departureTime.replace("AM", "", ignoreCase = true).replace("PM", "", ignoreCase = true).trim()
+                val timeParts = raw.split(":")
+                val rawH = timeParts.getOrNull(0)?.toIntOrNull() ?: 8
+                val m = timeParts.getOrNull(1)?.toIntOrNull() ?: 0
+                val h = when {
+                    isPm && rawH < 12 -> rawH + 12
+                    isAm && rawH == 12 -> 0
+                    else -> rawH
+                }
+                val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                val todayFormatted = "${now.dayOfMonth} ${now.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
+                val isToday = departureDate.equals("Today", ignoreCase = true) || departureDate.startsWith(todayFormatted, ignoreCase = true)
+                val isPast = isToday && (h < now.hour || (h == now.hour && m <= now.minute))
+                if (isPast) {
+                    val targetMins = now.minute + 15
+                    val roundedMins = ((targetMins + 14) / 15) * 15
+                    val futureHour = (now.hour + (roundedMins / 60)) % 24
+                    val futureMinute = roundedMins % 60
+                    futureHour to futureMinute
+                } else {
+                    h to m
+                }
             }
             val timePickerState = rememberTimePickerState(initialHour = initH, initialMinute = rawM, is24Hour = false)
+
+            val now = remember { Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()) }
+            val todayFormatted = remember(now) { "${now.dayOfMonth} ${now.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}" }
+            val isToday = departureDate.equals("Today", ignoreCase = true) || departureDate.startsWith(todayFormatted, ignoreCase = true)
+            val isSelectedPast = isToday && (timePickerState.hour < now.hour || (timePickerState.hour == now.hour && timePickerState.minute <= now.minute))
 
             Dialog(
                 onDismissRequest = { showTimePicker = false },
@@ -263,20 +286,53 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
                         )
                         TimePicker(state = timePickerState)
+
+                        if (isSelectedPast) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Cannot select past time for today",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                             horizontalArrangement = Arrangement.End
                         ) {
                             TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
                             Spacer(modifier = Modifier.width(8.dp))
-                            TextButton(onClick = {
-                                val h = timePickerState.hour
-                                val m = timePickerState.minute
-                                val amPm = if (h >= 12) "PM" else "AM"
-                                val h12 = if (h % 12 == 0) 12 else h % 12
-                                departureTime = "${h12.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')} $amPm"
-                                showTimePicker = false
-                            }) { Text("OK") }
+                            TextButton(
+                                enabled = !isSelectedPast,
+                                onClick = {
+                                    val h = timePickerState.hour
+                                    val m = timePickerState.minute
+                                    val amPm = if (h >= 12) "PM" else "AM"
+                                    val h12 = if (h % 12 == 0) 12 else h % 12
+                                    departureTime = "${h12.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')} $amPm"
+                                    showTimePicker = false
+                                }
+                            ) { Text("OK") }
                         }
                     }
                 }

@@ -453,12 +453,15 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
 
-    // SelectableDates: Disable past dates (Only current epoch or future allowed)
+    // SelectableDates: Disable past dates (Only today or future allowed)
     val datePickerState = rememberDatePickerState(
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                val nowMillis = Clock.System.now().toEpochMilliseconds() - 86_400_000L
-                return utcTimeMillis >= nowMillis
+                val todayDate = Clock.System.now()
+                    .toLocalDateTime(TimeZone.currentSystemDefault()).date
+                val selectedDate = kotlinx.datetime.Instant.fromEpochMilliseconds(utcTimeMillis)
+                    .toLocalDateTime(TimeZone.UTC).date
+                return selectedDate >= todayDate
             }
         }
     )
@@ -485,14 +488,26 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
     }
 
     if (showTimePicker) {
-        val (parsedHour, parsedMinute) = remember(state.departureTime) {
-            parseTimeString(state.departureTime)
+        val (initH, initM) = remember(state.departureDate, state.departureTime) {
+            val (parsedHour, parsedMinute) = parseTimeString(state.departureTime)
+            if (isTimeInPast(state.departureDate, parsedHour, parsedMinute)) {
+                val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                val targetMins = now.minute + 15
+                val roundedMins = ((targetMins + 14) / 15) * 15
+                val futureHour = (now.hour + (roundedMins / 60)) % 24
+                val futureMinute = roundedMins % 60
+                futureHour to futureMinute
+            } else {
+                parsedHour to parsedMinute
+            }
         }
         val timePickerState = rememberTimePickerState(
-            initialHour = parsedHour,
-            initialMinute = parsedMinute,
+            initialHour = initH,
+            initialMinute = initM,
             is24Hour = false
         )
+
+        val isSelectedTimeInPast = isTimeInPast(state.departureDate, timePickerState.hour, timePickerState.minute)
 
         Dialog(
             onDismissRequest = { showTimePicker = false },
@@ -521,6 +536,36 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                             .padding(bottom = 16.dp)
                     )
                     TimePicker(state = timePickerState)
+
+                    if (isSelectedTimeInPast) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Outlined.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Cannot select past time for today",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -531,15 +576,18 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                             Text("Cancel")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        TextButton(onClick = {
-                            val hour = timePickerState.hour
-                            val minute = timePickerState.minute
-                            val amPm = if (hour >= 12) "PM" else "AM"
-                            val hour12 = if (hour % 12 == 0) 12 else hour % 12
-                            val formattedTime = "${hour12.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')} $amPm"
-                            onEvent(PostRideEvent.DepartureTimeChanged(formattedTime))
-                            showTimePicker = false
-                        }) {
+                        TextButton(
+                            enabled = !isSelectedTimeInPast,
+                            onClick = {
+                                val hour = timePickerState.hour
+                                val minute = timePickerState.minute
+                                val amPm = if (hour >= 12) "PM" else "AM"
+                                val hour12 = if (hour % 12 == 0) 12 else hour % 12
+                                val formattedTime = "${hour12.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')} $amPm"
+                                onEvent(PostRideEvent.DepartureTimeChanged(formattedTime))
+                                showTimePicker = false
+                            }
+                        ) {
                             Text("OK")
                         }
                     }
@@ -622,22 +670,24 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                 }
             }
 
-            Surface(
-                color = Color(0xFFE3FCEF),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = spacing.sm, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            if (state.journeyTime.isNotBlank()) {
+                Surface(
+                    color = Color(0xFFE3FCEF),
+                    shape = RoundedCornerShape(8.dp)
                 ) {
-                    Icon(Icons.Outlined.Timer, contentDescription = null, tint = Color(0xFF006644), modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(spacing.xs))
-                    Text(
-                        text = "Approx. journey time: ${state.journeyTime}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF006644),
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = spacing.sm, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.Timer, contentDescription = null, tint = Color(0xFF006644), modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(spacing.xs))
+                        Text(
+                            text = "Approx. journey time: ${state.journeyTime}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF006644),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
@@ -838,4 +888,20 @@ private fun parseTimeString(timeStr: String): Pair<Int, Int> {
     } catch (_: Exception) {
         Pair(8, 0)
     }
+}
+
+private fun isDateToday(dateStr: String): Boolean {
+    val trimmed = dateStr.trim()
+    if (trimmed.equals("Today", ignoreCase = true)) return true
+    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    val todayFormatted = "${now.dayOfMonth} ${now.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
+    if (trimmed.equals(todayFormatted, ignoreCase = true)) return true
+    val todayWithYear = "$todayFormatted ${now.year}"
+    return trimmed.equals(todayWithYear, ignoreCase = true)
+}
+
+private fun isTimeInPast(dateStr: String, hour24: Int, minute: Int): Boolean {
+    if (!isDateToday(dateStr)) return false
+    val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+    return (hour24 < now.hour) || (hour24 == now.hour && minute <= now.minute)
 }

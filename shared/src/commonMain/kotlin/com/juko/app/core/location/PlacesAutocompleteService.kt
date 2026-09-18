@@ -1,6 +1,7 @@
 package com.juko.app.core.location
 
 import com.juko.app.core.config.AppConfig
+import com.juko.app.core.data.RecentSearchesManager
 import kotlinx.coroutines.delay
 import kotlinx.datetime.Clock
 
@@ -45,6 +46,7 @@ interface PlacesAutocompleteService {
         destinationLoc: PlaceLocation? = null,
         pickupPoints: List<PlaceLocation> = emptyList()
     ): Int
+    suspend fun resolveCoordinatesForPlace(query: String): Pair<Double, Double>?
 }
 
 
@@ -63,84 +65,110 @@ class DefaultPlacesAutocompleteService(
         return "sess_${Clock.System.now().toEpochMilliseconds()}_${(1000..9999).random()}"
     }
 
-    // Preloaded geographic database for instant, reliable suggestions and offline fallback
-    private val localPlacesDatabase = listOf(
-        PlaceSuggestion("place_seo_01", "Seohara", "Bijnor, Uttar Pradesh, India", latitude = 29.2135, longitude = 78.5835),
-        PlaceSuggestion("place_noo_01", "Noorpur", "Bijnor, Uttar Pradesh, India", latitude = 29.1500, longitude = 78.4100),
-        PlaceSuggestion("place_cha_01", "Chandpur", "Bijnor, Uttar Pradesh, India", latitude = 29.1367, longitude = 78.2736),
-        PlaceSuggestion("place_bij_01", "Bijnor", "Uttar Pradesh, India", latitude = 29.3724, longitude = 78.1358),
-        PlaceSuggestion("place_del_01", "Delhi", "National Capital Territory of Delhi, India", latitude = 28.6139, longitude = 77.2090),
-        PlaceSuggestion("place_del_02", "New Delhi Railway Station", "Bhavbhuti Marg, Ratan Lal Market, Delhi", latitude = 28.6430, longitude = 77.2194),
-        PlaceSuggestion("place_del_03", "Anand Vihar ISBT", "Anand Vihar, Delhi", latitude = 28.6469, longitude = 77.3164),
-        PlaceSuggestion("place_del_04", "Kashmere Gate ISBT", "Kashmere Gate, Delhi", latitude = 28.6675, longitude = 77.2285),
-        PlaceSuggestion("place_mor_01", "Moradabad", "Uttar Pradesh, India", latitude = 28.8386, longitude = 78.7733),
-        PlaceSuggestion("place_mee_01", "Meerut", "Uttar Pradesh, India", latitude = 28.9845, longitude = 77.7064),
-        PlaceSuggestion("place_har_01", "Haridwar", "Uttarakhand, India", latitude = 29.9457, longitude = 78.1642),
-        PlaceSuggestion("place_deh_01", "Dehradun", "Uttarakhand, India", latitude = 30.3165, longitude = 78.0322),
-        PlaceSuggestion("place_noi_01", "Noida", "Gautam Buddha Nagar, Uttar Pradesh, India", latitude = 28.5355, longitude = 77.3910),
-        PlaceSuggestion("place_noi_02", "Greater Noida", "Uttar Pradesh, India", latitude = 28.4744, longitude = 77.5040),
-        PlaceSuggestion("place_gur_01", "Gurugram", "Haryana, India", latitude = 28.4595, longitude = 77.0266),
-        PlaceSuggestion("place_mum_01", "Mumbai", "Maharashtra, India", latitude = 19.0760, longitude = 72.8777),
-        PlaceSuggestion("place_pun_01", "Pune", "Maharashtra, India", latitude = 18.5204, longitude = 73.8567),
-        PlaceSuggestion("place_lon_01", "Lonavala", "Pune, Maharashtra, India", latitude = 18.7557, longitude = 73.4091),
-        PlaceSuggestion("place_jai_01", "Jaipur", "Rajasthan, India", latitude = 26.9124, longitude = 75.7873),
-        PlaceSuggestion("place_agr_01", "Agra", "Uttar Pradesh, India", latitude = 27.1767, longitude = 78.0081),
-        PlaceSuggestion("place_luc_01", "Lucknow", "Uttar Pradesh, India", latitude = 26.8467, longitude = 80.9462),
-        PlaceSuggestion("place_kan_01", "Kanpur", "Uttar Pradesh, India", latitude = 26.4499, longitude = 80.3319)
+    private data class CachedPredictions(
+        val timestamp: Long,
+        val suggestions: List<PlaceSuggestion>
     )
+
+    private val predictionsCache = mutableMapOf<String, CachedPredictions>()
+    private val detailsCache = mutableMapOf<String, PlaceLocation>()
+    private val PREDICTIONS_CACHE_TTL_MS = 10 * 60 * 1000L // 10 minutes
+
+    // Rate limiting: Maximum 15 remote requests per 30-second window
+    private val requestTimestamps = ArrayDeque<Long>()
+    private val MAX_REQUESTS_PER_WINDOW = 15
+    private val WINDOW_DURATION_MS = 30_000L
+
+    private fun isRateLimited(now: Long): Boolean {
+        while (requestTimestamps.isNotEmpty() && (now - requestTimestamps.first()) > WINDOW_DURATION_MS) {
+            requestTimestamps.removeFirst()
+        }
+        return if (requestTimestamps.size >= MAX_REQUESTS_PER_WINDOW) {
+            true
+        } else {
+            requestTimestamps.addLast(now)
+            false
+        }
+    }
 
     override suspend fun searchPlaces(query: String): List<PlaceSuggestion> {
         val trimmed = query.trim()
         if (trimmed.length < 2) return emptyList()
 
-        // 1. If Google Places API is configured, call Google Places Autocomplete
-        if (AppConfig.isGooglePlacesConfigured) {
-            val remoteResults = dataSource.fetchPredictions(
-                query = trimmed,
-                apiKey = AppConfig.googlePlacesApiKey,
-                sessionToken = currentSessionToken
-            )
-            if (remoteResults.isNotEmpty()) {
-                return remoteResults
+        // 0. Instant local recent searches match (0ms, 0 billable calls)
+        val recentMatches = RecentSearchesManager.findRecentSuggestions(trimmed)
+
+        val now = Clock.System.now().toEpochMilliseconds()
+        val cacheKey = trimmed.lowercase()
+        val cached = predictionsCache[cacheKey]
+        if (cached != null && (now - cached.timestamp) < PREDICTIONS_CACHE_TTL_MS) {
+            println("[PlacesAPI] ⚡ In-memory cache hit for query: '$trimmed' (0ms, 0 billable calls)")
+            return (recentMatches + cached.suggestions).distinctBy { it.primaryText.trim().lowercase() }
+        }
+
+        // 1. If Google Places API is configured and query length >= 3, call Google Places Autocomplete
+        if (trimmed.length >= 3 && AppConfig.isGooglePlacesConfigured) {
+            if (isRateLimited(now)) {
+                println("[PlacesAPI] ⚠️ Rate limit active (max $MAX_REQUESTS_PER_WINDOW calls / 30s). Serving local recent searches.")
+                return recentMatches
+            } else {
+                println("[PlacesAPI] --> Requesting Google Places predictions for: '$trimmed'")
+                val remoteResults = dataSource.fetchPredictions(
+                    query = trimmed,
+                    apiKey = AppConfig.googlePlacesApiKey,
+                    sessionToken = currentSessionToken
+                )
+                if (remoteResults.isNotEmpty()) {
+                    predictionsCache[cacheKey] = CachedPredictions(now, remoteResults)
+                    println("[PlacesAPI] <-- Received ${remoteResults.size} live Google Place suggestions")
+                    return (recentMatches + remoteResults).distinctBy { it.primaryText.trim().lowercase() }
+                }
             }
         }
 
-        // 2. Fallback to local curated database
-        delay(100)
-        return localPlacesDatabase.filter { place ->
-            place.primaryText.contains(trimmed, ignoreCase = true) ||
-            place.secondaryText.contains(trimmed, ignoreCase = true) ||
-            place.fullText.contains(trimmed, ignoreCase = true)
-        }.sortedByDescending { place ->
-            if (place.primaryText.startsWith(trimmed, ignoreCase = true)) 2 else 1
-        }
+        // 2. Return recent matches if Google API returned no results or is unconfigured
+        return recentMatches
     }
 
     override suspend fun getPlaceDetails(placeId: String): PlaceLocation? {
+        // 0. If this is a local recent search place, resolve directly from local storage
+        if (placeId.startsWith("recent_")) {
+            val name = placeId.removePrefix("recent_").replace("_", " ")
+            val match = RecentSearchesManager.findMatchingPlace(name)
+            if (match != null) {
+                return PlaceLocation(
+                    name = match.first,
+                    placeId = placeId,
+                    latitude = match.second.first,
+                    longitude = match.second.second,
+                    isConfirmed = true
+                )
+            }
+        }
+
+        val cachedLoc = detailsCache[placeId]
+        if (cachedLoc != null) {
+            return cachedLoc
+        }
+
         // 1. If Google Places API is configured and placeId is from Google, fetch place details
-        if (AppConfig.isGooglePlacesConfigured && !placeId.startsWith("place_")) {
+        if (AppConfig.isGooglePlacesConfigured && placeId.isNotBlank()) {
+            println("[PlacesAPI] --> Fetching details for placeId: $placeId")
             val remoteDetails = dataSource.fetchPlaceDetails(
                 placeId = placeId,
                 apiKey = AppConfig.googlePlacesApiKey,
                 sessionToken = currentSessionToken
             )
             if (remoteDetails != null) {
+                detailsCache[placeId] = remoteDetails
                 // Refresh session token for subsequent searches
                 currentSessionToken = generateSessionToken()
+                println("[PlacesAPI] <-- Resolved coordinates: ${remoteDetails.latitude}, ${remoteDetails.longitude}")
                 return remoteDetails
             }
         }
 
-        // 2. Fallback to local database
-        val matched = localPlacesDatabase.find { it.placeId == placeId } ?: return null
-        return PlaceLocation(
-            name = matched.primaryText,
-            placeId = matched.placeId,
-            secondaryText = matched.secondaryText,
-            latitude = matched.latitude,
-            longitude = matched.longitude,
-            isConfirmed = true
-        )
+        return null
     }
 
     override suspend fun calculateRouteDurationMinutes(
@@ -150,6 +178,10 @@ class DefaultPlacesAutocompleteService(
         destinationLoc: PlaceLocation?,
         pickupPoints: List<PlaceLocation>
     ): Int {
+        if (origin.isBlank() || destination.isBlank()) {
+            return 0
+        }
+
         // 1. Try Google Directions API if configured
         if (AppConfig.isGooglePlacesConfigured && origin.isNotBlank() && destination.isNotBlank()) {
             val originQuery = if (originLoc?.latitude != null && originLoc.longitude != null) {
@@ -211,12 +243,53 @@ class DefaultPlacesAutocompleteService(
 
     private fun findCoord(name: String): Pair<Double, Double>? {
         if (name.isBlank()) return null
-        val match = localPlacesDatabase.find {
-            it.primaryText.equals(name, ignoreCase = true) || it.fullText.contains(name, ignoreCase = true)
+        val match = detailsCache.values.find {
+            it.name.equals(name, ignoreCase = true) || it.secondaryText?.contains(name, ignoreCase = true) == true
         }
         return if (match?.latitude != null && match.longitude != null) {
             match.latitude to match.longitude
         } else null
+    }
+
+    override suspend fun resolveCoordinatesForPlace(query: String): Pair<Double, Double>? {
+        val trimmed = query.trim()
+        if (trimmed.isBlank()) return null
+
+        // 1. Check if coordinates can be found in detailsCache
+        val cached = findCoord(trimmed)
+        if (cached != null) {
+            return cached
+        }
+
+        // 2. Check local recent searches (saved in local storage with coordinates)
+        val recentMatch = RecentSearchesManager.findMatchingPlace(trimmed)
+        if (recentMatch != null) {
+            println("[PlacesAPI] ⚡ Instant Cache HIT from Recent Searches for '$trimmed' -> (${recentMatch.second.first}, ${recentMatch.second.second})")
+            return recentMatch.second
+        }
+
+        // 3. If query is already in "lat,lng" format
+        val parts = trimmed.split(",")
+        if (parts.size == 2) {
+            val lat = parts[0].trim().toDoubleOrNull()
+            val lng = parts[1].trim().toDoubleOrNull()
+            if (lat != null && lng != null) {
+                return lat to lng
+            }
+        }
+
+        // 4. Search via Google Places API (New) autocomplete
+        val suggestions = searchPlaces(trimmed)
+        val firstMatch = suggestions.firstOrNull() ?: return null
+        if (firstMatch.latitude != null && firstMatch.longitude != null) {
+            return firstMatch.latitude to firstMatch.longitude
+        }
+        val details = getPlaceDetails(firstMatch.placeId)
+        if (details?.latitude != null && details.longitude != null) {
+            return details.latitude to details.longitude
+        }
+
+        return null
     }
 
     private fun haversineDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {

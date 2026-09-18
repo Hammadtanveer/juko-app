@@ -331,10 +331,10 @@ fun RideOffer.toPublishRequestDto(): PublishRideRequestDto = PublishRideRequestD
     petsAllowed = petsAllowed,
     notes = notes,
     stops = stops,
-    originLatitude = originLatitude,
-    originLongitude = originLongitude,
-    destinationLatitude = destinationLatitude,
-    destinationLongitude = destinationLongitude
+    originLatitude = originLatitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 },
+    originLongitude = originLongitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 },
+    destinationLatitude = destinationLatitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 },
+    destinationLongitude = destinationLongitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 }
 )
 
 fun formatIsoDisplayTime(isoString: String?): String {

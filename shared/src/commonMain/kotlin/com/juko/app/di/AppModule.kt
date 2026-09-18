@@ -9,6 +9,8 @@ import com.juko.app.core.data.repository.SearchRepositoryImpl
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.domain.repository.SearchRepository
+import com.juko.app.core.location.DefaultPlacesAutocompleteService
+import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.createPlatformHttpClient
 import com.juko.app.feature.auth.di.authModule
@@ -20,10 +22,11 @@ val coreModule = module {
     single { createJson() }
     single<TokenManager> { createPersistentTokenManager() }
     single { createPlatformHttpClient(json = get(), tokenManager = get()) }
+    single<PlacesAutocompleteService> { DefaultPlacesAutocompleteService() }
 }
 
 val repositoryModule = module {
-    single<SearchRepository> { SearchRepositoryImpl(httpClient = get(), appConfig = get()) }
+    single<SearchRepository> { SearchRepositoryImpl(httpClient = get(), appConfig = get(), placesService = get()) }
     single<RideRepository> { RideRepositoryImpl(httpClient = get(), appConfig = get()) }
     single<BookingRepository> { BookingRepositoryImpl(httpClient = get(), appConfig = get()) }
 }

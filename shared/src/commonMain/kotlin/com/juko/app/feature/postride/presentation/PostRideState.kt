@@ -6,41 +6,24 @@ import com.juko.app.feature.profile.presentation.VehicleItem
 
 data class PostRideState(
     // Step 1: Route & Pricing (Google Places & Destination-anchored)
-    val origin: String = "Seohara",
-    val originLocation: PlaceLocation? = PlaceLocation(
-        name = "Seohara",
-        placeId = "place_seo_01",
-        secondaryText = "Bijnor, Uttar Pradesh, India",
-        latitude = 29.2135,
-        longitude = 78.5835,
-        isConfirmed = true
-    ),
+    val origin: String = "",
+    val originLocation: PlaceLocation? = null,
     val originSuggestions: List<PlaceSuggestion> = emptyList(),
 
-    val destination: String = "Delhi",
-    val destinationLocation: PlaceLocation? = PlaceLocation(
-        name = "Delhi",
-        placeId = "place_del_01",
-        secondaryText = "National Capital Territory of Delhi, India",
-        latitude = 28.6139,
-        longitude = 77.2090,
-        isConfirmed = true
-    ),
+    val destination: String = "",
+    val destinationLocation: PlaceLocation? = null,
     val destinationSuggestions: List<PlaceSuggestion> = emptyList(),
 
     // Intermediate Pickup Points (formerly "Stops")
-    val pickupPoints: List<PlaceLocation> = listOf(
-        PlaceLocation(name = "Noorpur", placeId = "place_noo_01", secondaryText = "Bijnor, Uttar Pradesh, India", latitude = 29.1500, longitude = 78.4100, isConfirmed = true),
-        PlaceLocation(name = "Chandpur", placeId = "place_cha_01", secondaryText = "Bijnor, Uttar Pradesh, India", latitude = 29.1367, longitude = 78.2736, isConfirmed = true)
-    ),
+    val pickupPoints: List<PlaceLocation> = emptyList(),
     val activePickupSuggestions: Map<Int, List<PlaceSuggestion>> = emptyMap(),
 
     // Dynamic Date & Time
     val departureDate: String = "",
     val departureTime: String = "08:00 AM",
     val arrivalDate: String = "",
-    val arrivalTime: String = "12:30 PM",
-    val journeyTime: String = "4h 30m",
+    val arrivalTime: String = "",
+    val journeyTime: String = "",
 
     // Pricing: Each boarding point -> Final Destination
     val pricePerSeat: Int = 450, // Origin -> Final Destination price
