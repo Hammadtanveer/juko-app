@@ -4,7 +4,6 @@ import com.juko.app.core.model.PassengerEntry
 import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.SearchRideItem
-import com.juko.app.feature.postride.domain.model.RideOffer
 import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -312,29 +311,6 @@ fun RideDto.toSearchRideItem(): SearchRideItem = SearchRideItem(
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes
-)
-
-// Mappings: RideOffer -> PublishRideRequestDto
-fun RideOffer.toPublishRequestDto(): PublishRideRequestDto = PublishRideRequestDto(
-    id = id,
-    driverId = driverId,
-    origin = origin,
-    destination = destination,
-    departureTime = departureTime,
-    pricePerSeat = pricePerSeat,
-    availableSeats = availableSeats,
-    vehicleId = vehicleId,
-    luggageAllowed = luggageAllowed,
-    acAvailable = acAvailable,
-    maxTwoBackSeat = maxTwoBackSeat,
-    smokingAllowed = smokingAllowed,
-    petsAllowed = petsAllowed,
-    notes = notes,
-    stops = stops,
-    originLatitude = originLatitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 },
-    originLongitude = originLongitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 },
-    destinationLatitude = destinationLatitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 },
-    destinationLongitude = destinationLongitude?.let { kotlin.math.round(it * 10_000_000.0) / 10_000_000.0 }
 )
 
 fun formatIsoDisplayTime(isoString: String?): String {

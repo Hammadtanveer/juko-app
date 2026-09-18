@@ -6,8 +6,6 @@ import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.core.location.PlacesAutocompleteService
-import com.juko.app.feature.postride.domain.model.RideOffer
-import com.juko.app.feature.postride.domain.usecase.PublishRideUseCase
 import com.juko.app.feature.profile.domain.DriverProfileManager
 import com.juko.app.feature.profile.presentation.VehicleItem
 import kotlinx.coroutines.Job
@@ -23,7 +21,6 @@ import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
 class PostRideViewModel(
-    private val publishRideUseCase: PublishRideUseCase,
     private val placesAutocompleteService: PlacesAutocompleteService,
     private val rideRepository: RideRepository
 ) : ScreenModel {
@@ -429,54 +426,30 @@ class PostRideViewModel(
 
         screenModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
+            try {
+                val publishedRide = rideRepository.publishRide(
+                    origin = _state.value.origin,
+                    destination = _state.value.destination,
+                    stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
+                    departureDate = _state.value.departureDate,
+                    departureTime = _state.value.departureTime,
+                    totalSeats = _state.value.availableSeats,
+                    pricePerSeat = _state.value.pricePerSeat,
+                    destinationPrices = _state.value.destinationPrices,
+                    vehicleName = _state.value.vehicleName,
+                    isDraft = false,
+                    originLocation = _state.value.originLocation,
+                    destinationLocation = _state.value.destinationLocation,
+                    pickupLocations = _state.value.pickupPoints
+                )
 
-            val publishedRide = rideRepository.publishRide(
-                origin = _state.value.origin,
-                destination = _state.value.destination,
-                stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
-                departureDate = _state.value.departureDate,
-                departureTime = _state.value.departureTime,
-                totalSeats = _state.value.availableSeats,
-                pricePerSeat = _state.value.pricePerSeat,
-                destinationPrices = _state.value.destinationPrices,
-                vehicleName = _state.value.vehicleName,
-                isDraft = false,
-                originLocation = _state.value.originLocation,
-                destinationLocation = _state.value.destinationLocation,
-                pickupLocations = _state.value.pickupPoints
-            )
-
-            val offer = RideOffer(
-                driverId = "dr_001",
-                origin = _state.value.origin,
-                destination = _state.value.destination,
-                departureTime = 0L,
-                pricePerSeat = _state.value.pricePerSeat,
-                availableSeats = _state.value.availableSeats,
-                vehicleId = _state.value.selectedVehicle?.id ?: "vh_001",
-                luggageAllowed = _state.value.luggageAllowed,
-                acAvailable = _state.value.acAvailable,
-                maxTwoBackSeat = _state.value.maxTwoBackSeat,
-                smokingAllowed = _state.value.smokingAllowed,
-                petsAllowed = _state.value.petsAllowed,
-                notes = _state.value.notes,
-                originLatitude = _state.value.originLocation?.latitude,
-                originLongitude = _state.value.originLocation?.longitude,
-                destinationLatitude = _state.value.destinationLocation?.latitude,
-                destinationLongitude = _state.value.destinationLocation?.longitude,
-                stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() }
-            )
-
-            publishRideUseCase(offer)
-                .onSuccess {
-                    _state.update { it.copy(isLoading = false) }
-                    _effect.send(PostRideSideEffect.ShowToast("Ride published successfully!"))
-                    _effect.send(PostRideSideEffect.NavigateToPublishedDetail(publishedRide.id))
-                }
-                .onFailure { error ->
-                    _state.update { it.copy(isLoading = false, error = error.message) }
-                    _effect.send(PostRideSideEffect.ShowError(error.message ?: "Publishing failed"))
-                }
+                _state.update { it.copy(isLoading = false) }
+                _effect.send(PostRideSideEffect.ShowToast("Ride published successfully!"))
+                _effect.send(PostRideSideEffect.NavigateToPublishedDetail(publishedRide.id))
+            } catch (e: Exception) {
+                _state.update { it.copy(isLoading = false, error = e.message) }
+                _effect.send(PostRideSideEffect.ShowError(e.message ?: "Publishing failed"))
+            }
         }
     }
 

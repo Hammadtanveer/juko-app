@@ -19,10 +19,10 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlin.time.Clock
 import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.datetime.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -338,27 +338,9 @@ class SearchRepositoryImpl(
         return results
     }
 
-    private fun resolveCoordinates(
-        locationName: String,
-        providedLat: Double?,
-        providedLng: Double?,
-        defaultLat: Double,
-        defaultLng: Double
-    ): Pair<Double, Double> {
-        if (providedLat != null && providedLng != null) {
-            return Pair(providedLat, providedLng)
-        }
-        val clean = locationName.trim().lowercase()
-        for ((key, coords) in knownLocations) {
-            if (clean.contains(key) || key.contains(clean)) {
-                return coords
-            }
-        }
-        return Pair(defaultLat, defaultLng)
-    }
-
     private fun formatIsoDate(dateStr: String?): String {
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val epochMs = Clock.System.now().toEpochMilliseconds()
+        val now = kotlinx.datetime.Instant.fromEpochMilliseconds(epochMs).toLocalDateTime(TimeZone.currentSystemDefault())
         val today = now.date
         if (dateStr.isNullOrBlank() || dateStr.equals("Today", ignoreCase = true)) {
             return formatLocalDate(today)
@@ -400,17 +382,6 @@ class SearchRepositoryImpl(
         return "$y-$m-$d"
     }
 
-    private fun formatIsoTime(timeStr: String?): String {
-        if (!timeStr.isNullOrBlank()) {
-            return timeStr.trim()
-        }
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
-        val h = now.hour.toString().padStart(2, '0')
-        val m = now.minute.toString().padStart(2, '0')
-        val s = now.second.toString().padStart(2, '0')
-        return "$h:$m:$s.000Z"
-    }
-
     private fun formatCoordinate(value: Double): String {
         // Round to max 7 decimal places (guarantees <= 10 total digits for backend validation)
         val rounded = kotlin.math.round(value * 10_000_000.0) / 10_000_000.0
@@ -421,31 +392,6 @@ class SearchRepositoryImpl(
         } else {
             str
         }
-    }
-
-    companion object {
-        private val knownLocations = mapOf(
-            "seohara" to Pair(29.2135, 78.5835),
-            "noorpur" to Pair(29.1500, 78.4100),
-            "chandpur" to Pair(29.1367, 78.2736),
-            "bijnor" to Pair(29.3724, 78.1358),
-            "delhi" to Pair(28.6139, 77.2090),
-            "new delhi" to Pair(28.6139, 77.2090),
-            "moradabad" to Pair(28.8386, 78.7733),
-            "meerut" to Pair(28.9845, 77.7064),
-            "haridwar" to Pair(29.9457, 78.1642),
-            "dehradun" to Pair(30.3165, 78.0322),
-            "noida" to Pair(28.5355, 77.3910),
-            "greater noida" to Pair(28.4744, 77.5040),
-            "gurugram" to Pair(28.4595, 77.0266),
-            "mumbai" to Pair(19.0760, 72.8777),
-            "pune" to Pair(18.5204, 73.8567),
-            "lonavala" to Pair(18.7557, 73.4091),
-            "jaipur" to Pair(26.9124, 75.7873),
-            "agra" to Pair(27.1767, 78.0081),
-            "lucknow" to Pair(26.8467, 80.9462),
-            "kanpur" to Pair(26.4499, 80.3319)
-        )
     }
 }
 
