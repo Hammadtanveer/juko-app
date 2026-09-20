@@ -54,4 +54,14 @@ object DriverProfileManager {
     fun isProfileCompleteForPublishing(): Boolean {
         return getMissingRequirements().isEmpty()
     }
+
+    fun reset() {
+        fullName = ""
+        email = ""
+        phoneNumber = ""
+        isPhoneVerified = false
+        frontLicenceUri = null
+        backLicenceUri = null
+        vehicles = emptyList()
+    }
 }

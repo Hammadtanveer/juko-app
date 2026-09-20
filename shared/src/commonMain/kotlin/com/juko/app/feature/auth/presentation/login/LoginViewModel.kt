@@ -44,17 +44,35 @@ class LoginViewModel(
     }
 
     private fun performLogin() {
-        // Dev shortcut: Allow one-click login without typing or strict validation blocking
-        val email = _state.value.email.ifBlank { "test@juko.app" }
-        val password = _state.value.password.ifBlank { "Password123" }
+        val currentState = _state.value
+        val email = currentState.email.trim()
+        val password = currentState.password
+
+        var hasError = false
+        if (email.isBlank() || !email.contains("@")) {
+            _state.update { it.copy(emailError = "Please enter a valid email address") }
+            hasError = true
+        }
+
+        if (password.isBlank()) {
+            _state.update { it.copy(passwordError = "Please enter your password") }
+            hasError = true
+        }
+
+        if (hasError) return
 
         screenModelScope.launch {
-            _state.update { it.copy(isLoading = true, generalError = null, email = email, password = password) }
+            _state.update { it.copy(isLoading = true, generalError = null) }
 
             loginUseCase(email, password)
-                .onSuccess {
+                .onSuccess { user ->
                     _state.update { it.copy(isLoading = false) }
-                    _effect.send(LoginSideEffect.NavigateToHome)
+                    if (user.isVerified) {
+                        _effect.send(LoginSideEffect.NavigateToHome)
+                    } else {
+                        // Backend indicates account email is not verified; route to OTP
+                        _effect.send(LoginSideEffect.NavigateToOtp(email = user.email.ifBlank { email }))
+                    }
                 }
                 .onFailure { error ->
                     _state.update { 

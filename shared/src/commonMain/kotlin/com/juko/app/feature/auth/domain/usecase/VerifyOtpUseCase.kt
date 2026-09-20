@@ -9,7 +9,12 @@ import com.juko.app.feature.auth.domain.repository.AuthRepository
 class VerifyOtpUseCase(
     private val repository: AuthRepository
 ) {
-    suspend operator fun invoke(userId: String, otp: String): Result<User> {
-        return repository.verifyOtp(userId = userId, otp = otp)
+    suspend operator fun invoke(
+        email: String,
+        otp: String,
+        purpose: Int = 2,
+        type: Int = 1
+    ): Result<User> {
+        return repository.verifyOtp(email = email, otp = otp, purpose = purpose, type = type)
     }
 }

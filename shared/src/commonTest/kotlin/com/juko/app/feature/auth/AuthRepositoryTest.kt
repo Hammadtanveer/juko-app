@@ -38,21 +38,25 @@ class AuthRepositoryTest {
     @Test
     fun loginSuccessSavesTokensAndUpdatesAuthState() = runTest {
         val mockEngine = MockEngine { request ->
-            assertEquals("/auth/login", request.url.encodedPath)
+            assertEquals("/v1/users/login/", request.url.encodedPath)
             respond(
                 content = """
                     {
-                        "access_token": "mock_jwt_access_123",
-                        "refresh_token": "mock_jwt_refresh_456",
-                        "user": {
-                            "id": "usr_999",
-                            "name": "Alex User",
-                            "email": "alex@juko.app",
-                            "phone": "+919876543210",
-                            "avatar_url": null,
-                            "rating": 4.9,
-                            "total_rides": 12,
-                            "is_verified": true
+                        "data": {
+                            "user": {
+                                "id": 999,
+                                "uuid": "usr_999",
+                                "name": "Alex User",
+                                "email": "alex@juko.app",
+                                "phone_number": "+919876543210",
+                                "profile_image": null,
+                                "is_email_verified": true,
+                                "is_active": true
+                            },
+                            "tokens": {
+                                "access": "mock_jwt_access_123",
+                                "refresh": "mock_jwt_refresh_456"
+                            }
                         }
                     }
                 """.trimIndent(),
@@ -88,7 +92,7 @@ class AuthRepositoryTest {
     fun loginFailureReturnsDescriptiveError() = runTest {
         val mockEngine = MockEngine {
             respond(
-                content = """{"message": "Invalid email or password"}""",
+                content = """{"errors": "Invalid email or password", "data": null}""",
                 status = HttpStatusCode.Unauthorized,
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
@@ -107,21 +111,21 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun signupSuccessPersistsSession() = runTest {
+    fun signupSuccessReturnsUser() = runTest {
         val mockEngine = MockEngine { request ->
-            assertEquals("/auth/signup", request.url.encodedPath)
+            assertEquals("/v1/users/register/", request.url.encodedPath)
             respond(
                 content = """
                     {
-                        "token": "signup_token_abc",
-                        "refresh_token": "signup_refresh_xyz",
-                        "user": {
-                            "id": "usr_signup_1",
+                        "data": {
+                            "id": 100,
+                            "uuid": "usr_signup_1",
                             "name": "New Driver",
                             "email": "driver@juko.app",
-                            "phone": "+919123456780",
-                            "is_verified": false
-                        }
+                            "phone_number": "+919123456780",
+                            "is_email_verified": false
+                        },
+                        "tokens": null
                     }
                 """.trimIndent(),
                 status = HttpStatusCode.Created,
@@ -137,23 +141,33 @@ class AuthRepositoryTest {
         val result = repository.signup("New Driver", "driver@juko.app", "+919123456780", "Pass1234")
 
         assertTrue(result.isSuccess)
-        assertEquals("signup_token_abc", tokenManager.getAccessToken())
-        assertTrue(AuthStateManager.isLoggedIn.value)
+        val user = result.getOrNull()
+        assertNotNull(user)
+        assertEquals("usr_signup_1", user.id)
+        assertEquals("New Driver", user.name)
+        assertEquals("driver@juko.app", user.email)
+        assertFalse(AuthStateManager.isLoggedIn.value)
     }
 
     @Test
     fun verifyOtpSuccessUpdatesState() = runTest {
         val mockEngine = MockEngine { request ->
-            assertEquals("/auth/otp/verify", request.url.encodedPath)
+            assertEquals("/v1/users/otp/verify/", request.url.encodedPath)
             respond(
                 content = """
                     {
-                        "access_token": "verified_token_789",
-                        "user": {
-                            "id": "usr_verified",
-                            "name": "Verified User",
-                            "email": "verified@juko.app",
-                            "is_verified": true
+                        "data": {
+                            "user": {
+                                "id": 78,
+                                "uuid": "usr_verified",
+                                "name": "Verified User",
+                                "email": "verified@juko.app",
+                                "is_email_verified": true
+                            },
+                            "tokens": {
+                                "access": "verified_token_789",
+                                "refresh": "verified_refresh_000"
+                            }
                         }
                     }
                 """.trimIndent(),
@@ -167,7 +181,7 @@ class AuthRepositoryTest {
         }
 
         val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
-        val result = repository.verifyOtp("usr_verified", "1234")
+        val result = repository.verifyOtp("verified@juko.app", "1234", purpose = 2, type = 1)
 
         assertTrue(result.isSuccess)
         assertEquals("verified_token_789", tokenManager.getAccessToken())

@@ -1,5 +1,6 @@
 package com.juko.app.feature.auth.domain.repository
 
+import com.juko.app.core.util.ProfileImageData
 import com.juko.app.feature.auth.domain.model.User
 
 interface AuthRepository {
@@ -9,10 +10,23 @@ interface AuthRepository {
         name: String,
         email: String,
         phone: String,
-        password: String
+        password: String,
+        confirmPassword: String = password,
+        profileImage: ProfileImageData? = null
     ): Result<User>
 
-    suspend fun verifyOtp(userId: String, otp: String): Result<User>
+    suspend fun verifyOtp(
+        email: String,
+        otp: String,
+        purpose: Int = 2,
+        type: Int = 1
+    ): Result<User>
+
+    suspend fun resendOtp(
+        email: String,
+        purpose: Int = 2,
+        type: Int = 1
+    ): Result<Unit>
 
     suspend fun forgotPassword(email: String): Result<Unit>
 

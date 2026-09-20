@@ -16,8 +16,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class OtpViewModel(
     private val sendOtpUseCase: SendOtpUseCase,
-    private val verifyOtpUseCase: VerifyOtpUseCase,
-    private val userId: String = "usr_001" // Placeholder for now
+    private val verifyOtpUseCase: VerifyOtpUseCase
 ) : ScreenModel {
 
     private val _state = MutableStateFlow(OtpState())
@@ -27,53 +26,109 @@ class OtpViewModel(
     val effect = _effect.receiveAsFlow()
 
     private var timerJob: Job? = null
+    private var hasAutoSentOtp = false
 
     fun onEvent(event: OtpEvent) {
         when (event) {
+            is OtpEvent.Init -> {
+                _state.update {
+                    it.copy(
+                        email = event.email,
+                        flow = event.flow,
+                        error = null,
+                        successMessage = null
+                    )
+                }
+                if (event.isAutoResendRequired && !hasAutoSentOtp) {
+                    hasAutoSentOtp = true
+                    performSendOtp(isAutomatic = true)
+                } else if (!hasAutoSentOtp) {
+                    startResendTimer()
+                }
+            }
             is OtpEvent.EmailChanged -> {
                 _state.update { it.copy(email = event.value, error = null) }
             }
-            is OtpEvent.SendOtpClicked -> performSendOtp()
+            is OtpEvent.SendOtpClicked -> performSendOtp(isAutomatic = false)
             is OtpEvent.OtpChanged -> {
                 if (event.value.length <= 4) {
-                    _state.update { it.copy(otp = event.value, error = null) }
+                    _state.update { it.copy(otp = event.value, error = null, successMessage = null) }
                     if (event.value.length == 4) performVerify()
                 }
             }
             is OtpEvent.Submit -> performVerify()
             is OtpEvent.ResendClicked -> {
-                if (_state.value.canResend) {
-                    performSendOtp()
+                if (_state.value.canResend && !_state.value.isSendingOtp && !_state.value.isAutoSending) {
+                    performSendOtp(isAutomatic = false)
                 }
             }
             is OtpEvent.BackClicked -> {
                 screenModelScope.launch { _effect.send(OtpSideEffect.NavigateBack) }
             }
+            is OtpEvent.ClearError -> {
+                _state.update { it.copy(error = null) }
+            }
         }
     }
 
-    private fun performSendOtp() {
-        if (_state.value.email.isBlank()) {
+    private fun performSendOtp(isAutomatic: Boolean = false) {
+        if (_state.value.isSendingOtp || _state.value.isAutoSending) return
+
+        val email = _state.value.email.trim()
+        if (email.isBlank()) {
             _state.update { it.copy(error = "Email is required") }
             return
         }
 
+        val purpose = when (_state.value.flow) {
+            OtpFlow.SIGNUP -> 2
+            OtpFlow.UNVERIFIED_LOGIN -> 3
+            OtpFlow.PASSWORD_RESET -> 4
+        }
+
         screenModelScope.launch {
-            _state.update { it.copy(isSendingOtp = true, error = null) }
-            sendOtpUseCase(_state.value.email)
+            _state.update {
+                it.copy(
+                    isSendingOtp = !isAutomatic,
+                    isAutoSending = isAutomatic,
+                    canResend = false,
+                    error = null,
+                    successMessage = null
+                )
+            }
+            sendOtpUseCase(email = email, purpose = purpose, type = 1)
                 .onSuccess {
-                    _state.update { it.copy(isSendingOtp = false) }
+                    _state.update {
+                        it.copy(
+                            isSendingOtp = false,
+                            isAutoSending = false,
+                            error = null,
+                            otp = if (!isAutomatic) "" else it.otp,
+                            successMessage = if (isAutomatic)
+                                "A fresh verification code has been sent to your email."
+                            else
+                                "A new verification code has been sent to your email."
+                        )
+                    }
                     startResendTimer()
                 }
                 .onFailure { error ->
-                    _state.update { it.copy(isSendingOtp = false, error = error.message) }
+                    _state.update {
+                        it.copy(
+                            isSendingOtp = false,
+                            isAutoSending = false,
+                            canResend = true,
+                            error = error.message
+                        )
+                    }
+                    _effect.send(OtpSideEffect.ShowError(error.message ?: "Failed to resend OTP"))
                 }
         }
     }
 
     private fun startResendTimer() {
         timerJob?.cancel()
-        _state.update { it.copy(resendTimer = 28, canResend = false) }
+        _state.update { it.copy(resendTimer = 30, canResend = false) }
         timerJob = screenModelScope.launch {
             while (_state.value.resendTimer > 0) {
                 delay(1.seconds)
@@ -84,21 +139,40 @@ class OtpViewModel(
     }
 
     private fun performVerify() {
-        if (_state.value.otp.length < 4) {
+        if (_state.value.isLoading) return
+
+        val currentState = _state.value
+        val email = currentState.email.trim()
+        val otp = currentState.otp.trim()
+
+        if (otp.length < 4) {
             _state.update { it.copy(error = "Please enter the 4-digit OTP") }
             return
         }
 
-        screenModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
+        val purpose = when (currentState.flow) {
+            OtpFlow.SIGNUP -> 2
+            OtpFlow.UNVERIFIED_LOGIN -> 3
+            OtpFlow.PASSWORD_RESET -> 4
+        }
 
-            verifyOtpUseCase(userId, _state.value.otp)
+        screenModelScope.launch {
+            _state.update { it.copy(isLoading = true, error = null, successMessage = null) }
+
+            verifyOtpUseCase(email = email, otp = otp, purpose = purpose)
                 .onSuccess {
                     _state.update { it.copy(isLoading = false) }
-                    _effect.send(OtpSideEffect.NavigateToNext)
+                    _effect.send(OtpSideEffect.NavigateToNext(currentState.flow))
                 }
                 .onFailure { error ->
-                    _state.update { it.copy(isLoading = false, error = error.message) }
+                    val isNoActiveOtp = error.message?.contains("No active OTP", ignoreCase = true) == true
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            error = error.message,
+                            canResend = if (isNoActiveOtp) true else it.canResend
+                        )
+                    }
                     _effect.send(OtpSideEffect.ShowError(error.message ?: "Verification failed"))
                 }
         }
