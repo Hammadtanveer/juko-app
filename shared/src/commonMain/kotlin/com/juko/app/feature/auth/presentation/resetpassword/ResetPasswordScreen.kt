@@ -93,10 +93,14 @@ class ResetPasswordScreen(
                 return
             }
 
+            val targetEmail = email.trim()
+            if (targetEmail.isBlank()) {
+                errorMessage = "Email address is missing. Please restart password reset."
+                return
+            }
+
             coroutineScope.launch {
                 isLoading = true
-                val targetEmail = email.ifBlank { "user@juko.app" }
-
                 val result = resetPasswordUseCase(
                     email = targetEmail,
                     newPassword = newPassword,

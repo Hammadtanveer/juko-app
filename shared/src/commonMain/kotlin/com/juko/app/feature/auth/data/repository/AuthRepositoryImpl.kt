@@ -6,7 +6,6 @@ import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.ForgotPasswordRequestDto
 import com.juko.app.core.network.dto.LoginRequestDto
 import com.juko.app.core.network.dto.ResetPasswordRequestDto
-import com.juko.app.core.network.dto.SendOtpRequestDto
 import com.juko.app.core.network.dto.SignupRequestDto
 import com.juko.app.core.network.dto.VerifyOtpRequestDto
 import com.juko.app.feature.auth.domain.model.User
@@ -375,11 +374,6 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun logout(): Result<Unit> {
-        try {
-            httpClient.post("${appConfig.baseUrl}/auth/logout")
-        } catch (_: Exception) {
-            // Local logout should still proceed even if offline or server error
-        }
         tokenManager.clear()
         AuthStateManager.logout()
         return Result.success(Unit)

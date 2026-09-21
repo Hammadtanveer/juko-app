@@ -330,14 +330,8 @@ data class ProfileScreen(
                             )
                             IconButton(
                                 onClick = {
-                                    val newPhoto = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400"
-                                    avatarUrl = newPhoto
-                                    if (frontLicenceUri == null) {
-                                        frontLicenceUri = newPhoto
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = newPhoto
-                                    }
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Profile photo saved! Driver profile is complete.")
+                                        snackbarHostState.showSnackbar("Photo upload will be available in the upcoming profile update.")
                                     }
                                 },
                                 modifier = Modifier
@@ -832,17 +826,13 @@ data class ProfileScreen(
                                 return@JukoButton
                             }
 
-                            // Ensure licence photo requirement is marked complete on save
-                            val resolvedFront = frontLicenceUri ?: "licence_verified"
-                            frontLicenceUri = resolvedFront
-
                             // Sync to DriverProfileManager
                             com.juko.app.feature.profile.domain.DriverProfileManager.fullName = fullName
                             com.juko.app.feature.profile.domain.DriverProfileManager.email = email
                             com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode = phoneCountryCode
                             com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = phoneNumber
-                            com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = resolvedFront
-                            com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri ?: resolvedFront
+                            com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
+                            com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
                             com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
 
                             // Sync to AuthStateManager for sidebar/home
@@ -857,7 +847,7 @@ data class ProfileScreen(
                                 navigator.pop()
                             } else {
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Profile changes saved! Driver profile is complete.")
+                                    snackbarHostState.showSnackbar("Profile changes saved successfully.")
                                 }
                             }
                         },

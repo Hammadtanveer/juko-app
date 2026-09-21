@@ -18,18 +18,6 @@ data class VehicleDto(
 )
 
 @Serializable
-data class DriverProfileDto(
-    @SerialName("full_name") val fullName: String,
-    @SerialName("email") val email: String,
-    @SerialName("phone_country_code") val phoneCountryCode: String = "+91",
-    @SerialName("phone_number") val phoneNumber: String,
-    @SerialName("is_phone_verified") val isPhoneVerified: Boolean = true,
-    @SerialName("front_licence_url") val frontLicenceUrl: String? = null,
-    @SerialName("back_licence_url") val backLicenceUrl: String? = null,
-    @SerialName("vehicles") val vehicles: List<VehicleDto> = emptyList()
-)
-
-@Serializable
 data class ReviewDto(
     @SerialName("id") val id: String,
     @SerialName("reviewer_name") val reviewerName: String,
