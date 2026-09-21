@@ -110,12 +110,12 @@ class FakeAuthRepository(
         }
     }
 
-    override suspend fun resetPassword(email: String, otp: String, newPassword: String): Result<Unit> {
+    override suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
         delay(1_000)
-        return if (otp.isNotBlank() && otp != "0000" && otp != "000000") {
+        return if (newPassword.isNotBlank() && newPassword == confirmPassword) {
             Result.success(Unit)
         } else {
-            Result.failure(Exception("Incorrect or expired OTP"))
+            Result.failure(Exception("Passwords do not match or are invalid"))
         }
     }
 

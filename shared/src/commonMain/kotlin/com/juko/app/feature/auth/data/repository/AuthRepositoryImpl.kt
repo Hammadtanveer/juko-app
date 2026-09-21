@@ -3,6 +3,7 @@ package com.juko.app.feature.auth.data.repository
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.TokenManager
+import com.juko.app.core.network.dto.ForgotPasswordRequestDto
 import com.juko.app.core.network.dto.LoginRequestDto
 import com.juko.app.core.network.dto.ResetPasswordRequestDto
 import com.juko.app.core.network.dto.SendOtpRequestDto
@@ -296,36 +297,62 @@ class AuthRepositoryImpl(
 
     override suspend fun forgotPassword(email: String): Result<Unit> {
         return try {
-            val response = httpClient.post("${appConfig.baseUrl}/auth/otp/send") {
+            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/forgot-password/")
+            println("[AuthAPI] Body: email=$email")
+
+            val response = httpClient.post("${appConfig.baseUrl}/v1/users/forgot-password/") {
                 contentType(ContentType.Application.Json)
-                setBody(SendOtpRequestDto(email = email))
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                setBody(ForgotPasswordRequestDto(email = email.trim()))
             }
 
-            if (response.status.isSuccess()) {
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+
+            if (response.status.isSuccess() || statusCode == 204) {
                 Result.success(Unit)
             } else {
-                val errorMsg = parseErrorMessage(response.status, response.bodyAsText())
+                val errorMsg = parseErrorMessage(response.status, responseText)
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            Result.failure(Exception(e.message ?: "Failed to send OTP"))
+            println("[AuthAPI] Forgot password exception: ${e.message}")
+            Result.failure(Exception(e.message ?: "Failed to send reset OTP"))
         }
     }
 
-    override suspend fun resetPassword(email: String, otp: String, newPassword: String): Result<Unit> {
+    override suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
         return try {
-            val response = httpClient.post("${appConfig.baseUrl}/auth/password/reset") {
+            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/reset-password/")
+            println("[AuthAPI] Body: email=$email")
+
+            val response = httpClient.post("${appConfig.baseUrl}/v1/users/reset-password/") {
                 contentType(ContentType.Application.Json)
-                setBody(ResetPasswordRequestDto(email = email, otp = otp, newPassword = newPassword))
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                setBody(ResetPasswordRequestDto(
+                    email = email.trim(),
+                    newPassword = newPassword,
+                    confirmPassword = confirmPassword
+                ))
             }
 
-            if (response.status.isSuccess()) {
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+
+            if (response.status.isSuccess() || statusCode == 204) {
                 Result.success(Unit)
             } else {
-                val errorMsg = parseErrorMessage(response.status, response.bodyAsText())
+                val errorMsg = parseErrorMessage(response.status, responseText)
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
+            println("[AuthAPI] Reset password exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to reset password"))
         }
     }

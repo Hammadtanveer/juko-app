@@ -2,6 +2,7 @@ package com.juko.app.feature.auth.presentation.otp
 
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import com.juko.app.core.network.dto.OtpPurpose
 import com.juko.app.feature.auth.domain.usecase.SendOtpUseCase
 import com.juko.app.feature.auth.domain.usecase.VerifyOtpUseCase
 import kotlinx.coroutines.Job
@@ -81,9 +82,9 @@ class OtpViewModel(
         }
 
         val purpose = when (_state.value.flow) {
-            OtpFlow.SIGNUP -> 2
-            OtpFlow.UNVERIFIED_LOGIN -> 3
-            OtpFlow.PASSWORD_RESET -> 4
+            OtpFlow.SIGNUP -> OtpPurpose.REGISTER
+            OtpFlow.UNVERIFIED_LOGIN -> OtpPurpose.EMAIL_VERIFICATION
+            OtpFlow.PASSWORD_RESET -> OtpPurpose.FORGOT_PASSWORD
         }
 
         screenModelScope.launch {
@@ -151,9 +152,9 @@ class OtpViewModel(
         }
 
         val purpose = when (currentState.flow) {
-            OtpFlow.SIGNUP -> 2
-            OtpFlow.UNVERIFIED_LOGIN -> 3
-            OtpFlow.PASSWORD_RESET -> 4
+            OtpFlow.SIGNUP -> OtpPurpose.REGISTER
+            OtpFlow.UNVERIFIED_LOGIN -> OtpPurpose.EMAIL_VERIFICATION
+            OtpFlow.PASSWORD_RESET -> OtpPurpose.FORGOT_PASSWORD
         }
 
         screenModelScope.launch {

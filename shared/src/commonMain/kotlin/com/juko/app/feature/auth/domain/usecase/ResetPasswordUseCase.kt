@@ -8,7 +8,7 @@ import com.juko.app.feature.auth.domain.repository.AuthRepository
 class ResetPasswordUseCase(
     private val repository: AuthRepository
 ) {
-    suspend operator fun invoke(email: String, otp: String, newPassword: String): Result<Unit> {
-        return repository.resetPassword(email = email, otp = otp, newPassword = newPassword)
+    suspend operator fun invoke(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
+        return repository.resetPassword(email = email, newPassword = newPassword, confirmPassword = confirmPassword)
     }
 }

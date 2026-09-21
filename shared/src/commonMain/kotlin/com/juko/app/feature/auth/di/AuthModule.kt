@@ -17,6 +17,7 @@ val authModule = module {
     factory { SignupUseCase(get()) }
     factory { SendOtpUseCase(get()) }
     factory { VerifyOtpUseCase(get()) }
+    factory { ForgotPasswordUseCase(get()) }
     factory { ResetPasswordUseCase(get()) }
     factory { LogoutUseCase(get()) }
 
