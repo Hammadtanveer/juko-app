@@ -90,7 +90,15 @@ class AuthRepositoryImpl(
                     if (refreshToken != null) {
                         tokenManager.saveRefreshToken(refreshToken)
                     }
-                    AuthStateManager.setLoggedIn(true, name = user.name, email = user.email)
+                    val resolvedAvatar = user.avatarUrl?.takeIf { it.isNotBlank() }?.let { img ->
+                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                        else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                    }
+                    AuthStateManager.setLoggedIn(true, name = user.name, email = user.email, avatar = resolvedAvatar)
+                    com.juko.app.feature.profile.domain.DriverProfileManager.fullName = user.name
+                    com.juko.app.feature.profile.domain.DriverProfileManager.email = user.email
+                    com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = user.phone.removePrefix("+91")
+                    com.juko.app.feature.profile.domain.DriverProfileManager.profileImage = resolvedAvatar
                 }
 
                 Result.success(user)
@@ -250,7 +258,16 @@ class AuthRepositoryImpl(
                     isVerified = true
                 )
 
-                AuthStateManager.setLoggedIn(true, name = user.name, email = user.email)
+                val resolvedAvatar = user.avatarUrl?.takeIf { it.isNotBlank() }?.let { img ->
+                    if (img.startsWith("http://") || img.startsWith("https://")) img
+                    else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                }
+                AuthStateManager.setLoggedIn(true, name = user.name, email = user.email, avatar = resolvedAvatar)
+                com.juko.app.feature.profile.domain.DriverProfileManager.fullName = user.name
+                com.juko.app.feature.profile.domain.DriverProfileManager.email = user.email
+                com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = user.phone.removePrefix("+91")
+                com.juko.app.feature.profile.domain.DriverProfileManager.profileImage = resolvedAvatar
+
                 Result.success(user)
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)

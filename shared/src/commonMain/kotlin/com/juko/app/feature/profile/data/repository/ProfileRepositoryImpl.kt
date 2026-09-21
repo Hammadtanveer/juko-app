@@ -87,6 +87,14 @@ class ProfileRepositoryImpl(
 
                     DriverProfileManager.vehicles = userData.driverVehicles.map { it.toDomain() }
 
+                    // Sync with AuthStateManager
+                    com.juko.app.core.data.AuthStateManager.setLoggedIn(
+                        loggedIn = true,
+                        name = userData.name,
+                        email = userData.email,
+                        avatar = resolvedImage
+                    )
+
                     Result.success(userData)
                 } else {
                     Result.failure(Exception("Failed to parse user profile"))

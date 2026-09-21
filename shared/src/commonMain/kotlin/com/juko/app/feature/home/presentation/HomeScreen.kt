@@ -247,9 +247,12 @@ private fun HeroSection(
     userName: String?
 ) {
     val spacing = LocalSpacing.current
+    val firstName = userName?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.ifBlank { null }
+        ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.trim().split(Regex("\\s+")).firstOrNull()?.ifBlank { null }
+        ?: "there"
     Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
         Text(
-            text = if (isLoggedIn) "Hello, ${userName ?: "Alex"}! 👋" else "Welcome to Juko! 👋",
+            text = if (isLoggedIn) "Hello, $firstName! 👋" else "Welcome to Juko! 👋",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.secondary
         )
