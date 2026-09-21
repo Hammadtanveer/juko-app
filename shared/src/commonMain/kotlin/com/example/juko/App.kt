@@ -22,11 +22,16 @@ import org.koin.compose.koinInject
 @Preview
 fun App() {
     val tokenManager = koinInject<TokenManager>()
+    val getProfileUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
 
     LaunchedEffect(Unit) {
         com.juko.app.core.data.AuthStateManager.initialize(tokenManager)
         val token = tokenManager.getAccessToken()
-        com.juko.app.core.data.AuthStateManager.setLoggedIn(!token.isNullOrBlank())
+        val hasToken = !token.isNullOrBlank()
+        com.juko.app.core.data.AuthStateManager.setLoggedIn(hasToken)
+        if (hasToken) {
+            getProfileUseCase()
+        }
     }
 
     JukoTheme {

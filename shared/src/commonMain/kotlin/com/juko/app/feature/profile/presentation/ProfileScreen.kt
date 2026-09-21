@@ -35,11 +35,14 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
+import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 data class VehicleItem(
     val id: String,
@@ -66,110 +69,208 @@ data class ProfileScreen(
 
         val primaryBlue = Color(0xFF0052CC)
 
-        var fullName by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) }
-        var email by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email) }
-        var phoneCountryCode by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode) }
-        var phoneNumber by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber) }
+        val getProfileUseCase = koinInject<GetProfileUseCase>()
+        var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
+        }
+        var email by remember(com.juko.app.feature.profile.domain.DriverProfileManager.email) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email)
+        }
+        var phoneCountryCode by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode)
+        }
+        var phoneNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber)
+        }
         var phoneError by remember { mutableStateOf<String?>(null) }
 
-        var frontLicenceUri by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) }
-        var backLicenceUri by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) }
+        var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
+        }
+        var backLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri)
+        }
 
-        var vehicles by remember {
+        var vehicles by remember(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles)
         }
-        var avatarUrl by remember {
-            mutableStateOf("https://lh3.googleusercontent.com/aida-public/AB6AXuBfFzjg65uwWojeFdWMwuH6S_YvbBEw6T57aVOZ1xNMnMLHFJvs5mG1JMwWH0JKpHcF9eXeWaXNtzH2ubS3gcN86p3UYtSlZlpdNUJLNa8VTWI6f5_wUgHEqHEEVJcf18D2a1vEBn15-bKk8zM1mLNIhIWNmxYIzLpP2ZRIatWdIIBmRAT2ufv-5Kh-fVMYbiSXQ5Vp6iej4k-D1AfyzZ-OtW_5QdsqPjyRqE5Kif5PgU3tdsCclG1Z")
+        var avatarUrl by remember(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage) {
+            mutableStateOf<String?>(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage)
         }
+        var isDriver by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver)
+        }
+        var avgRating by remember(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating)
+        }
+        var totalCompletedRides by remember(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides)
+        }
+        var isDriverVerified by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified)
+        }
+        var memberSince by remember { mutableStateOf("Member since 2026") }
+        var isLoadingProfile by remember { mutableStateOf(false) }
         var showLogoutDialog by remember { mutableStateOf(false) }
+
+        val userInitials = fullName.trim().split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .take(2)
+            .mapNotNull { it.firstOrNull()?.uppercase() }
+            .joinToString("")
+            .ifBlank { "U" }
+
+        fun loadProfile(force: Boolean = false) {
+            val hasData = com.juko.app.feature.profile.domain.DriverProfileManager.fullName.isNotBlank() ||
+                    com.juko.app.feature.profile.domain.DriverProfileManager.email.isNotBlank()
+            if (!hasData) {
+                isLoadingProfile = true
+            }
+            coroutineScope.launch {
+                getProfileUseCase(forceRefresh = force)
+                    .onSuccess { profile ->
+                        fullName = profile.name
+                        email = profile.email
+                        if (!profile.phoneNumber.isNullOrBlank()) {
+                            phoneNumber = profile.phoneNumber.removePrefix("+91")
+                            phoneCountryCode = "+91"
+                        } else {
+                            phoneNumber = ""
+                        }
+                        avatarUrl = profile.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
+                            if (img.startsWith("http://") || img.startsWith("https://")) img
+                            else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                        }
+                        val driver = profile.driverDetail
+                        if (driver != null) {
+                            isDriver = true
+                            frontLicenceUri = driver.drivingLicenseFrontImage
+                            backLicenceUri = driver.drivingLicenseBackImage
+                            isDriverVerified = driver.isVerified
+                            avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
+                            totalCompletedRides = driver.totalCompletedRides
+                        } else {
+                            isDriver = false
+                            frontLicenceUri = null
+                            backLicenceUri = null
+                            isDriverVerified = false
+                            avgRating = "0.0"
+                            totalCompletedRides = 0
+                        }
+                        vehicles = profile.driverVehicles.map { it.toDomain() }
+                        if (!profile.dateCreated.isNullOrBlank()) {
+                            val year = profile.dateCreated.take(4)
+                            memberSince = "Member since $year"
+                        }
+                    }
+                isLoadingProfile = false
+            }
+        }
+
+        LaunchedEffect(Unit) {
+            loadProfile()
+        }
 
         Scaffold(
             topBar = {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = Color.White,
-                    shadowElevation = 1.dp
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .height(56.dp)
-                            .padding(horizontal = spacing.edgeMargin),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                Column {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Color.White,
+                        shadowElevation = 1.dp
                     ) {
                         Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .height(56.dp)
+                                .padding(horizontal = spacing.edgeMargin),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            if (fromPublishRide || navigator.canPop) {
-                                IconButton(onClick = { navigator.pop() }) {
-                                    Icon(
-                                        Icons.AutoMirrored.Outlined.ArrowBack,
-                                        contentDescription = "Back",
-                                        tint = primaryBlue,
-                                        modifier = Modifier.size(24.dp)
-                                    )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                            ) {
+                                if (fromPublishRide || navigator.canPop) {
+                                    IconButton(onClick = { navigator.pop() }) {
+                                        Icon(
+                                            Icons.AutoMirrored.Outlined.ArrowBack,
+                                            contentDescription = "Back",
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                } else {
+                                    IconButton(onClick = { drawerController.open() }) {
+                                        Icon(
+                                            Icons.Outlined.Menu,
+                                            contentDescription = "Menu",
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
                                 }
-                            } else {
-                                IconButton(onClick = { drawerController.open() }) {
-                                    Icon(
-                                        Icons.Outlined.Menu,
-                                        contentDescription = "Menu",
-                                        tint = primaryBlue,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = if (fromPublishRide) "Complete Profile" else "Juko",
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
-                                fontWeight = FontWeight.Bold,
-                                color = primaryBlue
-                            )
-                        }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
-                        ) {
-                            IconButton(onClick = {
-                                navigator.push(
-                                    PublicUserProfileScreen(
-                                        userName = fullName.ifBlank { "Alexander Mitchell" },
-                                        userAvatar = avatarUrl,
-                                        role = ProfileRole.DRIVER,
-                                        rating = 4.8,
-                                        ridesCount = 124,
-                                        bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
-                                        memberSince = "Member since Jan 2024",
-                                        phoneVerified = true,
-                                        idVerified = true,
-                                        emailVerified = true,
-                                        vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
-                                        vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
-                                        isOwnProfile = true
-                                    )
-                                )
-                            }) {
-                                Icon(
-                                    Icons.Outlined.Visibility,
-                                    contentDescription = "View Public Profile",
-                                    tint = primaryBlue
+                                Text(
+                                    text = "Profile",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
 
-                            IconButton(onClick = {
-                                navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                            }) {
-                                Icon(
-                                    Icons.Outlined.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = primaryBlue
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                IconButton(onClick = {
+                                    navigator.push(
+                                        PublicUserProfileScreen(
+                                            userName = fullName.ifBlank { "User" },
+                                            userAvatar = avatarUrl,
+                                            role = if (isDriver) ProfileRole.DRIVER else ProfileRole.PASSENGER,
+                                            rating = if (isDriver) (avgRating.toDoubleOrNull() ?: 5.0) else 5.0,
+                                            ridesCount = totalCompletedRides,
+                                            bio = if (isDriver) {
+                                                "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving."
+                                            } else {
+                                                "Regular commuter traveling between regional stops and cities."
+                                            },
+                                            memberSince = memberSince,
+                                            phoneVerified = phoneNumber.isNotBlank(),
+                                            idVerified = if (isDriver) isDriverVerified else false,
+                                            emailVerified = email.isNotBlank(),
+                                            vehicleModel = if (isDriver) vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } else null,
+                                            vehiclePlate = if (isDriver) vehicles.firstOrNull()?.plateNumber else null,
+                                            isOwnProfile = true
+                                        )
+                                    )
+                                }) {
+                                    Icon(
+                                        Icons.Outlined.Visibility,
+                                        contentDescription = "View Public Profile",
+                                        tint = primaryBlue
+                                    )
+                                }
+
+                                IconButton(onClick = {
+                                    navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                }) {
+                                    Icon(
+                                        Icons.Outlined.Notifications,
+                                        contentDescription = "Notifications",
+                                        tint = primaryBlue
+                                    )
+                                }
                             }
                         }
+                    }
+                    if (isLoadingProfile) {
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = primaryBlue
+                        )
                     }
                 }
             },
@@ -184,10 +285,10 @@ data class ProfileScreen(
                 contentPadding = PaddingValues(
                     start = spacing.edgeMargin,
                     end = spacing.edgeMargin,
-                    top = spacing.lg,
-                    bottom = 120.dp
+                    top = spacing.md,
+                    bottom = spacing.md
                 ),
-                verticalArrangement = Arrangement.spacedBy(spacing.lg)
+                verticalArrangement = Arrangement.spacedBy(spacing.md)
             ) {
                 // Profile Avatar with Edit Overlay
                 item {
@@ -198,6 +299,7 @@ data class ProfileScreen(
                         Box(contentAlignment = Alignment.BottomEnd) {
                             JukoAvatar(
                                 imageUrl = avatarUrl,
+                                initials = userInitials,
                                 size = 120.dp,
                                 modifier = Modifier
                                     .border(4.dp, Color.White, CircleShape)
@@ -205,18 +307,22 @@ data class ProfileScreen(
                                     .clickable {
                                         navigator.push(
                                             PublicUserProfileScreen(
-                                                userName = fullName.ifBlank { "Alexander Mitchell" },
+                                                userName = fullName.ifBlank { "User" },
                                                 userAvatar = avatarUrl,
-                                                role = ProfileRole.DRIVER,
-                                                rating = 4.8,
-                                                ridesCount = 124,
-                                                bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
-                                                memberSince = "Member since Jan 2024",
-                                                phoneVerified = true,
-                                                idVerified = true,
-                                                emailVerified = true,
-                                                vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
-                                                vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                                role = if (isDriver) ProfileRole.DRIVER else ProfileRole.PASSENGER,
+                                                rating = if (isDriver) (avgRating.toDoubleOrNull() ?: 5.0) else 5.0,
+                                                ridesCount = totalCompletedRides,
+                                                bio = if (isDriver) {
+                                                    "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving."
+                                                } else {
+                                                    "Regular commuter traveling between regional stops and cities."
+                                                },
+                                                memberSince = memberSince,
+                                                phoneVerified = phoneNumber.isNotBlank(),
+                                                idVerified = if (isDriver) isDriverVerified else false,
+                                                emailVerified = email.isNotBlank(),
+                                                vehicleModel = if (isDriver) vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } else null,
+                                                vehiclePlate = if (isDriver) vehicles.firstOrNull()?.plateNumber else null,
                                                 isOwnProfile = true
                                             )
                                         )
@@ -224,14 +330,8 @@ data class ProfileScreen(
                             )
                             IconButton(
                                 onClick = {
-                                    val newPhoto = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400"
-                                    avatarUrl = newPhoto
-                                    if (frontLicenceUri == null) {
-                                        frontLicenceUri = newPhoto
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = newPhoto
-                                    }
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Profile photo saved! Driver profile is complete.")
+                                        snackbarHostState.showSnackbar("Photo upload will be available in the upcoming profile update.")
                                     }
                                 },
                                 modifier = Modifier
@@ -250,7 +350,7 @@ data class ProfileScreen(
                     }
                 }
 
-                // Ratings & Rides Card
+                // Ratings & Rides Card / Account Summary Card
                 item {
                     Surface(
                         modifier = Modifier
@@ -258,18 +358,22 @@ data class ProfileScreen(
                             .clickable {
                                 navigator.push(
                                     PublicUserProfileScreen(
-                                        userName = fullName.ifBlank { "Alexander Mitchell" },
+                                        userName = fullName.ifBlank { "User" },
                                         userAvatar = avatarUrl,
-                                        role = ProfileRole.DRIVER,
-                                        rating = 4.8,
-                                        ridesCount = 124,
-                                        bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
-                                        memberSince = "Member since Jan 2024",
-                                        phoneVerified = true,
-                                        idVerified = true,
-                                        emailVerified = true,
-                                        vehicleModel = vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
-                                        vehiclePlate = vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                        role = if (isDriver) ProfileRole.DRIVER else ProfileRole.PASSENGER,
+                                        rating = if (isDriver) (avgRating.toDoubleOrNull() ?: 5.0) else 5.0,
+                                        ridesCount = totalCompletedRides,
+                                        bio = if (isDriver) {
+                                            "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving."
+                                        } else {
+                                            "Regular commuter traveling between regional stops and cities."
+                                        },
+                                        memberSince = memberSince,
+                                        phoneVerified = phoneNumber.isNotBlank(),
+                                        idVerified = if (isDriver) isDriverVerified else false,
+                                        emailVerified = email.isNotBlank(),
+                                        vehicleModel = if (isDriver) vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } else null,
+                                        vehiclePlate = if (isDriver) vehicles.firstOrNull()?.plateNumber else null,
                                         isOwnProfile = true
                                     )
                                 )
@@ -286,25 +390,51 @@ data class ProfileScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                repeat(5) {
-                                    Icon(
-                                        Icons.Filled.Star,
-                                        contentDescription = null,
-                                        tint = Color(0xFFF59E0B),
-                                        modifier = Modifier.size(20.dp)
+                            if (isDriver) {
+                                val ratingNum = avgRating.toDoubleOrNull() ?: 0.0
+                                if (ratingNum > 0.0) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        repeat(5) {
+                                            Icon(
+                                                Icons.Filled.Star,
+                                                contentDescription = null,
+                                                tint = Color(0xFFF59E0B),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${avgRating.ifBlank { "5.0" }} · $totalCompletedRides rides completed",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                } else {
+                                    Text(
+                                        text = "$totalCompletedRides rides completed",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            } else {
+                                Surface(
+                                    color = Color(0xFFE3FCEF),
+                                    shape = RoundedCornerShape(percent = 50)
+                                ) {
+                                    Text(
+                                        text = "PASSENGER",
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF006644)
                                     )
                                 }
                             }
-                            Text(
-                                text = "4.8 · 124 rides completed",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -314,7 +444,7 @@ data class ProfileScreen(
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Text(
-                                        text = "Member since Jan 2024",
+                                        text = memberSince,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -470,59 +600,93 @@ data class ProfileScreen(
                     }
                 }
 
-                // Driver Licence Verification Section
-                item {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
-                    ) {
-                        Text(
-                            text = "Driver Licence Verification",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                        // Front Licence Card
-                        LicenceUploadCard(
-                            label = "Driver Licence — Front",
-                            imageUri = frontLicenceUri,
-                            onUploadClick = { 
-                                frontLicenceUri = "front_licence_mock_url"
-                                com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
-                            },
-                            onRetake = { 
-                                frontLicenceUri = "front_licence_mock_url"
-                                com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
-                            },
-                            onRemove = { 
-                                frontLicenceUri = null
-                                com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = null
+                // Driver Licence Verification Section (Shown only if user is a driver)
+                if (isDriver) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Driver Licence Verification",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                if (isDriverVerified) {
+                                    Surface(
+                                        color = Color(0xFFE6F4EA),
+                                        shape = RoundedCornerShape(percent = 50)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.Verified,
+                                                contentDescription = null,
+                                                tint = Color(0xFF137333),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = "Verified",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color(0xFF137333),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        )
 
-                        // Back Licence Card
-                        LicenceUploadCard(
-                            label = "Driver Licence — Back",
-                            imageUri = backLicenceUri,
-                            onUploadClick = { 
-                                backLicenceUri = "back_licence_mock_url"
-                                com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
-                            },
-                            onRetake = { 
-                                backLicenceUri = "back_licence_mock_url"
-                                com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
-                            },
-                            onRemove = { 
-                                backLicenceUri = null
-                                com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = null
-                            }
-                        )
+                            // Front Licence Card
+                            LicenceUploadCard(
+                                label = "Driver Licence — Front",
+                                imageUri = frontLicenceUri,
+                                onUploadClick = { 
+                                    frontLicenceUri = "front_licence_mock_url"
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
+                                },
+                                onRetake = { 
+                                    frontLicenceUri = "front_licence_mock_url"
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
+                                },
+                                onRemove = { 
+                                    frontLicenceUri = null
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = null
+                                }
+                            )
+
+                            // Back Licence Card
+                            LicenceUploadCard(
+                                label = "Driver Licence — Back",
+                                imageUri = backLicenceUri,
+                                onUploadClick = { 
+                                    backLicenceUri = "back_licence_mock_url"
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
+                                },
+                                onRetake = { 
+                                    backLicenceUri = "back_licence_mock_url"
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
+                                },
+                                onRemove = { 
+                                    backLicenceUri = null
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = null
+                                }
+                            )
+                        }
                     }
                 }
 
-                // My Vehicles Section
-                item {
+                // My Vehicles Section (Shown only if user is a driver)
+                if (isDriver) {
+                    item {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(spacing.sm)
@@ -635,6 +799,7 @@ data class ProfileScreen(
                         }
                     }
                 }
+            }
 
                 // Save Changes Button
                 item {
@@ -661,36 +826,39 @@ data class ProfileScreen(
                                 return@JukoButton
                             }
 
-                            // Ensure licence photo requirement is marked complete on save
-                            val resolvedFront = frontLicenceUri ?: "licence_verified"
-                            frontLicenceUri = resolvedFront
-
                             // Sync to DriverProfileManager
                             com.juko.app.feature.profile.domain.DriverProfileManager.fullName = fullName
                             com.juko.app.feature.profile.domain.DriverProfileManager.email = email
                             com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode = phoneCountryCode
                             com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = phoneNumber
-                            com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = resolvedFront
-                            com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri ?: resolvedFront
+                            com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
+                            com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
                             com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+
+                            // Sync to AuthStateManager for sidebar/home
+                            com.juko.app.core.data.AuthStateManager.setLoggedIn(
+                                loggedIn = true,
+                                name = fullName,
+                                email = email,
+                                avatar = avatarUrl
+                            )
 
                             if (fromPublishRide && navigator.canPop) {
                                 navigator.pop()
                             } else {
                                 coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Profile changes saved! Driver profile is complete.")
+                                    snackbarHostState.showSnackbar("Profile changes saved successfully.")
                                 }
                             }
                         },
                         leadingIcon = { Icon(Icons.Outlined.CheckCircle, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth().padding(top = spacing.sm)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 // Log Out Button
                 if (!fromPublishRide) {
                     item {
-                        Spacer(modifier = Modifier.height(spacing.xs))
                         OutlinedButton(
                             onClick = { showLogoutDialog = true },
                             modifier = Modifier
@@ -716,7 +884,6 @@ data class ProfileScreen(
                                 fontSize = 15.sp
                             )
                         }
-                        Spacer(modifier = Modifier.height(spacing.lg))
                     }
                 }
             }

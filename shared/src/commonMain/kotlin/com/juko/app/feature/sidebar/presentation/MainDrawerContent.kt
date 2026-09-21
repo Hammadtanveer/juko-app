@@ -61,24 +61,47 @@ fun MainDrawerContent(
                     color = Color(0xFFF1F5FE)
                 ) {
                     if (isLoggedIn) {
+                        val currentUserName by com.juko.app.core.data.AuthStateManager.currentUserName.collectAsState()
+                        val currentUserEmail by com.juko.app.core.data.AuthStateManager.currentUserEmail.collectAsState()
+                        val currentUserAvatar by com.juko.app.core.data.AuthStateManager.currentUserAvatar.collectAsState()
+
+                        val displayName = DriverProfileManager.fullName.ifBlank {
+                            currentUserName ?: "User"
+                        }
+                        val displayEmail = DriverProfileManager.email.ifBlank {
+                            currentUserEmail ?: ""
+                        }
+                        val avatarUrl = DriverProfileManager.profileImage ?: currentUserAvatar
+                        val userInitials = displayName.trim().split(Regex("\\s+"))
+                            .filter { it.isNotBlank() }
+                            .take(2)
+                            .mapNotNull { it.firstOrNull()?.uppercase() }
+                            .joinToString("")
+                            .ifBlank { "U" }
+                        val isDriver = DriverProfileManager.isDriver
+
                         Row(
                             modifier = Modifier
                                 .clickable {
                                     onCloseDrawer()
                                     navigator.push(
                                         PublicUserProfileScreen(
-                                            userName = DriverProfileManager.fullName.ifBlank { "Alexander Mitchell" },
-                                            userAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuBfFzjg65uwWojeFdWMwuH6S_YvbBEw6T57aVOZ1xNMnMLHFJvs5mG1JMwWH0JKpHcF9eXeWaXNtzH2ubS3gcN86p3UYtSlZlpdNUJLNa8VTWI6f5_wUgHEqHEEVJcf18D2a1vEBn15-bKk8zM1mLNIhIWNmxYIzLpP2ZRIatWdIIBmRAT2ufv-5Kh-fVMYbiSXQ5Vp6iej4k-D1AfyzZ-OtW_5QdsqPjyRqE5Kif5PgU3tdsCclG1Z",
-                                            role = ProfileRole.DRIVER,
-                                            rating = 4.8,
-                                            ridesCount = 124,
-                                            bio = "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving.",
-                                            memberSince = "Member since Jan 2024",
-                                            phoneVerified = true,
-                                            idVerified = true,
-                                            emailVerified = true,
-                                            vehicleModel = DriverProfileManager.vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } ?: "Toyota Camry",
-                                            vehiclePlate = DriverProfileManager.vehicles.firstOrNull()?.plateNumber ?: "ABC-1234",
+                                            userName = displayName,
+                                            userAvatar = avatarUrl,
+                                            role = if (isDriver) ProfileRole.DRIVER else ProfileRole.PASSENGER,
+                                            rating = if (isDriver) (DriverProfileManager.avgRating.toDoubleOrNull() ?: 5.0) else 5.0,
+                                            ridesCount = DriverProfileManager.totalCompletedRides,
+                                            bio = if (isDriver) {
+                                                "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving."
+                                            } else {
+                                                "Regular commuter traveling between regional stops and cities."
+                                            },
+                                            memberSince = "Member since 2026",
+                                            phoneVerified = DriverProfileManager.phoneNumber.isNotBlank(),
+                                            idVerified = if (isDriver) DriverProfileManager.isVerified else false,
+                                            emailVerified = displayEmail.isNotBlank(),
+                                            vehicleModel = if (isDriver) DriverProfileManager.vehicles.firstOrNull()?.let { "${it.brand} ${it.model}".trim() } else null,
+                                            vehiclePlate = if (isDriver) DriverProfileManager.vehicles.firstOrNull()?.plateNumber else null,
                                             isOwnProfile = true
                                         )
                                     )
@@ -88,27 +111,30 @@ fun MainDrawerContent(
                             horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                         ) {
                             JukoAvatar(
-                                imageUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuBfFzjg65uwWojeFdWMwuH6S_YvbBEw6T57aVOZ1xNMnMLHFJvs5mG1JMwWH0JKpHcF9eXeWaXNtzH2ubS3gcN86p3UYtSlZlpdNUJLNa8VTWI6f5_wUgHEqHEEVJcf18D2a1vEBn15-bKk8zM1mLNIhIWNmxYIzLpP2ZRIatWdIIBmRAT2ufv-5Kh-fVMYbiSXQ5Vp6iej4k-D1AfyzZ-OtW_5QdsqPjyRqE5Kif5PgU3tdsCclG1Z",
+                                imageUrl = avatarUrl,
+                                initials = userInitials,
                                 size = 50.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = DriverProfileManager.fullName.ifBlank { "Alexander Mitchell" },
+                                    text = displayName,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = DriverProfileManager.email.ifBlank { "alex.mitchell@driver.rideshare.com" },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF737685)
-                                )
+                                if (displayEmail.isNotBlank()) {
+                                    Text(
+                                        text = displayEmail,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFF737685)
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier.padding(top = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        color = Color(0xFFE8EDFF),
+                                        color = if (isDriver) Color(0xFFE8EDFF) else Color(0xFFE3FCEF),
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Row(
@@ -119,13 +145,13 @@ fun MainDrawerContent(
                                             Icon(
                                                 Icons.Outlined.Verified,
                                                 contentDescription = null,
-                                                tint = primaryBlue,
+                                                tint = if (isDriver) primaryBlue else Color(0xFF006644),
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Text(
-                                                text = "Verified Member",
+                                                text = if (isDriver) "Driver" else "Passenger",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = primaryBlue,
+                                                color = if (isDriver) primaryBlue else Color(0xFF006644),
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -204,7 +230,7 @@ fun MainDrawerContent(
                 DrawerNavigationItem(
                     icon = Icons.Outlined.StarRate,
                     label = "Ratings",
-                    badge = if (isLoggedIn) "4.8 ★" else null,
+                    badge = if (isLoggedIn && DriverProfileManager.isDriver && DriverProfileManager.avgRating != "0.0") "${DriverProfileManager.avgRating} ★" else null,
                     onClick = {
                         if (!isLoggedIn) {
                             showAuthPromptDialog = "Ratings"

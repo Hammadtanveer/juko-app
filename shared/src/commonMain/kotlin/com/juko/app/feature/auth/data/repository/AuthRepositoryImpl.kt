@@ -6,7 +6,6 @@ import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.ForgotPasswordRequestDto
 import com.juko.app.core.network.dto.LoginRequestDto
 import com.juko.app.core.network.dto.ResetPasswordRequestDto
-import com.juko.app.core.network.dto.SendOtpRequestDto
 import com.juko.app.core.network.dto.SignupRequestDto
 import com.juko.app.core.network.dto.VerifyOtpRequestDto
 import com.juko.app.feature.auth.domain.model.User
@@ -90,7 +89,15 @@ class AuthRepositoryImpl(
                     if (refreshToken != null) {
                         tokenManager.saveRefreshToken(refreshToken)
                     }
-                    AuthStateManager.setLoggedIn(true, name = user.name, email = user.email)
+                    val resolvedAvatar = user.avatarUrl?.takeIf { it.isNotBlank() }?.let { img ->
+                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                        else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                    }
+                    AuthStateManager.setLoggedIn(true, name = user.name, email = user.email, avatar = resolvedAvatar)
+                    com.juko.app.feature.profile.domain.DriverProfileManager.fullName = user.name
+                    com.juko.app.feature.profile.domain.DriverProfileManager.email = user.email
+                    com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = user.phone.removePrefix("+91")
+                    com.juko.app.feature.profile.domain.DriverProfileManager.profileImage = resolvedAvatar
                 }
 
                 Result.success(user)
@@ -250,7 +257,16 @@ class AuthRepositoryImpl(
                     isVerified = true
                 )
 
-                AuthStateManager.setLoggedIn(true, name = user.name, email = user.email)
+                val resolvedAvatar = user.avatarUrl?.takeIf { it.isNotBlank() }?.let { img ->
+                    if (img.startsWith("http://") || img.startsWith("https://")) img
+                    else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                }
+                AuthStateManager.setLoggedIn(true, name = user.name, email = user.email, avatar = resolvedAvatar)
+                com.juko.app.feature.profile.domain.DriverProfileManager.fullName = user.name
+                com.juko.app.feature.profile.domain.DriverProfileManager.email = user.email
+                com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = user.phone.removePrefix("+91")
+                com.juko.app.feature.profile.domain.DriverProfileManager.profileImage = resolvedAvatar
+
                 Result.success(user)
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -358,11 +374,6 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun logout(): Result<Unit> {
-        try {
-            httpClient.post("${appConfig.baseUrl}/auth/logout")
-        } catch (_: Exception) {
-            // Local logout should still proceed even if offline or server error
-        }
         tokenManager.clear()
         AuthStateManager.logout()
         return Result.success(Unit)

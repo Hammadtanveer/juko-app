@@ -15,6 +15,9 @@ import com.juko.app.core.network.createJson
 import com.juko.app.core.network.createPlatformHttpClient
 import com.juko.app.feature.auth.di.authModule
 import com.juko.app.feature.postride.di.postRideModule
+import com.juko.app.feature.profile.data.repository.ProfileRepositoryImpl
+import com.juko.app.feature.profile.domain.repository.ProfileRepository
+import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import org.koin.dsl.module
 
 val coreModule = module {
@@ -29,6 +32,8 @@ val repositoryModule = module {
     single<SearchRepository> { SearchRepositoryImpl(httpClient = get(), appConfig = get(), placesService = get()) }
     single<RideRepository> { RideRepositoryImpl(httpClient = get(), appConfig = get()) }
     single<BookingRepository> { BookingRepositoryImpl(httpClient = get(), appConfig = get()) }
+    single<ProfileRepository> { ProfileRepositoryImpl(httpClient = get(), tokenManager = get(), appConfig = get()) }
+    factory { GetProfileUseCase(get()) }
 }
 
 val appModule = module {

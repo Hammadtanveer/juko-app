@@ -57,8 +57,11 @@ class MainContainerScreen : Screen {
                 }
             ) {
                 TabNavigator(SearchTab) { tabNavigator ->
+                    val getProfileUseCase = org.koin.compose.koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
                     LaunchedEffect(isLoggedIn) {
-                        if (!isLoggedIn) {
+                        if (isLoggedIn) {
+                            getProfileUseCase()
+                        } else {
                             if (rootNavigator.canPop) {
                                 rootNavigator.popUntilRoot()
                             }

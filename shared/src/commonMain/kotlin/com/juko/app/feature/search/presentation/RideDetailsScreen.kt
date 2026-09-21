@@ -186,7 +186,8 @@ data class RideDetailsScreen(
                                         seats = selectedSeats,
                                         isFrontSeat = isFrontSeatSelected,
                                         isWindowSeat = isWindowSeatSelected,
-                                        passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value ?: "Alex Rivera"
+                                        passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
+                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" }
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
