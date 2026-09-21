@@ -4,7 +4,7 @@ package com.juko.app.core.config
  * Supported runtime backend environments.
  */
 enum class AppEnvironment(val defaultBaseUrl: String) {
-    DEV("https://w8z21f7d-8000.inc1.devtunnels.ms"),
+    DEV("https://j6w0b5nf-8000.inc1.devtunnels.ms"),
     STAGING("https://staging-api.juko.app"),
     PROD("https://api.juko.app")
 }
@@ -29,7 +29,7 @@ object AppConfig {
      * Active API Base URL.
      */
     val baseUrl: String
-        get() = customBaseUrl?.takeIf { it.isNotBlank() } ?: environment.defaultBaseUrl
+        get() = (customBaseUrl?.takeIf { it.isNotBlank() } ?: environment.defaultBaseUrl).trimEnd('/')
 
     /**
      * Google Places API Key.
