@@ -106,6 +106,8 @@ class ProfileRepositoryTest {
         assertEquals("MH12AB1234", profile.driverVehicles.first().plateNumber)
 
         // Verify DriverProfileManager sync
+        assertTrue(DriverProfileManager.isDriver)
+        assertTrue(DriverProfileManager.isVerified)
         assertEquals("Jane Doe", DriverProfileManager.fullName)
         assertEquals("jane@example.com", DriverProfileManager.email)
         assertEquals("9876543210", DriverProfileManager.phoneNumber)
@@ -174,5 +176,12 @@ class ProfileRepositoryTest {
         assertEquals("Passenger User", profile.name)
         assertEquals(null, profile.driverDetail)
         assertTrue(profile.driverVehicles.isEmpty())
+
+        // Verify DriverProfileManager sync for passenger
+        assertFalse(DriverProfileManager.isDriver)
+        assertFalse(DriverProfileManager.isVerified)
+        assertEquals(null, DriverProfileManager.frontLicenceUri)
+        assertEquals(null, DriverProfileManager.backLicenceUri)
+        assertTrue(DriverProfileManager.vehicles.isEmpty())
     }
 }

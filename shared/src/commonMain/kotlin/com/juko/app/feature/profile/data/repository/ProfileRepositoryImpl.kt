@@ -50,21 +50,42 @@ class ProfileRepositoryImpl(
                 val userData = profileResponse.data
 
                 if (userData != null) {
+                    val resolvedImage = userData.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
+                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                        else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                    }
+
                     // Sync with DriverProfileManager for app-wide consistency
                     DriverProfileManager.fullName = userData.name
                     DriverProfileManager.email = userData.email
+                    DriverProfileManager.profileImage = resolvedImage
+
                     if (!userData.phoneNumber.isNullOrBlank()) {
                         DriverProfileManager.phoneNumber = userData.phoneNumber.removePrefix("+91")
                         DriverProfileManager.isPhoneVerified = true
+                    } else {
+                        DriverProfileManager.phoneNumber = ""
+                        DriverProfileManager.isPhoneVerified = false
                     }
+
                     val driver = userData.driverDetail
                     if (driver != null) {
+                        DriverProfileManager.isDriver = true
+                        DriverProfileManager.isVerified = driver.isVerified
+                        DriverProfileManager.avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
+                        DriverProfileManager.totalCompletedRides = driver.totalCompletedRides
                         DriverProfileManager.frontLicenceUri = driver.drivingLicenseFrontImage
                         DriverProfileManager.backLicenceUri = driver.drivingLicenseBackImage
+                    } else {
+                        DriverProfileManager.isDriver = false
+                        DriverProfileManager.isVerified = false
+                        DriverProfileManager.avgRating = "0.0"
+                        DriverProfileManager.totalCompletedRides = 0
+                        DriverProfileManager.frontLicenceUri = null
+                        DriverProfileManager.backLicenceUri = null
                     }
-                    if (userData.driverVehicles.isNotEmpty()) {
-                        DriverProfileManager.vehicles = userData.driverVehicles.map { it.toDomain() }
-                    }
+
+                    DriverProfileManager.vehicles = userData.driverVehicles.map { it.toDomain() }
 
                     Result.success(userData)
                 } else {

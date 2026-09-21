@@ -2,6 +2,7 @@ package com.juko.app.core.presentation.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -13,12 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
+import coil3.compose.SubcomposeAsyncImage
 
 @Composable
 fun JukoAvatar(
@@ -27,35 +29,55 @@ fun JukoAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp
 ) {
+    val primaryBg = Color(0xFFE0E8FF)
     val shapedModifier = modifier
         .size(size)
         .clip(CircleShape)
-        .background(MaterialTheme.colorScheme.surfaceVariant)
+        .background(primaryBg)
 
     if (!imageUrl.isNullOrBlank()) {
-        AsyncImage(
+        SubcomposeAsyncImage(
             model = imageUrl,
             contentDescription = "Avatar",
             modifier = shapedModifier,
-            contentScale = ContentScale.Crop
+            contentScale = ContentScale.Crop,
+            loading = {
+                AvatarFallback(initials, size)
+            },
+            error = {
+                AvatarFallback(initials, size)
+            }
         )
-    } else if (!initials.isNullOrBlank()) {
+    } else {
         Box(modifier = shapedModifier, contentAlignment = Alignment.Center) {
+            AvatarFallback(initials, size)
+        }
+    }
+}
+
+@Composable
+private fun AvatarFallback(initials: String?, size: Dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFE0E8FF)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!initials.isNullOrBlank()) {
             Text(
                 text = initials.uppercase(),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = (size.value * 0.4).sp
+                    fontSize = (size.value * 0.38).sp
                 ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color(0xFF0052CC)
             )
-        }
-    } else {
-        Box(modifier = shapedModifier, contentAlignment = Alignment.Center) {
+        } else {
             Icon(
                 imageVector = Icons.Outlined.Person,
                 contentDescription = "Avatar",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = Color(0xFF0052CC),
+                modifier = Modifier.size(size * 0.55f)
             )
         }
     }

@@ -10,29 +10,25 @@ import com.juko.app.feature.profile.presentation.VehicleItem
  */
 object DriverProfileManager {
 
-    var fullName by mutableStateOf("Alexander Mitchell")
-    var email by mutableStateOf("alex.mitchell@driver.rideshare.com")
+    var fullName by mutableStateOf("")
+    var email by mutableStateOf("")
     var phoneCountryCode by mutableStateOf("+91")
-    var phoneNumber by mutableStateOf("9876543210")
-    var isPhoneVerified by mutableStateOf(true)
+    var phoneNumber by mutableStateOf("")
+    var isPhoneVerified by mutableStateOf(false)
+    var profileImage by mutableStateOf<String?>(null)
 
-    // Licence photos (null by default or mock-uploaded)
+    // Driver specific info
+    var isDriver by mutableStateOf(false)
+    var isVerified by mutableStateOf(false)
+    var avgRating by mutableStateOf("0.0")
+    var totalCompletedRides by mutableStateOf(0)
+
+    // Licence photos (null by default)
     var frontLicenceUri by mutableStateOf<String?>(null)
     var backLicenceUri by mutableStateOf<String?>(null)
 
-    // Vehicles list (default has 0 or vehicles)
-    var vehicles by mutableStateOf<List<VehicleItem>>(
-        listOf(
-            VehicleItem(
-                id = "veh_1",
-                brand = "Toyota",
-                model = "Toyota Camry",
-                plateNumber = "ABC-1234",
-                seatingCapacity = 5,
-                imageUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuCipvSxEU0VgIFtDTAudi-KdkzVxp7Oz24RaZwnz0ymk0LFyGSQst0DnmGAUhwlFc5N6htRJqYVbK8qIuCviGSmyhB2htUW9yalM7GAt4S8Zt7gR3yl-3ASXph0Ju-UqxykJ8ICX2RufyYlD4emhHndoPDhdTieHC4DuRWC7Xj0cJ74Dp3PGwrrFj10NEkRTEoVZx01w-nuUNezMpkfpoXhB7MMRENoHcOCkSIhb8EDxXfOR91SbnID"
-            )
-        )
-    )
+    // Vehicles list (default empty for normal users)
+    var vehicles by mutableStateOf<List<VehicleItem>>(emptyList())
 
     fun getMissingRequirements(): List<String> {
         val missing = mutableListOf<String>()
@@ -52,7 +48,7 @@ object DriverProfileManager {
     }
 
     fun isProfileCompleteForPublishing(): Boolean {
-        return getMissingRequirements().isEmpty()
+        return isDriver && getMissingRequirements().isEmpty()
     }
 
     fun reset() {
@@ -60,6 +56,11 @@ object DriverProfileManager {
         email = ""
         phoneNumber = ""
         isPhoneVerified = false
+        profileImage = null
+        isDriver = false
+        isVerified = false
+        avgRating = "0.0"
+        totalCompletedRides = 0
         frontLicenceUri = null
         backLicenceUri = null
         vehicles = emptyList()
