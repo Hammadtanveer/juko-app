@@ -31,8 +31,11 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.juko.app.core.network.dto.OtpPurpose
+import com.juko.app.core.network.dto.OtpType
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.domain.usecase.ForgotPasswordUseCase
+import com.juko.app.feature.auth.domain.usecase.SendOtpUseCase
 import com.juko.app.feature.auth.domain.usecase.VerifyOtpUseCase
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.auth.presentation.resetpassword.ResetPasswordScreen
@@ -50,6 +53,7 @@ class ForgotPasswordScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val forgotPasswordUseCase = koinInject<ForgotPasswordUseCase>()
+        val sendOtpUseCase = koinInject<SendOtpUseCase>()
         val verifyOtpUseCase = koinInject<VerifyOtpUseCase>()
         val spacing = LocalSpacing.current
         val coroutineScope = rememberCoroutineScope()
@@ -95,7 +99,16 @@ class ForgotPasswordScreen(
 
             coroutineScope.launch {
                 isSendingOtp = true
-                val result = forgotPasswordUseCase(email = trimmedEmail)
+                val result = if (otpSent) {
+                    // When resending, call resend API with purpose 5 (FORGOT_PASSWORD) and type 1 (EMAIL)
+                    sendOtpUseCase(
+                        email = trimmedEmail,
+                        purpose = OtpPurpose.FORGOT_PASSWORD,
+                        type = OtpType.EMAIL
+                    )
+                } else {
+                    forgotPasswordUseCase(email = trimmedEmail)
+                }
                 isSendingOtp = false
 
                 result.onSuccess {
@@ -127,12 +140,12 @@ class ForgotPasswordScreen(
 
             coroutineScope.launch {
                 isVerifyingOtp = true
-                // Purpose 4 = PASSWORD_RESET, Type 1 = EMAIL
+                // Purpose 5 = FORGOT_PASSWORD, Type 1 = EMAIL
                 val result = verifyOtpUseCase(
                     email = trimmedEmail,
                     otp = trimmedOtp,
-                    purpose = 4,
-                    type = 1
+                    purpose = OtpPurpose.FORGOT_PASSWORD,
+                    type = OtpType.EMAIL
                 )
                 isVerifyingOtp = false
 
