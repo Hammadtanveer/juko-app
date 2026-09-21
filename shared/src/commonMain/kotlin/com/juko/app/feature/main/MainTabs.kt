@@ -3,8 +3,12 @@ package com.juko.app.feature.main
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.tab.Tab
 import cafe.adriel.voyager.navigator.tab.TabOptions
@@ -27,7 +31,15 @@ internal object SearchTab : Tab {
 
     @Composable
     override fun Content() {
-        Navigator(HomeScreen())
+        val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        Navigator(HomeScreen()) { navigator ->
+            LaunchedEffect(isLoggedIn) {
+                if (!isLoggedIn && navigator.canPop) {
+                    navigator.popUntilRoot()
+                }
+            }
+            CurrentScreen()
+        }
     }
 }
 

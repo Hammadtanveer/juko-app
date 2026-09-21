@@ -81,6 +81,7 @@ data class ProfileScreen(
         var avatarUrl by remember {
             mutableStateOf("https://lh3.googleusercontent.com/aida-public/AB6AXuBfFzjg65uwWojeFdWMwuH6S_YvbBEw6T57aVOZ1xNMnMLHFJvs5mG1JMwWH0JKpHcF9eXeWaXNtzH2ubS3gcN86p3UYtSlZlpdNUJLNa8VTWI6f5_wUgHEqHEEVJcf18D2a1vEBn15-bKk8zM1mLNIhIWNmxYIzLpP2ZRIatWdIIBmRAT2ufv-5Kh-fVMYbiSXQ5Vp6iej4k-D1AfyzZ-OtW_5QdsqPjyRqE5Kif5PgU3tdsCclG1Z")
         }
+        var showLogoutDialog by remember { mutableStateOf(false) }
 
         Scaffold(
             topBar = {
@@ -685,7 +686,80 @@ data class ProfileScreen(
                         modifier = Modifier.fillMaxWidth().padding(top = spacing.sm)
                     )
                 }
+
+                // Log Out Button
+                if (!fromPublishRide) {
+                    item {
+                        Spacer(modifier = Modifier.height(spacing.xs))
+                        OutlinedButton(
+                            onClick = { showLogoutDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = Color(0xFFBA1A1A)
+                            ),
+                            border = BorderStroke(1.dp, Color(0xFFFFDAD6))
+                        ) {
+                            Icon(
+                                Icons.Outlined.Logout,
+                                contentDescription = null,
+                                tint = Color(0xFFBA1A1A),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Log Out",
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFBA1A1A),
+                                fontSize = 15.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(spacing.lg))
+                    }
+                }
             }
+        }
+
+        if (showLogoutDialog) {
+            AlertDialog(
+                onDismissRequest = { showLogoutDialog = false },
+                icon = {
+                    Icon(
+                        Icons.Outlined.Logout,
+                        contentDescription = null,
+                        tint = primaryBlue,
+                        modifier = Modifier.size(28.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        "Log Out of Juko?",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                },
+                text = {
+                    Text("Are you sure you want to log out? You will need to enter your credentials to sign in again.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showLogoutDialog = false
+                            com.juko.app.core.data.AuthStateManager.logout()
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                    ) {
+                        Text("Log Out")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showLogoutDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
         }
     }
 }

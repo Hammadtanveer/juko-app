@@ -24,7 +24,25 @@ class SignupViewModel(
 
     fun onEvent(event: SignupEvent) {
         when (event) {
-            is SignupEvent.ProfilePhotoSelected -> _state.update { it.copy(profilePhotoUri = event.uri) }
+            is SignupEvent.ProfilePhotoSelected -> _state.update { 
+                it.copy(
+                    profilePhotoUri = event.uri,
+                    profileImageData = event.imageData,
+                    profilePhotoError = null,
+                    generalError = null
+                ) 
+            }
+            is SignupEvent.ProfilePhotoError -> {
+                _state.update {
+                    it.copy(
+                        profilePhotoError = event.message,
+                        generalError = event.message
+                    )
+                }
+                screenModelScope.launch {
+                    _effect.send(SignupSideEffect.ShowError(event.message))
+                }
+            }
             is SignupEvent.NameChanged -> _state.update { it.copy(fullName = event.value, nameError = null) }
             is SignupEvent.EmailChanged -> _state.update { it.copy(email = event.value, emailError = null) }
             is SignupEvent.PhoneChanged -> {
@@ -56,15 +74,41 @@ class SignupViewModel(
     private fun performSignup() {
         val currentState = _state.value
 
-        if (currentState.phone.length < 10) {
-            _state.update { it.copy(phoneError = "Please enter a valid 10-digit mobile number") }
-            return
+        var hasError = false
+
+        if (currentState.fullName.trim().isBlank()) {
+            _state.update { it.copy(nameError = "Please enter your full name") }
+            hasError = true
         }
 
-        val name = currentState.fullName.ifBlank { "Alex Kumar" }
-        val email = currentState.email.ifBlank { "alex@juko.app" }
-        val phone = currentState.phone
-        val password = currentState.password.ifBlank { "Password123" }
+        if (currentState.email.trim().isBlank() || !currentState.email.contains("@")) {
+            _state.update { it.copy(emailError = "Please enter a valid email address") }
+            hasError = true
+        }
+
+        if (currentState.phone.filter { it.isDigit() }.length < 10) {
+            _state.update { it.copy(phoneError = "Please enter a valid 10-digit mobile number") }
+            hasError = true
+        }
+
+        if (currentState.password.length < 8) {
+            _state.update { it.copy(passwordError = "Password must be at least 8 characters") }
+            hasError = true
+        }
+
+        if (currentState.password != currentState.confirmPassword) {
+            _state.update { it.copy(confirmPasswordError = "Passwords do not match") }
+            hasError = true
+        }
+
+        if (hasError) return
+
+        val name = currentState.fullName.trim()
+        val email = currentState.email.trim()
+        val phone = currentState.phone.filter { it.isDigit() }
+        val password = currentState.password
+        val confirmPassword = currentState.confirmPassword
+        val profileImage = currentState.profileImageData
 
         screenModelScope.launch {
             _state.update { it.copy(isLoading = true, generalError = null) }
@@ -73,10 +117,12 @@ class SignupViewModel(
                 name = name,
                 email = email,
                 phone = phone,
-                password = password
-            ).onSuccess {
+                password = password,
+                confirmPassword = confirmPassword,
+                profileImage = profileImage
+            ).onSuccess { user ->
                 _state.update { it.copy(isLoading = false) }
-                _effect.send(SignupSideEffect.NavigateToHome)
+                _effect.send(SignupSideEffect.NavigateToOtp(email = email))
             }.onFailure { error ->
                 _state.update { 
                     it.copy(

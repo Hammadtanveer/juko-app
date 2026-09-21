@@ -24,5 +24,5 @@ val authModule = module {
     // ViewModels
     factory { LoginViewModel(get()) }
     factory { SignupViewModel(get()) }
-    factory { OtpViewModel(get(), get(), userId = "usr_001") } // userId placeholder
+    factory { OtpViewModel(get(), get()) }
 }

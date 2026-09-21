@@ -15,6 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import com.juko.app.core.util.rememberPhotoPickerLauncher
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -41,6 +45,7 @@ import com.juko.app.feature.auth.presentation.login.LoginEvent
 import com.juko.app.feature.auth.presentation.login.LoginSideEffect
 import com.juko.app.feature.auth.presentation.login.LoginState
 import com.juko.app.feature.auth.presentation.login.LoginViewModel
+import com.juko.app.feature.auth.presentation.otp.OtpFlow
 import com.juko.app.feature.auth.presentation.otp.OtpScreen
 import com.juko.app.feature.auth.presentation.signup.SignupEvent
 import com.juko.app.feature.auth.presentation.signup.SignupSideEffect
@@ -61,8 +66,9 @@ class AuthScreen(val initialTab: Int = 0) : Screen {
         var selectedTab by remember { mutableStateOf(initialTab) }
 
         val handleDismiss: () -> Unit = {
-            val popped = if (navigator.canPop) navigator.pop() else false
-            if (!popped) {
+            if (navigator.canPop) {
+                navigator.popUntilRoot()
+            } else {
                 val parentPopped = navigator.parent?.pop() ?: false
                 if (!parentPopped) {
                     navigator.replaceAll(MainContainerScreen())
@@ -73,17 +79,15 @@ class AuthScreen(val initialTab: Int = 0) : Screen {
         LaunchedEffect(Unit) {
             loginViewModel.effect.collect { effect ->
                 when (effect) {
-                    is LoginSideEffect.NavigateToHome -> {
-                        com.juko.app.core.data.AuthStateManager.setLoggedIn(
-                            true,
-                            name = "Alex Rivera",
-                            email = loginState.email.ifBlank { "alex.rivera@example.com" }
-                        )
-                        handleDismiss()
+                    is LoginSideEffect.NavigateToHome -> handleDismiss()
+                    is LoginSideEffect.NavigateToOtp -> {
+                        navigator.push(OtpScreen(initialEmail = effect.email, flow = OtpFlow.UNVERIFIED_LOGIN))
                     }
                     is LoginSideEffect.NavigateToSignup -> selectedTab = 1
-                    is LoginSideEffect.NavigateToForgotPassword -> navigator.push(OtpScreen(initialEmail = loginState.email))
-                    is LoginSideEffect.ShowError -> { /* Show error */ }
+                    is LoginSideEffect.NavigateToForgotPassword -> {
+                        // Deferred for later as requested
+                    }
+                    is LoginSideEffect.ShowError -> { /* Error handled in UI state */ }
                 }
             }
         }
@@ -92,15 +96,11 @@ class AuthScreen(val initialTab: Int = 0) : Screen {
             signupViewModel.effect.collect { effect ->
                 when (effect) {
                     SignupSideEffect.NavigateToLogin -> selectedTab = 0
-                    SignupSideEffect.NavigateToHome -> {
-                        com.juko.app.core.data.AuthStateManager.setLoggedIn(
-                            true,
-                            name = signupState.fullName.ifBlank { "New Traveler" },
-                            email = signupState.email.ifBlank { "traveler@example.com" }
-                        )
-                        handleDismiss()
+                    is SignupSideEffect.NavigateToOtp -> {
+                        navigator.push(OtpScreen(initialEmail = effect.email, flow = OtpFlow.SIGNUP))
                     }
-                    is SignupSideEffect.ShowError -> { /* Show error */ }
+                    SignupSideEffect.NavigateToHome -> handleDismiss()
+                    is SignupSideEffect.ShowError -> { /* Error handled in UI state */ }
                 }
             }
         }
@@ -410,6 +410,14 @@ private fun SignupForm(
     val focusManager = LocalFocusManager.current
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
+    val photoPickerLauncher = rememberPhotoPickerLauncher(
+        onImagePicked = { picked ->
+            onEvent(SignupEvent.ProfilePhotoSelected(uri = picked.displayUri, imageData = picked.imageData))
+        },
+        onError = { errorMsg ->
+            onEvent(SignupEvent.ProfilePhotoError(errorMsg))
+        }
+    )
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -430,25 +438,36 @@ private fun SignupForm(
                 Box(
                     modifier = Modifier
                         .size(96.dp)
-                        .clickable { /* TODO: Pick Photo */ }
+                        .clickable { photoPickerLauncher() }
                 ) {
-                    val primaryColor = MaterialTheme.colorScheme.primary
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        drawCircle(
-                            color = primaryColor.copy(alpha = 0.2f),
-                            style = Stroke(
-                                width = 2.dp.toPx(),
-                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                    if (!state.profilePhotoUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = state.profilePhotoUri,
+                            contentDescription = "Profile Photo",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        val primaryColor = MaterialTheme.colorScheme.primary
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawCircle(
+                                color = primaryColor.copy(alpha = 0.2f),
+                                style = Stroke(
+                                    width = 2.dp.toPx(),
+                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                )
                             )
+                        }
+                        
+                        Icon(
+                            imageVector = Icons.Outlined.AddAPhoto,
+                            contentDescription = null,
+                            modifier = Modifier.size(32.dp).align(Alignment.Center),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    
-                    Icon(
-                        imageVector = Icons.Outlined.AddAPhoto,
-                        contentDescription = null,
-                        modifier = Modifier.size(32.dp).align(Alignment.Center),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
 
                     Surface(
                         modifier = Modifier
@@ -467,11 +486,20 @@ private fun SignupForm(
                     }
                 }
                 Text(
-                    text = "UPLOAD PROFILE PHOTO",
+                    text = if (state.profilePhotoUri != null) "CHANGE PROFILE PHOTO" else "UPLOAD PROFILE PHOTO",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { photoPickerLauncher() }
                 )
+                if (state.profilePhotoError != null) {
+                    Text(
+                        text = state.profilePhotoError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
 
             JukoTextField(

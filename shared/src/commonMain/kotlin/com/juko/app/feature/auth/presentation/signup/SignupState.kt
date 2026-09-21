@@ -1,7 +1,11 @@
 package com.juko.app.feature.auth.presentation.signup
 
+import com.juko.app.core.util.ProfileImageData
+
 data class SignupState(
     val profilePhotoUri: String? = null,
+    val profileImageData: ProfileImageData? = null,
+    val profilePhotoError: String? = null,
     val fullName: String = "",
     val nameError: String? = null,
     val email: String = "",
@@ -17,7 +21,8 @@ data class SignupState(
 )
 
 sealed interface SignupEvent {
-    data class ProfilePhotoSelected(val uri: String) : SignupEvent
+    data class ProfilePhotoSelected(val uri: String, val imageData: ProfileImageData? = null) : SignupEvent
+    data class ProfilePhotoError(val message: String) : SignupEvent
     data class NameChanged(val value: String) : SignupEvent
     data class EmailChanged(val value: String) : SignupEvent
     data class PhoneChanged(val value: String) : SignupEvent
@@ -31,5 +36,6 @@ sealed interface SignupEvent {
 sealed interface SignupSideEffect {
     data object NavigateToLogin : SignupSideEffect
     data object NavigateToHome : SignupSideEffect
+    data class NavigateToOtp(val email: String) : SignupSideEffect
     data class ShowError(val message: String) : SignupSideEffect
 }

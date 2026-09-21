@@ -56,7 +56,18 @@ class MainContainerScreen : Screen {
                     )
                 }
             ) {
-                TabNavigator(SearchTab) {
+                TabNavigator(SearchTab) { tabNavigator ->
+                    LaunchedEffect(isLoggedIn) {
+                        if (!isLoggedIn) {
+                            if (rootNavigator.canPop) {
+                                rootNavigator.popUntilRoot()
+                            }
+                            if (tabNavigator.current != SearchTab) {
+                                tabNavigator.current = SearchTab
+                            }
+                        }
+                    }
+
                     Scaffold(
                         bottomBar = {
                             JukoBottomNavigation(

@@ -1,8 +1,9 @@
-﻿package com.juko.app.core.network.dto
+package com.juko.app.core.network.dto
 
 import com.juko.app.feature.auth.domain.model.User
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class LoginRequestDto(
@@ -14,8 +15,73 @@ data class LoginRequestDto(
 data class SignupRequestDto(
     @SerialName("name") val name: String,
     @SerialName("email") val email: String,
-    @SerialName("phone") val phone: String,
-    @SerialName("password") val password: String
+    @SerialName("phone_number") val phoneNumber: String,
+    @SerialName("password") val password: String,
+    @SerialName("confirm_password") val confirmPassword: String,
+    @SerialName("profile_image") val profileImage: String? = null
+)
+
+@Serializable
+data class RegistrationApiResponseDto(
+    @SerialName("data") val data: RegisteredUserDataDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
+data class RegisteredUserDataDto(
+    @SerialName("id") val id: Long? = null,
+    @SerialName("last_login") val lastLogin: String? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("email") val email: String? = null,
+    @SerialName("phone_number") val phoneNumber: String? = null,
+    @SerialName("dob") val dob: String? = null,
+    @SerialName("gender") val gender: Int? = null,
+    @SerialName("profile_image") val profileImage: String? = null,
+    @SerialName("is_email_verified") val isEmailVerified: Boolean = false,
+    @SerialName("is_phone_number_verified") val isPhoneNumberVerified: Boolean = false,
+    @SerialName("is_active") val isActive: Boolean = false
+)
+
+@Serializable
+data class LoginResponseDto(
+    @SerialName("data") val data: LoginDataDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null,
+    @SerialName("access_token") val accessToken: String? = null,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    @SerialName("user") val flatUser: UserDto? = null
+)
+
+@Serializable
+data class LoginDataDto(
+    @SerialName("user") val user: LoginUserDataDto? = null,
+    @SerialName("tokens") val tokens: AuthTokensDto? = null
+)
+
+@Serializable
+data class AuthTokensDto(
+    @SerialName("access_token") val accessTokenLegacy: String? = null,
+    @SerialName("access") val access: String? = null,
+    @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
+    @SerialName("refresh") val refresh: String? = null
+) {
+    val accessToken: String? get() = access ?: accessTokenLegacy
+    val refreshToken: String? get() = refresh ?: refreshTokenLegacy
+}
+
+@Serializable
+data class LoginUserDataDto(
+    @SerialName("id") val id: Long? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("name") val name: String? = null,
+    @SerialName("email") val email: String? = null,
+    @SerialName("phone_number") val phoneNumber: String? = null,
+    @SerialName("dob") val dob: String? = null,
+    @SerialName("gender") val gender: Int? = null,
+    @SerialName("profile_image") val profileImage: String? = null,
+    @SerialName("is_email_verified") val isEmailVerified: Boolean = false,
+    @SerialName("is_phone_number_verified") val isPhoneNumberVerified: Boolean = false,
+    @SerialName("is_active") val isActive: Boolean = false
 )
 
 @Serializable
@@ -24,11 +90,46 @@ data class SendOtpRequestDto(
     @SerialName("phone") val phone: String? = null
 )
 
+object OtpPurpose {
+    const val LOGIN = 1
+    const val REGISTER = 2
+    const val EMAIL_VERIFICATION = 3
+    const val PASSWORD_RESET = 4
+    const val FORGOT_PASSWORD = 5
+}
+
+object OtpType {
+    const val EMAIL = 1
+    const val PHONE = 2
+    const val WHATSAPP = 3
+}
+
+@Serializable
+data class ResendOtpRequestDto(
+    @SerialName("email") val email: String,
+    @SerialName("purpose") val purpose: Int = OtpPurpose.REGISTER,
+    @SerialName("type") val type: Int = OtpType.EMAIL
+)
+
 @Serializable
 data class VerifyOtpRequestDto(
-    @SerialName("user_id") val userId: String? = null,
-    @SerialName("phone") val phone: String? = null,
-    @SerialName("otp") val otp: String
+    @SerialName("email") val email: String,
+    @SerialName("otp") val otp: String,
+    @SerialName("purpose") val purpose: Int = OtpPurpose.REGISTER,
+    @SerialName("type") val type: Int = OtpType.EMAIL
+)
+
+@Serializable
+data class OtpResponseDto(
+    @SerialName("data") val data: OtpResponseDataDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
+data class OtpResponseDataDto(
+    @SerialName("user") val user: LoginUserDataDto? = null,
+    @SerialName("tokens") val tokens: AuthTokensDto? = null,
+    @SerialName("message") val message: String? = null
 )
 
 @Serializable

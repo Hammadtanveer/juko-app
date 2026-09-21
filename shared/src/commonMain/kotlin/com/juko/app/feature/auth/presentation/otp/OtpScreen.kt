@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -31,30 +32,39 @@ import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.auth.presentation.resetpassword.ResetPasswordScreen
 import com.juko.app.feature.main.MainContainerScreen
 
-class OtpScreen(val initialEmail: String = "") : Screen {
+class OtpScreen(
+    val initialEmail: String = "",
+    val flow: OtpFlow = OtpFlow.SIGNUP
+) : Screen {
     @Composable
     override fun Content() {
         val viewModel = getScreenModel<OtpViewModel>()
         val state by viewModel.state.collectAsState()
         val navigator = LocalNavigator.currentOrThrow
 
-        LaunchedEffect(initialEmail) {
-            if (initialEmail.isNotBlank()) {
-                viewModel.onEvent(OtpEvent.EmailChanged(initialEmail))
-            }
+        LaunchedEffect(initialEmail, flow) {
+            viewModel.onEvent(OtpEvent.Init(email = initialEmail, flow = flow))
         }
 
         LaunchedEffect(Unit) {
             viewModel.effect.collect { effect ->
                 when (effect) {
-                    OtpSideEffect.NavigateToNext -> {
-                        navigator.push(ResetPasswordScreen(email = state.email, otp = state.otp))
+                    is OtpSideEffect.NavigateToNext -> {
+                        // After successful OTP verification, user is authenticated and logged in directly to Home
+                        if (navigator.canPop) {
+                            navigator.popUntilRoot()
+                        } else {
+                            navigator.replaceAll(MainContainerScreen())
+                        }
                     }
                     OtpSideEffect.NavigateBack -> {
-                        navigator.pop()
+                        val popped = if (navigator.canPop) navigator.pop() else false
+                        if (!popped) {
+                            navigator.replaceAll(AuthScreen(initialTab = 0))
+                        }
                     }
                     is OtpSideEffect.ShowError -> {
-                        // Error shown in UI
+                        // Error message handled in UI state
                     }
                 }
             }
@@ -204,12 +214,25 @@ private fun OtpContent(
                         )
                     }
 
-                    // Resend Timer
+                    // Resend Timer & Action
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (state.canResend) {
+                        if (state.isSendingOtp || state.isAutoSending) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(
+                                text = if (state.isAutoSending) "Sending verification code..." else "Sending new code...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (state.canResend) {
                             Text(
                                 text = "Resend Code",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -224,6 +247,16 @@ private fun OtpContent(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+
+                    if (state.successMessage != null) {
+                        Text(
+                            text = state.successMessage,
+                            color = Color(0xFF1B873F),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     if (state.error != null) {

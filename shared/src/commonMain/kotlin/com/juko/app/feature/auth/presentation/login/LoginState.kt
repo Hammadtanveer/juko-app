@@ -20,6 +20,7 @@ sealed interface LoginEvent {
 
 sealed interface LoginSideEffect {
     data object NavigateToHome : LoginSideEffect
+    data class NavigateToOtp(val email: String) : LoginSideEffect
     data object NavigateToSignup : LoginSideEffect
     data object NavigateToForgotPassword : LoginSideEffect
     data class ShowError(val message: String) : LoginSideEffect

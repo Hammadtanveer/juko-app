@@ -37,7 +37,9 @@ class FakeAuthRepository(
         name: String,
         email: String,
         phone: String,
-        password: String
+        password: String,
+        confirmPassword: String,
+        profileImage: com.juko.app.core.util.ProfileImageData?
     ): Result<User> {
         delay(1_000)
 
@@ -58,19 +60,24 @@ class FakeAuthRepository(
         return Result.success(user)
     }
 
-    override suspend fun verifyOtp(userId: String, otp: String): Result<User> {
+    override suspend fun verifyOtp(
+        email: String,
+        otp: String,
+        purpose: Int,
+        type: Int
+    ): Result<User> {
         delay(1_000)
 
-        if (otp == "000000") {
+        if (otp == "0000" || otp == "000000") {
             return Result.failure(Exception("Invalid OTP"))
         }
 
         val user = User(
-            id = userId,
-            name = "Juko Driver",
-            email = "driver@juko.app",
+            id = "usr_verified_001",
+            name = "Juko User",
+            email = email,
             phone = "+919876543210",
-            avatarUrl = "https://i.pravatar.cc/300?u=$userId",
+            avatarUrl = null,
             rating = 4.5f,
             totalRides = 10,
             isVerified = true
@@ -79,6 +86,19 @@ class FakeAuthRepository(
         tokenManager.saveAccessToken("verified_fake_access_token")
 
         return Result.success(user)
+    }
+
+    override suspend fun resendOtp(
+        email: String,
+        purpose: Int,
+        type: Int
+    ): Result<Unit> {
+        delay(1_000)
+        return if (email.contains("@")) {
+            Result.success(Unit)
+        } else {
+            Result.failure(Exception("Invalid email address"))
+        }
     }
 
     override suspend fun forgotPassword(email: String): Result<Unit> {

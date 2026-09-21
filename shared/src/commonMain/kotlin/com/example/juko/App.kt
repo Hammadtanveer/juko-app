@@ -24,6 +24,7 @@ fun App() {
     val tokenManager = koinInject<TokenManager>()
 
     LaunchedEffect(Unit) {
+        com.juko.app.core.data.AuthStateManager.initialize(tokenManager)
         val token = tokenManager.getAccessToken()
         com.juko.app.core.data.AuthStateManager.setLoggedIn(!token.isNullOrBlank())
     }
