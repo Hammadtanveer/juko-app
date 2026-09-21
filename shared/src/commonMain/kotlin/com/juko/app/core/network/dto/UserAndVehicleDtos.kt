@@ -1,9 +1,10 @@
-﻿package com.juko.app.core.network.dto
+package com.juko.app.core.network.dto
 
 import com.juko.app.feature.profile.presentation.VehicleItem
 import com.juko.app.feature.sidebar.presentation.UserReviewItem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 
 @Serializable
 data class VehicleDto(
@@ -90,3 +91,62 @@ fun UserReviewItem.toDto(): ReviewDto = ReviewDto(
     date = date,
     comment = comment
 )
+
+@Serializable
+data class RetrieveUserResponseDto(
+    @SerialName("data") val data: UserProfileDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
+data class UserProfileDto(
+    @SerialName("id") val id: Int,
+    @SerialName("name") val name: String,
+    @SerialName("email") val email: String,
+    @SerialName("phone_number") val phoneNumber: String? = null,
+    @SerialName("is_active") val isActive: Boolean = true,
+    @SerialName("profile_image") val profileImage: String? = null,
+    @SerialName("date_created") val dateCreated: String? = null,
+    @SerialName("driver_detail") val driverDetail: DriverDetailDto? = null,
+    @SerialName("driver_vehicles") val driverVehicles: List<DriverVehicleDto> = emptyList()
+)
+
+@Serializable
+data class DriverDetailDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("driving_license_number") val drivingLicenseNumber: String? = null,
+    @SerialName("driving_license_front_image") val drivingLicenseFrontImage: String? = null,
+    @SerialName("driving_license_back_image") val drivingLicenseBackImage: String? = null,
+    @SerialName("is_verified") val isVerified: Boolean = false,
+    @SerialName("avg_rating") val avgRating: String? = null,
+    @SerialName("total_completed_rides") val totalCompletedRides: Int = 0,
+    @SerialName("driver") val driver: Int? = null
+)
+
+@Serializable
+data class DriverVehicleDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("plate_number") val plateNumber: String,
+    @SerialName("seats_capacity") val seatsCapacity: Int = 4,
+    @SerialName("name") val name: String,
+    @SerialName("has_roof_rack") val hasRoofRack: Boolean = false,
+    @SerialName("driver") val driver: Int? = null
+)
+
+fun DriverVehicleDto.toDomain(): VehicleItem {
+    val parts = name.trim().split(" ", limit = 2)
+    val brand = parts.firstOrNull().orEmpty()
+    val model = if (parts.size > 1) parts[1] else name
+    return VehicleItem(
+        id = uuid ?: id?.toString() ?: "veh_${plateNumber}",
+        brand = brand,
+        model = model,
+        plateNumber = plateNumber,
+        seatingCapacity = seatsCapacity,
+        photos = emptyList(),
+        imageUrl = null
+    )
+}
+

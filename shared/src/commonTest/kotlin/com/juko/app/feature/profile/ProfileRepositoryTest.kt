@@ -1,0 +1,178 @@
+package com.juko.app.feature.profile
+
+import com.juko.app.core.config.AppConfig
+import com.juko.app.core.config.AppEnvironment
+import com.juko.app.core.data.InMemoryTokenManager
+import com.juko.app.core.network.createJson
+import com.juko.app.feature.profile.data.repository.ProfileRepositoryImpl
+import com.juko.app.feature.profile.domain.DriverProfileManager
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.test.runTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class ProfileRepositoryTest {
+
+    private lateinit var tokenManager: InMemoryTokenManager
+    private val json = createJson()
+
+    @BeforeTest
+    fun setup() {
+        tokenManager = InMemoryTokenManager()
+        AppConfig.environment = AppEnvironment.DEV
+        AppConfig.customBaseUrl = null
+    }
+
+    @Test
+    fun getProfileSuccessSyncsDriverProfileManager() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+        tokenManager.saveRefreshToken("test_refresh_token")
+
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/retrieve/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 101,
+                        "name": "Jane Doe",
+                        "email": "jane@example.com",
+                        "phone_number": "+919876543210",
+                        "is_active": true,
+                        "profile_image": "https://example.com/avatar.jpg",
+                        "date_created": "2026-09-21T09:49:27.440Z",
+                        "driver_detail": {
+                          "id": 55,
+                          "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                          "driving_license_number": "DL-12345-67890",
+                          "driving_license_front_image": "https://example.com/front.jpg",
+                          "driving_license_back_image": "https://example.com/back.jpg",
+                          "is_verified": true,
+                          "avg_rating": "4.9",
+                          "total_completed_rides": 42,
+                          "driver": 101
+                        },
+                        "driver_vehicles": [
+                          {
+                            "id": 12,
+                            "uuid": "veh-uuid-123",
+                            "plate_number": "MH12AB1234",
+                            "seats_capacity": 4,
+                            "name": "Honda City",
+                            "has_roof_rack": false,
+                            "driver": 101
+                          }
+                        ]
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.getProfile()
+
+        assertTrue(result.isSuccess)
+        val profile = result.getOrNull()
+        assertNotNull(profile)
+        assertEquals(101, profile.id)
+        assertEquals("Jane Doe", profile.name)
+        assertEquals("jane@example.com", profile.email)
+        assertEquals("+919876543210", profile.phoneNumber)
+        assertEquals("4.9", profile.driverDetail?.avgRating)
+        assertEquals(42, profile.driverDetail?.totalCompletedRides)
+        assertEquals(1, profile.driverVehicles.size)
+        assertEquals("MH12AB1234", profile.driverVehicles.first().plateNumber)
+
+        // Verify DriverProfileManager sync
+        assertEquals("Jane Doe", DriverProfileManager.fullName)
+        assertEquals("jane@example.com", DriverProfileManager.email)
+        assertEquals("9876543210", DriverProfileManager.phoneNumber)
+        assertEquals("https://example.com/front.jpg", DriverProfileManager.frontLicenceUri)
+        assertEquals("https://example.com/back.jpg", DriverProfileManager.backLicenceUri)
+        assertEquals(1, DriverProfileManager.vehicles.size)
+        assertEquals("MH12AB1234", DriverProfileManager.vehicles.first().plateNumber)
+    }
+
+    @Test
+    fun getProfileUnauthorizedReturnsFailure() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"errors": "Authentication credentials were not provided."}""",
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.getProfile()
+
+        assertTrue(result.isFailure)
+        assertEquals("Authentication credentials were not provided.", result.exceptionOrNull()?.message)
+    }
+
+    @Test
+    fun getProfileWithNullDriverDetailsSucceeds() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 202,
+                        "name": "Passenger User",
+                        "email": "passenger@example.com",
+                        "phone_number": null,
+                        "is_active": true,
+                        "profile_image": null,
+                        "date_created": "2026-09-20T10:00:00Z",
+                        "driver_detail": null,
+                        "driver_vehicles": []
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.getProfile()
+
+        assertTrue(result.isSuccess)
+        val profile = result.getOrNull()
+        assertNotNull(profile)
+        assertEquals("Passenger User", profile.name)
+        assertEquals(null, profile.driverDetail)
+        assertTrue(profile.driverVehicles.isEmpty())
+    }
+}
