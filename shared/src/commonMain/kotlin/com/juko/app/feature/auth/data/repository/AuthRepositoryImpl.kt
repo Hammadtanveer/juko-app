@@ -3,17 +3,14 @@ package com.juko.app.feature.auth.data.repository
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.TokenManager
-import com.juko.app.core.network.dto.AuthResponseDto
 import com.juko.app.core.network.dto.LoginRequestDto
 import com.juko.app.core.network.dto.ResetPasswordRequestDto
 import com.juko.app.core.network.dto.SendOtpRequestDto
 import com.juko.app.core.network.dto.SignupRequestDto
 import com.juko.app.core.network.dto.VerifyOtpRequestDto
-import com.juko.app.core.network.dto.toDomain
 import com.juko.app.feature.auth.domain.model.User
 import com.juko.app.feature.auth.domain.repository.AuthRepository
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody

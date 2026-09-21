@@ -2,8 +2,6 @@ package com.juko.app.feature.auth.presentation.signup
 
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
-import com.juko.app.core.util.ValidationResult
-import com.juko.app.core.util.Validators
 import com.juko.app.feature.auth.domain.usecase.SignupUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
