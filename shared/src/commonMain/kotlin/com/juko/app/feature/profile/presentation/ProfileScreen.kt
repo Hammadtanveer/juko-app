@@ -70,25 +70,45 @@ data class ProfileScreen(
         val primaryBlue = Color(0xFF0052CC)
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
-        var fullName by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) }
-        var email by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email) }
-        var phoneCountryCode by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode) }
-        var phoneNumber by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber) }
+        var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
+        }
+        var email by remember(com.juko.app.feature.profile.domain.DriverProfileManager.email) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email)
+        }
+        var phoneCountryCode by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode)
+        }
+        var phoneNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber)
+        }
         var phoneError by remember { mutableStateOf<String?>(null) }
 
-        var frontLicenceUri by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) }
-        var backLicenceUri by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) }
+        var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
+        }
+        var backLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri)
+        }
 
-        var vehicles by remember {
+        var vehicles by remember(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles)
         }
-        var avatarUrl by remember {
+        var avatarUrl by remember(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage) {
             mutableStateOf<String?>(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage)
         }
-        var isDriver by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) }
-        var avgRating by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating) }
-        var totalCompletedRides by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides) }
-        var isDriverVerified by remember { mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified) }
+        var isDriver by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver)
+        }
+        var avgRating by remember(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating)
+        }
+        var totalCompletedRides by remember(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides)
+        }
+        var isDriverVerified by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified)
+        }
         var memberSince by remember { mutableStateOf("Member since 2026") }
         var isLoadingProfile by remember { mutableStateOf(false) }
         var showLogoutDialog by remember { mutableStateOf(false) }
@@ -100,10 +120,14 @@ data class ProfileScreen(
             .joinToString("")
             .ifBlank { "U" }
 
-        fun loadProfile() {
-            coroutineScope.launch {
+        fun loadProfile(force: Boolean = false) {
+            val hasData = com.juko.app.feature.profile.domain.DriverProfileManager.fullName.isNotBlank() ||
+                    com.juko.app.feature.profile.domain.DriverProfileManager.email.isNotBlank()
+            if (!hasData) {
                 isLoadingProfile = true
-                getProfileUseCase()
+            }
+            coroutineScope.launch {
+                getProfileUseCase(forceRefresh = force)
                     .onSuccess { profile ->
                         fullName = profile.name
                         email = profile.email
@@ -261,10 +285,10 @@ data class ProfileScreen(
                 contentPadding = PaddingValues(
                     start = spacing.edgeMargin,
                     end = spacing.edgeMargin,
-                    top = spacing.lg,
-                    bottom = 120.dp
+                    top = spacing.md,
+                    bottom = spacing.md
                 ),
-                verticalArrangement = Arrangement.spacedBy(spacing.lg)
+                verticalArrangement = Arrangement.spacedBy(spacing.md)
             ) {
                 // Profile Avatar with Edit Overlay
                 item {
@@ -821,6 +845,14 @@ data class ProfileScreen(
                             com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri ?: resolvedFront
                             com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
 
+                            // Sync to AuthStateManager for sidebar/home
+                            com.juko.app.core.data.AuthStateManager.setLoggedIn(
+                                loggedIn = true,
+                                name = fullName,
+                                email = email,
+                                avatar = avatarUrl
+                            )
+
                             if (fromPublishRide && navigator.canPop) {
                                 navigator.pop()
                             } else {
@@ -830,14 +862,13 @@ data class ProfileScreen(
                             }
                         },
                         leadingIcon = { Icon(Icons.Outlined.CheckCircle, contentDescription = null) },
-                        modifier = Modifier.fillMaxWidth().padding(top = spacing.sm)
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
 
                 // Log Out Button
                 if (!fromPublishRide) {
                     item {
-                        Spacer(modifier = Modifier.height(spacing.xs))
                         OutlinedButton(
                             onClick = { showLogoutDialog = true },
                             modifier = Modifier
@@ -863,7 +894,6 @@ data class ProfileScreen(
                                 fontSize = 15.sp
                             )
                         }
-                        Spacer(modifier = Modifier.height(spacing.lg))
                     }
                 }
             }

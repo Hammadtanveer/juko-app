@@ -25,9 +25,27 @@ class ProfileRepositoryImpl(
     private val appConfig: AppConfig = AppConfig
 ) : ProfileRepository {
 
-    override suspend fun getProfile(): Result<UserProfileDto> {
+    private var cachedProfile: UserProfileDto? = null
+    private var lastToken: String? = null
+
+    override fun clearCache() {
+        cachedProfile = null
+        lastToken = null
+    }
+
+    override suspend fun getProfile(forceRefresh: Boolean): Result<UserProfileDto> {
         return try {
             val token = tokenManager.getAccessToken()
+            if (token != lastToken) {
+                cachedProfile = null
+                lastToken = token
+            }
+
+            if (!forceRefresh && cachedProfile != null) {
+                println("[ProfileAPI] Returning cached profile for fast display")
+                return Result.success(cachedProfile!!)
+            }
+
             println("[ProfileAPI] --> GET ${appConfig.baseUrl}/v1/users/retrieve/")
 
             val response = httpClient.get("${appConfig.baseUrl}/v1/users/retrieve/") {
@@ -95,6 +113,7 @@ class ProfileRepositoryImpl(
                         avatar = resolvedImage
                     )
 
+                    cachedProfile = userData
                     Result.success(userData)
                 } else {
                     Result.failure(Exception("Failed to parse user profile"))
