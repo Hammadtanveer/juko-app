@@ -1,7 +1,6 @@
 package com.juko.app.feature.auth.di
 
 import com.juko.app.feature.auth.data.repository.AuthRepositoryImpl
-import com.juko.app.feature.auth.data.repository.FakeAuthRepository
 import com.juko.app.feature.auth.domain.repository.AuthRepository
 import com.juko.app.feature.auth.domain.usecase.*
 import com.juko.app.feature.auth.presentation.login.LoginViewModel

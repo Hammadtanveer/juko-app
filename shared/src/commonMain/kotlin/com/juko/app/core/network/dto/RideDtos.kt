@@ -71,14 +71,6 @@ data class RideDto(
     @SerialName("duration_minutes") val durationMinutes: Int = 120
 )
 
-@Serializable
-data class SearchRidesRequestDto(
-    @SerialName("from") val from: String,
-    @SerialName("to") val to: String,
-    @SerialName("date") val date: String? = null,
-    @SerialName("passengers") val passengers: Int = 1
-)
-
 /**
  * Lenient deserializer that reads either raw numbers or strings into a String.
  * Prevents schema mismatch crashes if the backend returns numeric values for string fields.
