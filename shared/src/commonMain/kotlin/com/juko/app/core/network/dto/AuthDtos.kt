@@ -133,10 +133,15 @@ data class OtpResponseDataDto(
 )
 
 @Serializable
+data class ForgotPasswordRequestDto(
+    @SerialName("email") val email: String
+)
+
+@Serializable
 data class ResetPasswordRequestDto(
     @SerialName("email") val email: String,
-    @SerialName("otp") val otp: String,
-    @SerialName("new_password") val newPassword: String
+    @SerialName("new_password") val newPassword: String,
+    @SerialName("confirm_password") val confirmPassword: String
 )
 
 @Serializable

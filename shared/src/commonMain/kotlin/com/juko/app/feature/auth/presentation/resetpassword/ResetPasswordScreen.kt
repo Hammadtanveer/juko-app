@@ -1,4 +1,4 @@
-﻿package com.juko.app.feature.auth.presentation.resetpassword
+package com.juko.app.feature.auth.presentation.resetpassword
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,7 +64,7 @@ class ResetPasswordScreen(
         var errorMessage by remember { mutableStateOf<String?>(null) }
         var isSuccess by remember { mutableStateOf(false) }
 
-        val hasMinLength = newPassword.length >= 6
+        val hasMinLength = newPassword.length >= 8
         val passwordsMatch = newPassword.isNotEmpty() && newPassword == confirmPassword
 
         fun navigateToLogin() {
@@ -84,8 +84,8 @@ class ResetPasswordScreen(
                 errorMessage = "Please enter a new password"
                 return
             }
-            if (newPassword.length < 6) {
-                errorMessage = "Password must be at least 6 characters"
+            if (newPassword.length < 8) {
+                errorMessage = "Password must be at least 8 characters"
                 return
             }
             if (newPassword != confirmPassword) {
@@ -96,12 +96,11 @@ class ResetPasswordScreen(
             coroutineScope.launch {
                 isLoading = true
                 val targetEmail = email.ifBlank { "user@juko.app" }
-                val targetOtp = otp.ifBlank { "1234" }
 
                 val result = resetPasswordUseCase(
                     email = targetEmail,
-                    otp = targetOtp,
-                    newPassword = newPassword
+                    newPassword = newPassword,
+                    confirmPassword = confirmPassword
                 )
 
                 isLoading = false
@@ -110,7 +109,7 @@ class ResetPasswordScreen(
                     delay(1200)
                     navigateToLogin()
                 }.onFailure { error ->
-                    errorMessage = error.message ?: "Failed to reset password. Please try again."
+                    errorMessage = error.message ?: "Failed to update password. Please try again."
                 }
             }
         }
@@ -216,7 +215,7 @@ class ResetPasswordScreen(
                         verticalArrangement = Arrangement.spacedBy(spacing.md)
                     ) {
                         Text(
-                            text = "CREATE NEW PASSWORD",
+                            text = "NEW PASSWORD",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Bold
@@ -229,11 +228,7 @@ class ResetPasswordScreen(
                                 newPassword = it
                                 errorMessage = null
                             },
-                            label = { Text("New Password") },
-                            placeholder = { Text("Enter at least 6 characters") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            },
+                            placeholder = { Text("Enter at least 8 characters") },
                             trailingIcon = {
                                 IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
                                     Icon(
@@ -256,6 +251,13 @@ class ResetPasswordScreen(
                             )
                         )
 
+                        Text(
+                            text = "CONFIRM NEW PASSWORD",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold
+                        )
+
                         // Confirm Password Field
                         OutlinedTextField(
                             value = confirmPassword,
@@ -263,11 +265,7 @@ class ResetPasswordScreen(
                                 confirmPassword = it
                                 errorMessage = null
                             },
-                            label = { Text("Confirm New Password") },
-                            placeholder = { Text("Re-enter new password") },
-                            leadingIcon = {
-                                Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            },
+                            placeholder = { Text("Re-enter your new password") },
                             trailingIcon = {
                                 IconButton(onClick = { isConfirmPasswordVisible = !isConfirmPasswordVisible }) {
                                     Icon(
@@ -295,7 +293,7 @@ class ResetPasswordScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             PasswordRequirementItem(
                                 satisfied = hasMinLength,
-                                text = "At least 6 characters long"
+                                text = "At least 8 characters long"
                             )
                             PasswordRequirementItem(
                                 satisfied = passwordsMatch,
@@ -384,7 +382,7 @@ class ResetPasswordScreen(
                                 ) {
                                     Icon(Icons.Outlined.CheckCircle, contentDescription = null)
                                     Text(
-                                        text = "Reset Password",
+                                        text = "Update Password",
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold
                                     )

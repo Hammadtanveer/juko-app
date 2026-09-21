@@ -215,4 +215,95 @@ class AuthRepositoryTest {
         assertFalse(AuthStateManager.isLoggedIn.value)
         assertEquals(null, AuthStateManager.currentUserName.value)
     }
+
+    @Test
+    fun forgotPasswordSuccessReturnsSuccessOn204() = runTest {
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/forgot-password/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            respond(
+                content = "",
+                status = HttpStatusCode.NoContent,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.forgotPassword("user@example.com")
+
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun forgotPasswordFailureReturnsDescriptiveError() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"errors": {"email": ["User with this email does not exist."]}, "data": null}""",
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.forgotPassword("nonexistent@juko.app")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("User with this email does not exist") == true)
+    }
+
+    @Test
+    fun resetPasswordSuccessReturnsSuccessOn204() = runTest {
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/reset-password/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            respond(
+                content = "",
+                status = HttpStatusCode.NoContent,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.resetPassword("user@example.com", "NewPassword123!", "NewPassword123!")
+
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun resetPasswordFailureReturnsDescriptiveError() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"errors": "Passwords do not match.", "data": null}""",
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.resetPassword("user@example.com", "Pass1", "Pass2")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Passwords do not match") == true)
+    }
 }
+

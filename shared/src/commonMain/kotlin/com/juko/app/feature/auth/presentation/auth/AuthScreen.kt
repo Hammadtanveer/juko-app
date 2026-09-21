@@ -45,6 +45,7 @@ import com.juko.app.feature.auth.presentation.login.LoginEvent
 import com.juko.app.feature.auth.presentation.login.LoginSideEffect
 import com.juko.app.feature.auth.presentation.login.LoginState
 import com.juko.app.feature.auth.presentation.login.LoginViewModel
+import com.juko.app.feature.auth.presentation.forgotpassword.ForgotPasswordScreen
 import com.juko.app.feature.auth.presentation.otp.OtpFlow
 import com.juko.app.feature.auth.presentation.otp.OtpScreen
 import com.juko.app.feature.auth.presentation.signup.SignupEvent
@@ -85,7 +86,7 @@ class AuthScreen(val initialTab: Int = 0) : Screen {
                     }
                     is LoginSideEffect.NavigateToSignup -> selectedTab = 1
                     is LoginSideEffect.NavigateToForgotPassword -> {
-                        // Deferred for later as requested
+                        navigator.push(ForgotPasswordScreen(initialEmail = loginState.email))
                     }
                     is LoginSideEffect.ShowError -> { /* Error handled in UI state */ }
                 }

@@ -50,11 +50,17 @@ class OtpScreen(
             viewModel.effect.collect { effect ->
                 when (effect) {
                     is OtpSideEffect.NavigateToNext -> {
-                        // After successful OTP verification, user is authenticated and logged in directly to Home
-                        if (navigator.canPop) {
-                            navigator.popUntilRoot()
-                        } else {
-                            navigator.replaceAll(MainContainerScreen())
+                        when (effect.flow) {
+                            OtpFlow.PASSWORD_RESET -> {
+                                navigator.push(ResetPasswordScreen(email = state.email))
+                            }
+                            else -> {
+                                if (navigator.canPop) {
+                                    navigator.popUntilRoot()
+                                } else {
+                                    navigator.replaceAll(MainContainerScreen())
+                                }
+                            }
                         }
                     }
                     OtpSideEffect.NavigateBack -> {
