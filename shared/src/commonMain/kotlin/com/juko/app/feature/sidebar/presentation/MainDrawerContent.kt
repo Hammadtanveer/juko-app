@@ -1,6 +1,5 @@
 package com.juko.app.feature.sidebar.presentation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +7,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -220,7 +221,7 @@ fun MainDrawerContent(
                                 colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Icon(Icons.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Log In / Sign Up", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
@@ -295,7 +296,7 @@ fun MainDrawerContent(
 
                 if (isLoggedIn) {
                     DrawerNavigationItem(
-                        icon = Icons.Outlined.Logout,
+                        icon = Icons.AutoMirrored.Outlined.Logout,
                         label = "Log Out",
                         tint = Color(0xFFBA1A1A),
                         onClick = {
@@ -313,7 +314,7 @@ fun MainDrawerContent(
                     )
                 } else {
                     DrawerNavigationItem(
-                        icon = Icons.Outlined.Login,
+                        icon = Icons.AutoMirrored.Outlined.Login,
                         label = "Log In / Sign Up",
                         tint = primaryBlue,
                         onClick = {
@@ -346,7 +347,7 @@ fun MainDrawerContent(
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             icon = {
-                Icon(Icons.Outlined.Logout, contentDescription = null, tint = primaryBlue, modifier = Modifier.size(28.dp))
+                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, tint = primaryBlue, modifier = Modifier.size(28.dp))
             },
             title = {
                 Text("Log Out of Juko?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)

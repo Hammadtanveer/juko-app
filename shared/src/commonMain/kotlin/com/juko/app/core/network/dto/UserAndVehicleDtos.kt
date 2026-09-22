@@ -139,15 +139,6 @@ fun DriverVehicleDto.toDomain(): VehicleItem {
 }
 
 @Serializable
-data class UpdateProfileRequestDto(
-    @SerialName("name") val name: String,
-    @SerialName("phone_number") val phoneNumber: String,
-    @SerialName("dob") val dob: String? = null,
-    @SerialName("gender") val gender: Int? = null,
-    @SerialName("profile_image") val profileImage: String? = null
-)
-
-@Serializable
 data class UpdateUserResponseDto(
     @SerialName("data") val data: UpdatedUserProfileDto? = null,
     @SerialName("errors") val errors: JsonElement? = null

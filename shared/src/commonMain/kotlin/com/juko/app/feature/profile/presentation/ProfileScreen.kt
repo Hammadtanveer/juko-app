@@ -1,6 +1,5 @@
 package com.juko.app.feature.profile.presentation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -910,7 +909,7 @@ data class ProfileScreen(
                             border = BorderStroke(1.dp, Color(0xFFFFDAD6))
                         ) {
                             Icon(
-                                Icons.Outlined.Logout,
+                                Icons.AutoMirrored.Outlined.Logout,
                                 contentDescription = null,
                                 tint = Color(0xFFBA1A1A),
                                 modifier = Modifier.size(20.dp)
@@ -962,7 +961,7 @@ data class ProfileScreen(
                 onDismissRequest = { showLogoutDialog = false },
                 icon = {
                     Icon(
-                        Icons.Outlined.Logout,
+                        Icons.AutoMirrored.Outlined.Logout,
                         contentDescription = null,
                         tint = primaryBlue,
                         modifier = Modifier.size(28.dp)

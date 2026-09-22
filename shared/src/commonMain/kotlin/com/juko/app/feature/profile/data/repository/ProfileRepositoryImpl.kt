@@ -3,7 +3,6 @@ package com.juko.app.feature.profile.data.repository
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.RetrieveUserResponseDto
-import com.juko.app.core.network.dto.UpdateProfileRequestDto
 import com.juko.app.core.network.dto.UpdateUserResponseDto
 import com.juko.app.core.network.dto.UpdatedUserProfileDto
 import com.juko.app.core.network.dto.UserProfileDto
