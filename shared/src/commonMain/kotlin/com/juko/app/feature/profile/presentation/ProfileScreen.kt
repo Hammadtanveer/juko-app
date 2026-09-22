@@ -39,11 +39,14 @@ import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.ProfileImageData
+import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
 
 data class VehicleItem(
     val id: String,
@@ -100,6 +103,21 @@ data class ProfileScreen(
         var avatarUrl by remember(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage) {
             mutableStateOf<String?>(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage)
         }
+        var selectedProfileImage by remember { mutableStateOf<ProfileImageData?>(null) }
+        val photoPickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                avatarUrl = picked.displayUri
+                selectedProfileImage = picked.imageData
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Photo selected! Click 'Save Changes' to update your profile.")
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
         var isDriver by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver)
         }
@@ -332,11 +350,7 @@ data class ProfileScreen(
                                     }
                             )
                             IconButton(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Photo upload will be available in the upcoming profile update.")
-                                    }
-                                },
+                                onClick = { photoPickerLauncher() },
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
@@ -836,15 +850,24 @@ data class ProfileScreen(
                                     phoneNumber = formattedPhone,
                                     dob = null,
                                     gender = null,
-                                    profileImage = null
+                                    profileImage = selectedProfileImage
                                 )
 
                                 isSavingProfile = false
 
                                 result.onSuccess { updatedUser ->
+                                    selectedProfileImage = null
                                     fullName = updatedUser.name
                                     if (!updatedUser.phoneNumber.isNullOrBlank()) {
                                         phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
+                                    }
+
+                                    val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                                        else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                    }
+                                    if (resolvedImage != null) {
+                                        avatarUrl = resolvedImage
                                     }
 
                                     // Also persist driver-specific local states

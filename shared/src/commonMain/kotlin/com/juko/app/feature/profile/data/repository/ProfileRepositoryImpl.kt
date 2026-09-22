@@ -16,7 +16,13 @@ import io.ktor.client.request.header
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import com.juko.app.core.util.ProfileImageData
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -142,36 +148,68 @@ class ProfileRepositoryImpl(
         phoneNumber: String,
         dob: String?,
         gender: Int?,
-        profileImage: String?
+        profileImage: ProfileImageData?
     ): Result<UpdatedUserProfileDto> {
         return try {
             val token = tokenManager.getAccessToken()
-            println("[ProfileAPI] --> PUT ${appConfig.baseUrl}/v1/users/update/")
 
-            val jsonBody = buildJsonObject {
-                put("name", name)
-                put("phone_number", phoneNumber)
-                if (!dob.isNullOrBlank()) {
-                    put("dob", dob)
-                }
-                if (gender != null) {
-                    put("gender", gender)
-                }
-                if (!profileImage.isNullOrBlank() && !profileImage.startsWith("http://") && !profileImage.startsWith("https://")) {
-                    put("profile_image", profileImage)
-                }
-            }
-            println("[ProfileAPI] Request Body: $jsonBody")
+            val response = if (profileImage != null && profileImage.bytes.isNotEmpty()) {
+                println("[ProfileAPI] --> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/users/update/")
+                println("[ProfileAPI] Multipart: name=${name.trim()}, phone=${phoneNumber.trim()}, imageSize=${profileImage.bytes.size} bytes, mime=${profileImage.mimeType}, filename=${profileImage.fileName}")
 
-            val response = httpClient.put("${appConfig.baseUrl}/v1/users/update/") {
-                contentType(ContentType.Application.Json)
-                header("Product", "ride_sharing")
-                header("X-Product", "ride_sharing")
-                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
+                httpClient.submitFormWithBinaryData(
+                    url = "${appConfig.baseUrl}/v1/users/update/",
+                    formData = formData {
+                        append("name", name.trim())
+                        append("phone_number", phoneNumber.trim())
+                        if (!dob.isNullOrBlank()) {
+                            append("dob", dob)
+                        }
+                        if (gender != null) {
+                            append("gender", gender.toString())
+                        }
+                        append(
+                            key = "profile_image",
+                            value = profileImage.bytes,
+                            headers = Headers.build {
+                                append(HttpHeaders.ContentType, profileImage.mimeType)
+                                append(HttpHeaders.ContentDisposition, "filename=\"${profileImage.fileName}\"")
+                            }
+                        )
+                    }
+                ) {
+                    method = HttpMethod.Put
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
                 }
-                setBody(jsonBody.toString())
+            } else {
+                println("[ProfileAPI] --> PUT (application/json) ${appConfig.baseUrl}/v1/users/update/")
+                val jsonBody = buildJsonObject {
+                    put("name", name.trim())
+                    put("phone_number", phoneNumber.trim())
+                    if (!dob.isNullOrBlank()) {
+                        put("dob", dob)
+                    }
+                    if (gender != null) {
+                        put("gender", gender)
+                    }
+                }
+                println("[ProfileAPI] Request Body: $jsonBody")
+
+                httpClient.put("${appConfig.baseUrl}/v1/users/update/") {
+                    contentType(ContentType.Application.Json)
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                    setBody(jsonBody.toString())
+                }
             }
 
             val statusCode = response.status.value
