@@ -10,7 +10,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
@@ -183,5 +185,218 @@ class ProfileRepositoryTest {
         assertEquals(null, DriverProfileManager.frontLicenceUri)
         assertEquals(null, DriverProfileManager.backLicenceUri)
         assertTrue(DriverProfileManager.vehicles.isEmpty())
+    }
+
+    @Test
+    fun updateProfileJsonSuccessUpdatesDriverProfileManagerAndState() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/update/", request.url.encodedPath)
+            assertEquals("PUT", request.method.value)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 101,
+                        "last_login": "2026-09-22T06:42:22.588Z",
+                        "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "name": "Jane Updated",
+                        "email": "jane@example.com",
+                        "phone_number": "+919988776655",
+                        "dob": "1995-05-15",
+                        "gender": 1,
+                        "profile_image": null,
+                        "is_email_verified": true,
+                        "is_phone_number_verified": true,
+                        "is_active": true
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.updateProfile(
+            name = "Jane Updated",
+            phoneNumber = "+919988776655",
+            dob = "1995-05-15",
+            gender = 1,
+            profileImage = null
+        )
+
+        assertTrue(result.isSuccess)
+        val updated = result.getOrNull()
+        assertNotNull(updated)
+        assertEquals("Jane Updated", updated.name)
+        assertEquals("+919988776655", updated.phoneNumber)
+
+        // Verify DriverProfileManager sync
+        assertEquals("Jane Updated", DriverProfileManager.fullName)
+        assertEquals("9988776655", DriverProfileManager.phoneNumber)
+        assertTrue(DriverProfileManager.isPhoneVerified)
+    }
+
+    @Test
+    fun updateProfileMultipartImageSuccessUpdatesDriverProfileManagerAndState() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/update/", request.url.encodedPath)
+            assertEquals("PUT", request.method.value)
+            assertEquals("ride_sharing", request.headers["Product"])
+            val isMultipart = request.body.contentType?.match(ContentType.MultiPart.FormData) == true ||
+                request.headers[HttpHeaders.ContentType]?.contains("multipart/form-data") == true
+            assertTrue(isMultipart)
+
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 101,
+                        "last_login": "2026-09-22T06:42:22.588Z",
+                        "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "name": "Jane With Image",
+                        "email": "jane@example.com",
+                        "phone_number": "+919988776655",
+                        "dob": "1995-05-15",
+                        "gender": 1,
+                        "profile_image": "https://example.com/uploaded_avatar.jpg",
+                        "is_email_verified": true,
+                        "is_phone_number_verified": true,
+                        "is_active": true
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.updateProfile(
+            name = "Jane With Image",
+            phoneNumber = "+919988776655",
+            dob = "1995-05-15",
+            gender = 1,
+            profileImage = com.juko.app.core.util.ProfileImageData(
+                bytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()),
+                mimeType = "image/jpeg",
+                fileName = "profile.jpg"
+            )
+        )
+
+        assertTrue(result.isSuccess)
+        val updated = result.getOrNull()
+        assertNotNull(updated)
+        assertEquals("Jane With Image", updated.name)
+        assertEquals("https://example.com/uploaded_avatar.jpg", updated.profileImage)
+
+        // Verify DriverProfileManager sync
+        assertEquals("Jane With Image", DriverProfileManager.fullName)
+        assertEquals("https://example.com/uploaded_avatar.jpg", DriverProfileManager.profileImage)
+    }
+
+    @Test
+    fun updateProfileValidationErrorReturnsFailure() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "errors": {
+                        "phone_number": ["Enter a valid phone number."]
+                      }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.updateProfile(
+            name = "Invalid Phone User",
+            phoneNumber = "123"
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("phone_number: Enter a valid phone number.") == true)
+    }
+
+    @Test
+    fun deleteAccountSuccessClearsStateAndTokens() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+        DriverProfileManager.fullName = "Active User"
+        DriverProfileManager.email = "active@example.com"
+
+        val mockEngine = MockEngine { request ->
+            assertEquals(HttpMethod.Delete, request.method)
+            assertEquals("/v1/users/delete/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+
+            respond(
+                content = "",
+                status = HttpStatusCode.NoContent
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.deleteAccount()
+
+        assertTrue(result.isSuccess)
+        assertEquals("", DriverProfileManager.fullName)
+        assertEquals("", DriverProfileManager.email)
+        assertEquals(null, tokenManager.getAccessToken())
+    }
+
+    @Test
+    fun deleteAccountUnauthorizedReturnsFailure() = runTest {
+        tokenManager.saveAccessToken("expired_token")
+
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"detail": "Authentication credentials were not provided."}""",
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.deleteAccount()
+
+        assertTrue(result.isFailure)
+        assertEquals("Authentication credentials were not provided.", result.exceptionOrNull()?.message)
     }
 }

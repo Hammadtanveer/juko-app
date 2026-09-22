@@ -1,8 +1,19 @@
 package com.juko.app.feature.profile.domain.repository
 
+import com.juko.app.core.network.dto.UpdatedUserProfileDto
 import com.juko.app.core.network.dto.UserProfileDto
+import com.juko.app.core.util.ProfileImageData
 
 interface ProfileRepository {
     suspend fun getProfile(forceRefresh: Boolean = false): Result<UserProfileDto>
+    suspend fun updateProfile(
+        name: String,
+        phoneNumber: String,
+        dob: String? = null,
+        gender: Int? = null,
+        profileImage: ProfileImageData? = null
+    ): Result<UpdatedUserProfileDto>
+    suspend fun deleteAccount(): Result<Unit>
     fun clearCache()
 }
+

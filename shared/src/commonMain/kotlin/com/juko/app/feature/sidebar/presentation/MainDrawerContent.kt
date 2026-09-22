@@ -1,6 +1,5 @@
 package com.juko.app.feature.sidebar.presentation
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,6 +7,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,8 +25,11 @@ import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.profile.domain.DriverProfileManager
+import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 @Composable
 fun MainDrawerContent(
@@ -36,9 +40,13 @@ fun MainDrawerContent(
     val primaryBlue = Color(0xFF0052CC)
 
     val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+    val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
+    val coroutineScope = rememberCoroutineScope()
     var showAuthPromptDialog by remember { mutableStateOf<String?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showCloseAccountDialog by remember { mutableStateOf(false) }
+    var isDeletingAccount by remember { mutableStateOf(false) }
+    var closeAccountError by remember { mutableStateOf<String?>(null) }
 
     ModalDrawerSheet(
         modifier = Modifier.width(310.dp),
@@ -213,7 +221,7 @@ fun MainDrawerContent(
                                 colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Icon(Icons.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text("Log In / Sign Up", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
@@ -288,7 +296,7 @@ fun MainDrawerContent(
 
                 if (isLoggedIn) {
                     DrawerNavigationItem(
-                        icon = Icons.Outlined.Logout,
+                        icon = Icons.AutoMirrored.Outlined.Logout,
                         label = "Log Out",
                         tint = Color(0xFFBA1A1A),
                         onClick = {
@@ -306,7 +314,7 @@ fun MainDrawerContent(
                     )
                 } else {
                     DrawerNavigationItem(
-                        icon = Icons.Outlined.Login,
+                        icon = Icons.AutoMirrored.Outlined.Login,
                         label = "Log In / Sign Up",
                         tint = primaryBlue,
                         onClick = {
@@ -339,7 +347,7 @@ fun MainDrawerContent(
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             icon = {
-                Icon(Icons.Outlined.Logout, contentDescription = null, tint = primaryBlue, modifier = Modifier.size(28.dp))
+                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, tint = primaryBlue, modifier = Modifier.size(28.dp))
             },
             title = {
                 Text("Log Out of Juko?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
@@ -370,7 +378,12 @@ fun MainDrawerContent(
     // Close Account Warning Dialog
     if (showCloseAccountDialog) {
         AlertDialog(
-            onDismissRequest = { showCloseAccountDialog = false },
+            onDismissRequest = {
+                if (!isDeletingAccount) {
+                    showCloseAccountDialog = false
+                    closeAccountError = null
+                }
+            },
             icon = {
                 Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Color(0xFFBA1A1A), modifier = Modifier.size(32.dp))
             },
@@ -378,22 +391,55 @@ fun MainDrawerContent(
                 Text("Close My Account?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = Color(0xFFBA1A1A))
             },
             text = {
-                Text("Closing your account is permanent. All your published rides, booking history, ratings, and vehicle records will be deleted immediately.")
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Closing your account is permanent. All your published rides, booking history, ratings, and vehicle records will be deleted immediately.")
+                    if (closeAccountError != null) {
+                        Text(
+                            text = closeAccountError ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        showCloseAccountDialog = false
-                        onCloseDrawer()
-                        com.juko.app.core.data.AuthStateManager.logout()
+                        isDeletingAccount = true
+                        closeAccountError = null
+                        coroutineScope.launch {
+                            val result = deleteAccountUseCase()
+                            isDeletingAccount = false
+                            result.onSuccess {
+                                showCloseAccountDialog = false
+                                onCloseDrawer()
+                            }.onFailure { err ->
+                                closeAccountError = err.message ?: "Failed to delete account. Please try again."
+                            }
+                        }
                     },
+                    enabled = !isDeletingAccount,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A))
                 ) {
-                    Text("Permanently Close Account")
+                    if (isDeletingAccount) {
+                        CircularProgressIndicator(
+                            color = Color.White,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Text("Permanently Close Account")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCloseAccountDialog = false }) {
+                TextButton(
+                    onClick = {
+                        showCloseAccountDialog = false
+                        closeAccountError = null
+                    },
+                    enabled = !isDeletingAccount
+                ) {
                     Text("Cancel")
                 }
             }

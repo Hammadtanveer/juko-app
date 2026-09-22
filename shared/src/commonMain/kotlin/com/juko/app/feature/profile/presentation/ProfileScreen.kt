@@ -1,6 +1,5 @@
 package com.juko.app.feature.profile.presentation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -39,10 +38,15 @@ import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.ProfileImageData
+import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
 
 data class VehicleItem(
     val id: String,
@@ -70,6 +74,8 @@ data class ProfileScreen(
         val primaryBlue = Color(0xFF0052CC)
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
+        val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
+        val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
         }
@@ -83,6 +89,9 @@ data class ProfileScreen(
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber)
         }
         var phoneError by remember { mutableStateOf<String?>(null) }
+        var isSavingProfile by remember { mutableStateOf(false) }
+        var showDeleteAccountDialog by remember { mutableStateOf(false) }
+        var isDeletingAccount by remember { mutableStateOf(false) }
 
         var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
@@ -97,6 +106,21 @@ data class ProfileScreen(
         var avatarUrl by remember(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage) {
             mutableStateOf<String?>(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage)
         }
+        var selectedProfileImage by remember { mutableStateOf<ProfileImageData?>(null) }
+        val photoPickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                avatarUrl = picked.displayUri
+                selectedProfileImage = picked.imageData
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Photo selected! Click 'Save Changes' to update your profile.")
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
         var isDriver by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver)
         }
@@ -329,11 +353,7 @@ data class ProfileScreen(
                                     }
                             )
                             IconButton(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Photo upload will be available in the upcoming profile update.")
-                                    }
-                                },
+                                onClick = { photoPickerLauncher() },
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
@@ -498,19 +518,22 @@ data class ProfileScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        // Email
+                        // Email (account identity, not updated via profile endpoint)
                         JukoTextField(
                             value = email,
-                            onValueChange = { email = it },
+                            onValueChange = { /* read only */ },
                             label = "EMAIL ADDRESS",
+                            readOnly = true,
+                            enabled = false,
                             placeholder = "name@example.com",
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Next
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                            ),
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Outlined.Lock,
+                                    contentDescription = "Email is managed via account security",
+                                    tint = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -805,7 +828,14 @@ data class ProfileScreen(
                 item {
                     JukoButton(
                         text = "Save Changes",
+                        isLoading = isSavingProfile,
                         onClick = {
+                            if (fullName.isBlank()) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Full name cannot be blank")
+                                }
+                                return@JukoButton
+                            }
                             if (phoneNumber.length != 10) {
                                 phoneError = "Phone number must be exactly 10 digits"
                                 coroutineScope.launch {
@@ -813,41 +843,49 @@ data class ProfileScreen(
                                 }
                                 return@JukoButton
                             }
-                            if (fullName.isBlank()) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Full name cannot be blank")
-                                }
-                                return@JukoButton
-                            }
-                            if (email.isBlank() || !email.contains("@")) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Please enter a valid email address")
-                                }
-                                return@JukoButton
-                            }
 
-                            // Sync to DriverProfileManager
-                            com.juko.app.feature.profile.domain.DriverProfileManager.fullName = fullName
-                            com.juko.app.feature.profile.domain.DriverProfileManager.email = email
-                            com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode = phoneCountryCode
-                            com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = phoneNumber
-                            com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
-                            com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
-                            com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                            val formattedPhone = "$phoneCountryCode${phoneNumber.trim()}"
 
-                            // Sync to AuthStateManager for sidebar/home
-                            com.juko.app.core.data.AuthStateManager.setLoggedIn(
-                                loggedIn = true,
-                                name = fullName,
-                                email = email,
-                                avatar = avatarUrl
-                            )
+                            isSavingProfile = true
+                            coroutineScope.launch {
+                                val result = updateProfileUseCase(
+                                    name = fullName.trim(),
+                                    phoneNumber = formattedPhone,
+                                    dob = null,
+                                    gender = null,
+                                    profileImage = selectedProfileImage
+                                )
 
-                            if (fromPublishRide && navigator.canPop) {
-                                navigator.pop()
-                            } else {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Profile changes saved successfully.")
+                                isSavingProfile = false
+
+                                result.onSuccess { updatedUser ->
+                                    selectedProfileImage = null
+                                    fullName = updatedUser.name
+                                    if (!updatedUser.phoneNumber.isNullOrBlank()) {
+                                        phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
+                                    }
+
+                                    val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                                        else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                    }
+                                    if (resolvedImage != null) {
+                                        avatarUrl = resolvedImage
+                                    }
+
+                                    // Also persist driver-specific local states
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+
+                                    if (fromPublishRide && navigator.canPop) {
+                                        navigator.pop()
+                                    } else {
+                                        snackbarHostState.showSnackbar("Profile changes saved successfully.")
+                                    }
+                                }.onFailure { error ->
+                                    val msg = error.message ?: "Failed to update profile. Please try again."
+                                    snackbarHostState.showSnackbar(msg)
                                 }
                             }
                         },
@@ -871,7 +909,7 @@ data class ProfileScreen(
                             border = BorderStroke(1.dp, Color(0xFFFFDAD6))
                         ) {
                             Icon(
-                                Icons.Outlined.Logout,
+                                Icons.AutoMirrored.Outlined.Logout,
                                 contentDescription = null,
                                 tint = Color(0xFFBA1A1A),
                                 modifier = Modifier.size(20.dp)
@@ -885,6 +923,35 @@ data class ProfileScreen(
                             )
                         }
                     }
+
+                    if (!fromPublishRide) {
+                        item {
+                            Spacer(modifier = Modifier.height(spacing.xs))
+                            TextButton(
+                                onClick = { showDeleteAccountDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = Color(0xFFBA1A1A)
+                                )
+                            ) {
+                                Icon(
+                                    Icons.Outlined.PersonOff,
+                                    contentDescription = null,
+                                    tint = Color(0xFFBA1A1A),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Delete My Account",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFBA1A1A),
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -894,7 +961,7 @@ data class ProfileScreen(
                 onDismissRequest = { showLogoutDialog = false },
                 icon = {
                     Icon(
-                        Icons.Outlined.Logout,
+                        Icons.AutoMirrored.Outlined.Logout,
                         contentDescription = null,
                         tint = primaryBlue,
                         modifier = Modifier.size(28.dp)
@@ -923,6 +990,75 @@ data class ProfileScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showLogoutDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showDeleteAccountDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDeletingAccount) showDeleteAccountDialog = false
+                },
+                icon = {
+                    Icon(
+                        Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = Color(0xFFBA1A1A),
+                        modifier = Modifier.size(32.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        "Delete Your Account?",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFBA1A1A)
+                    )
+                },
+                text = {
+                    Text("Deactivating your account will permanently remove your ride postings, booking history, ratings, and profile details. You will be logged out immediately.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            isDeletingAccount = true
+                            coroutineScope.launch {
+                                val result = deleteAccountUseCase()
+                                isDeletingAccount = false
+                                result.onSuccess {
+                                    showDeleteAccountDialog = false
+                                    if (navigator.canPop) {
+                                        navigator.pop()
+                                    }
+                                }.onFailure { error ->
+                                    showDeleteAccountDialog = false
+                                    snackbarHostState.showSnackbar(
+                                        error.message ?: "Failed to delete account. Please try again."
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !isDeletingAccount,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A))
+                    ) {
+                        if (isDeletingAccount) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Text("Permanently Delete Account")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showDeleteAccountDialog = false },
+                        enabled = !isDeletingAccount
+                    ) {
                         Text("Cancel")
                     }
                 }
