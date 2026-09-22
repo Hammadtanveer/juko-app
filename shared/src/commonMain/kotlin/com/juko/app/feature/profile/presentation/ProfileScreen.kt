@@ -836,7 +836,7 @@ data class ProfileScreen(
                                     phoneNumber = formattedPhone,
                                     dob = null,
                                     gender = null,
-                                    profileImage = avatarUrl
+                                    profileImage = null
                                 )
 
                                 isSavingProfile = false

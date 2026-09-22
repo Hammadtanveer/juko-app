@@ -24,6 +24,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 
 class ProfileRepositoryImpl(
@@ -146,13 +148,20 @@ class ProfileRepositoryImpl(
             val token = tokenManager.getAccessToken()
             println("[ProfileAPI] --> PUT ${appConfig.baseUrl}/v1/users/update/")
 
-            val requestBody = UpdateProfileRequestDto(
-                name = name,
-                phoneNumber = phoneNumber,
-                dob = dob,
-                gender = gender,
-                profileImage = profileImage
-            )
+            val jsonBody = buildJsonObject {
+                put("name", name)
+                put("phone_number", phoneNumber)
+                if (!dob.isNullOrBlank()) {
+                    put("dob", dob)
+                }
+                if (gender != null) {
+                    put("gender", gender)
+                }
+                if (!profileImage.isNullOrBlank() && !profileImage.startsWith("http://") && !profileImage.startsWith("https://")) {
+                    put("profile_image", profileImage)
+                }
+            }
+            println("[ProfileAPI] Request Body: $jsonBody")
 
             val response = httpClient.put("${appConfig.baseUrl}/v1/users/update/") {
                 contentType(ContentType.Application.Json)
@@ -162,7 +171,7 @@ class ProfileRepositoryImpl(
                 if (!token.isNullOrBlank()) {
                     header("Authorization", "Bearer $token")
                 }
-                setBody(requestBody)
+                setBody(jsonBody.toString())
             }
 
             val statusCode = response.status.value
