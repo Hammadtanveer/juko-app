@@ -40,6 +40,7 @@ import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -70,6 +71,7 @@ data class ProfileScreen(
         val primaryBlue = Color(0xFF0052CC)
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
+        val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
         var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
         }
@@ -83,6 +85,7 @@ data class ProfileScreen(
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber)
         }
         var phoneError by remember { mutableStateOf<String?>(null) }
+        var isSavingProfile by remember { mutableStateOf(false) }
 
         var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
@@ -498,19 +501,22 @@ data class ProfileScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        // Email
+                        // Email (account identity, not updated via profile endpoint)
                         JukoTextField(
                             value = email,
-                            onValueChange = { email = it },
+                            onValueChange = { /* read only */ },
                             label = "EMAIL ADDRESS",
+                            readOnly = true,
+                            enabled = false,
                             placeholder = "name@example.com",
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Email,
-                                imeAction = ImeAction.Next
-                            ),
-                            keyboardActions = KeyboardActions(
-                                onNext = { focusManager.moveFocus(FocusDirection.Down) }
-                            ),
+                            trailingIcon = {
+                                Icon(
+                                    Icons.Outlined.Lock,
+                                    contentDescription = "Email is managed via account security",
+                                    tint = MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -805,7 +811,14 @@ data class ProfileScreen(
                 item {
                     JukoButton(
                         text = "Save Changes",
+                        isLoading = isSavingProfile,
                         onClick = {
+                            if (fullName.isBlank()) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Full name cannot be blank")
+                                }
+                                return@JukoButton
+                            }
                             if (phoneNumber.length != 10) {
                                 phoneError = "Phone number must be exactly 10 digits"
                                 coroutineScope.launch {
@@ -813,41 +826,40 @@ data class ProfileScreen(
                                 }
                                 return@JukoButton
                             }
-                            if (fullName.isBlank()) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Full name cannot be blank")
-                                }
-                                return@JukoButton
-                            }
-                            if (email.isBlank() || !email.contains("@")) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Please enter a valid email address")
-                                }
-                                return@JukoButton
-                            }
 
-                            // Sync to DriverProfileManager
-                            com.juko.app.feature.profile.domain.DriverProfileManager.fullName = fullName
-                            com.juko.app.feature.profile.domain.DriverProfileManager.email = email
-                            com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode = phoneCountryCode
-                            com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = phoneNumber
-                            com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
-                            com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
-                            com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                            val formattedPhone = "$phoneCountryCode${phoneNumber.trim()}"
 
-                            // Sync to AuthStateManager for sidebar/home
-                            com.juko.app.core.data.AuthStateManager.setLoggedIn(
-                                loggedIn = true,
-                                name = fullName,
-                                email = email,
-                                avatar = avatarUrl
-                            )
+                            isSavingProfile = true
+                            coroutineScope.launch {
+                                val result = updateProfileUseCase(
+                                    name = fullName.trim(),
+                                    phoneNumber = formattedPhone,
+                                    dob = null,
+                                    gender = null,
+                                    profileImage = avatarUrl
+                                )
 
-                            if (fromPublishRide && navigator.canPop) {
-                                navigator.pop()
-                            } else {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Profile changes saved successfully.")
+                                isSavingProfile = false
+
+                                result.onSuccess { updatedUser ->
+                                    fullName = updatedUser.name
+                                    if (!updatedUser.phoneNumber.isNullOrBlank()) {
+                                        phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
+                                    }
+
+                                    // Also persist driver-specific local states
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
+                                    com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+
+                                    if (fromPublishRide && navigator.canPop) {
+                                        navigator.pop()
+                                    } else {
+                                        snackbarHostState.showSnackbar("Profile changes saved successfully.")
+                                    }
+                                }.onFailure { error ->
+                                    val msg = error.message ?: "Failed to update profile. Please try again."
+                                    snackbarHostState.showSnackbar(msg)
                                 }
                             }
                         },
