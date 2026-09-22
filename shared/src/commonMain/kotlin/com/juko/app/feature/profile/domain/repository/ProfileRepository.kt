@@ -13,6 +13,7 @@ interface ProfileRepository {
         gender: Int? = null,
         profileImage: ProfileImageData? = null
     ): Result<UpdatedUserProfileDto>
+    suspend fun deleteAccount(): Result<Unit>
     fun clearCache()
 }
 

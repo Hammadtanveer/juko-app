@@ -41,6 +41,7 @@ import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
@@ -75,6 +76,7 @@ data class ProfileScreen(
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
+        val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
         }
@@ -89,6 +91,8 @@ data class ProfileScreen(
         }
         var phoneError by remember { mutableStateOf<String?>(null) }
         var isSavingProfile by remember { mutableStateOf(false) }
+        var showDeleteAccountDialog by remember { mutableStateOf(false) }
+        var isDeletingAccount by remember { mutableStateOf(false) }
 
         var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
@@ -920,6 +924,35 @@ data class ProfileScreen(
                             )
                         }
                     }
+
+                    if (!fromPublishRide) {
+                        item {
+                            Spacer(modifier = Modifier.height(spacing.xs))
+                            TextButton(
+                                onClick = { showDeleteAccountDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = Color(0xFFBA1A1A)
+                                )
+                            ) {
+                                Icon(
+                                    Icons.Outlined.PersonOff,
+                                    contentDescription = null,
+                                    tint = Color(0xFFBA1A1A),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Delete My Account",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFBA1A1A),
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -958,6 +991,75 @@ data class ProfileScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showLogoutDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showDeleteAccountDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDeletingAccount) showDeleteAccountDialog = false
+                },
+                icon = {
+                    Icon(
+                        Icons.Outlined.WarningAmber,
+                        contentDescription = null,
+                        tint = Color(0xFFBA1A1A),
+                        modifier = Modifier.size(32.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        "Delete Your Account?",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Color(0xFFBA1A1A)
+                    )
+                },
+                text = {
+                    Text("Deactivating your account will permanently remove your ride postings, booking history, ratings, and profile details. You will be logged out immediately.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            isDeletingAccount = true
+                            coroutineScope.launch {
+                                val result = deleteAccountUseCase()
+                                isDeletingAccount = false
+                                result.onSuccess {
+                                    showDeleteAccountDialog = false
+                                    if (navigator.canPop) {
+                                        navigator.pop()
+                                    }
+                                }.onFailure { error ->
+                                    showDeleteAccountDialog = false
+                                    snackbarHostState.showSnackbar(
+                                        error.message ?: "Failed to delete account. Please try again."
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !isDeletingAccount,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A))
+                    ) {
+                        if (isDeletingAccount) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Text("Permanently Delete Account")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showDeleteAccountDialog = false },
+                        enabled = !isDeletingAccount
+                    ) {
                         Text("Cancel")
                     }
                 }

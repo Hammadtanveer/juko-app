@@ -11,6 +11,7 @@ import com.juko.app.core.network.dto.toDomain
 import com.juko.app.feature.profile.domain.DriverProfileManager
 import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.put
@@ -266,6 +267,39 @@ class ProfileRepositoryImpl(
         } catch (e: Exception) {
             println("[ProfileAPI] Update profile exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to update profile"))
+        }
+    }
+
+    override suspend fun deleteAccount(): Result<Unit> {
+        return try {
+            val token = tokenManager.getAccessToken()
+            println("[ProfileAPI] --> DELETE ${appConfig.baseUrl}/v1/users/delete/")
+
+            val response = httpClient.delete("${appConfig.baseUrl}/v1/users/delete/") {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+
+            if (statusCode in 200..204 || response.status.isSuccess()) {
+                clearCache()
+                tokenManager.clear()
+                com.juko.app.core.data.AuthStateManager.logout()
+                Result.success(Unit)
+            } else {
+                val errorMsg = parseErrorMessage(response.status, responseText)
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            println("[ProfileAPI] Delete account exception: ${e.message}")
+            Result.failure(Exception(e.message ?: "Failed to delete account"))
         }
     }
 

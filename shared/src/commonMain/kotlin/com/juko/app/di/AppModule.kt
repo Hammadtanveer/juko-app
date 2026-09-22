@@ -17,6 +17,7 @@ import com.juko.app.feature.auth.di.authModule
 import com.juko.app.feature.postride.di.postRideModule
 import com.juko.app.feature.profile.data.repository.ProfileRepositoryImpl
 import com.juko.app.feature.profile.domain.repository.ProfileRepository
+import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
 import org.koin.dsl.module
@@ -36,6 +37,7 @@ val repositoryModule = module {
     single<ProfileRepository> { ProfileRepositoryImpl(httpClient = get(), tokenManager = get(), appConfig = get()) }
     factory { GetProfileUseCase(get()) }
     factory { UpdateProfileUseCase(get()) }
+    factory { DeleteAccountUseCase(get()) }
 }
 
 val appModule = module {

@@ -12,6 +12,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
@@ -341,5 +342,61 @@ class ProfileRepositoryTest {
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("phone_number: Enter a valid phone number.") == true)
+    }
+
+    @Test
+    fun deleteAccountSuccessClearsStateAndTokens() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+        DriverProfileManager.fullName = "Active User"
+        DriverProfileManager.email = "active@example.com"
+
+        val mockEngine = MockEngine { request ->
+            assertEquals(HttpMethod.Delete, request.method)
+            assertEquals("/v1/users/delete/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+
+            respond(
+                content = "",
+                status = HttpStatusCode.NoContent
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.deleteAccount()
+
+        assertTrue(result.isSuccess)
+        assertEquals("", DriverProfileManager.fullName)
+        assertEquals("", DriverProfileManager.email)
+        assertEquals(null, tokenManager.getAccessToken())
+    }
+
+    @Test
+    fun deleteAccountUnauthorizedReturnsFailure() = runTest {
+        tokenManager.saveAccessToken("expired_token")
+
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"detail": "Authentication credentials were not provided."}""",
+                status = HttpStatusCode.Unauthorized,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.deleteAccount()
+
+        assertTrue(result.isFailure)
+        assertEquals("Authentication credentials were not provided.", result.exceptionOrNull()?.message)
     }
 }
