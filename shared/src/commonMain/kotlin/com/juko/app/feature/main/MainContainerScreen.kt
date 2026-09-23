@@ -22,6 +22,10 @@ import cafe.adriel.voyager.navigator.tab.CurrentTab
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.Tab
 import cafe.adriel.voyager.navigator.tab.TabNavigator
+import androidx.compose.ui.window.Dialog
+import com.juko.app.feature.profile.domain.DriverProfileManager
+import com.juko.app.feature.profile.presentation.ProfileScreen
+import com.juko.app.feature.profile.presentation.components.ProfileIncompleteDialog
 import com.juko.app.feature.sidebar.presentation.DrawerController
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import com.juko.app.feature.sidebar.presentation.MainDrawerContent
@@ -43,6 +47,8 @@ class MainContainerScreen : Screen {
 
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthPromptDialog by remember { mutableStateOf<String?>(null) }
+        var isCheckingDriverProfile by remember { mutableStateOf(false) }
+        var showDriverProfileIncompleteDialog by remember { mutableStateOf(false) }
 
         CompositionLocalProvider(LocalDrawerController provides drawerController) {
             ModalNavigationDrawer(
@@ -75,7 +81,28 @@ class MainContainerScreen : Screen {
                         bottomBar = {
                             JukoBottomNavigation(
                                 isLoggedIn = isLoggedIn,
-                                onRequireAuth = { tabTitle -> showAuthPromptDialog = tabTitle }
+                                onRequireAuth = { tabTitle -> showAuthPromptDialog = tabTitle },
+                                onPublishClick = {
+                                    if (!isLoggedIn) {
+                                        showAuthPromptDialog = "Publish"
+                                    } else if (tabNavigator.current != PublishTab) {
+                                        coroutineScope.launch {
+                                            isCheckingDriverProfile = true
+                                            try {
+                                                getProfileUseCase(forceRefresh = true)
+                                            } catch (e: Exception) {
+                                                // ignore error and proceed with cached state
+                                            } finally {
+                                                isCheckingDriverProfile = false
+                                            }
+                                            if (!DriverProfileManager.isProfileCompleteForPublishing()) {
+                                                showDriverProfileIncompleteDialog = true
+                                            } else {
+                                                tabNavigator.current = PublishTab
+                                            }
+                                        }
+                                    }
+                                }
                             )
                         },
                         contentWindowInsets = WindowInsets(0, 0, 0, 0)
@@ -135,6 +162,43 @@ class MainContainerScreen : Screen {
                     }
                 )
             }
+
+            if (showDriverProfileIncompleteDialog) {
+                ProfileIncompleteDialog(
+                    onDismiss = { showDriverProfileIncompleteDialog = false },
+                    onCompleteClick = {
+                        showDriverProfileIncompleteDialog = false
+                        rootNavigator.push(ProfileScreen(fromPublishRide = true))
+                    }
+                )
+            }
+
+            if (isCheckingDriverProfile) {
+                Dialog(onDismissRequest = {}) {
+                    Surface(
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        shadowElevation = 8.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(28.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 3.dp
+                            )
+                            Text(
+                                text = "Checking driver details...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -142,7 +206,8 @@ class MainContainerScreen : Screen {
 @Composable
 private fun JukoBottomNavigation(
     isLoggedIn: Boolean,
-    onRequireAuth: (String) -> Unit
+    onRequireAuth: (String) -> Unit,
+    onPublishClick: () -> Unit
 ) {
     val tabNavigator = LocalTabNavigator.current
 
@@ -166,7 +231,7 @@ private fun JukoBottomNavigation(
             horizontalArrangement = Arrangement.SpaceAround
         ) {
             TabNavigationItem(SearchTab, isLoggedIn, onRequireAuth)
-            TabNavigationItem(PublishTab, isLoggedIn, onRequireAuth)
+            TabNavigationItem(PublishTab, isLoggedIn, onRequireAuth, onCustomClick = onPublishClick)
             TabNavigationItem(YourRidesTab, isLoggedIn, onRequireAuth)
             TabNavigationItem(InboxTab, isLoggedIn, onRequireAuth)
             TabNavigationItem(ProfileTab, isLoggedIn, onRequireAuth)
@@ -178,7 +243,8 @@ private fun JukoBottomNavigation(
 private fun RowScope.TabNavigationItem(
     tab: Tab,
     isLoggedIn: Boolean,
-    onRequireAuth: (String) -> Unit
+    onRequireAuth: (String) -> Unit,
+    onCustomClick: (() -> Unit)? = null
 ) {
     val tabNavigator = LocalTabNavigator.current
     val selected = tabNavigator.current == tab
@@ -190,7 +256,9 @@ private fun RowScope.TabNavigationItem(
     NavigationBarItem(
         selected = selected,
         onClick = {
-            if (tab != SearchTab && !isLoggedIn) {
+            if (onCustomClick != null) {
+                onCustomClick()
+            } else if (tab != SearchTab && !isLoggedIn) {
                 onRequireAuth(tabTitle)
             } else {
                 tabNavigator.current = tab

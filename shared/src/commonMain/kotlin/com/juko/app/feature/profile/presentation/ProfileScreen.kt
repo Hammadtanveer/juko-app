@@ -714,21 +714,6 @@ data class ProfileScreen(
                                 }
                             }
 
-                            // Driving Licence Number
-                            JukoTextField(
-                                value = drivingLicenseNumber,
-                                onValueChange = { drivingLicenseNumber = it.uppercase() },
-                                label = "DRIVING LICENCE NUMBER",
-                                placeholder = "e.g. DL-1420110012345",
-                                keyboardOptions = KeyboardOptions(
-                                    keyboardType = KeyboardType.Text,
-                                    imeAction = ImeAction.Done
-                                ),
-                                keyboardActions = KeyboardActions(
-                                    onDone = { focusManager.clearFocus() }
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
 
                             // Front Licence Card
                             LicenceUploadCard(
@@ -896,12 +881,6 @@ data class ProfileScreen(
                                 return@JukoButton
                             }
 
-                            if ((selectedFrontLicenceImage != null || selectedBackLicenceImage != null) && drivingLicenseNumber.isBlank()) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Please enter your driving licence number")
-                                }
-                                return@JukoButton
-                            }
 
                             val formattedPhone = "$phoneCountryCode${phoneNumber.trim()}"
 
@@ -979,6 +958,7 @@ data class ProfileScreen(
                                         isDriverVerified = driverData.isVerified
 
                                         // Persist driver-specific local states
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.isDriver = true
                                         com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId = driverDetailId
                                         com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber = drivingLicenseNumber
                                         com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri

@@ -33,6 +33,7 @@ import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoGhostButton
 import com.juko.app.core.presentation.components.LocationAutocompleteRow
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.profile.presentation.components.ProfileIncompleteDialog
 import com.juko.app.feature.main.YourRidesTab
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
@@ -165,129 +166,6 @@ class PostRideRouteScreen : Screen {
     }
 }
 
-@Composable
-private fun ProfileIncompleteDialog(
-    onDismiss: () -> Unit,
-    onCompleteClick: () -> Unit
-) {
-    val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
-    val manager = com.juko.app.feature.profile.domain.DriverProfileManager
-
-    val isPhoneValid = manager.phoneNumber.length == 10
-    val isLicenceValid = manager.frontLicenceUri != null || manager.backLicenceUri != null
-    val isVehicleValid = manager.vehicles.isNotEmpty()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFFFEF3C7)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Outlined.WarningAmber,
-                    contentDescription = null,
-                    tint = Color(0xFFD97706),
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        },
-        title = {
-            Text(
-                text = "Complete Driver Profile First",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm)
-            ) {
-                Text(
-                    text = "To publish a ride and accept passengers, please complete your driver profile requirements:",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF1F3FF),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(spacing.md),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs)
-                    ) {
-                        RequirementItem(
-                            title = "10-Digit Verified Phone",
-                            isComplete = isPhoneValid
-                        )
-                        RequirementItem(
-                            title = "Driver Licence Photo",
-                            isComplete = isLicenceValid
-                        )
-                        RequirementItem(
-                            title = "Registered Vehicle Details",
-                            isComplete = isVehicleValid
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onCompleteClick,
-                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Complete Profile Now", fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Not Now, Go Back")
-            }
-        }
-    )
-}
-
-@Composable
-private fun RequirementItem(
-    title: String,
-    isComplete: Boolean
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(
-            if (isComplete) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel,
-            contentDescription = null,
-            tint = if (isComplete) Color(0xFF006844) else Color(0xFFBA1A1A),
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (isComplete) FontWeight.Medium else FontWeight.SemiBold,
-            color = if (isComplete) Color(0xFF006844) else Color(0xFFBA1A1A)
-        )
-    }
-}
 
 @Composable
 private fun PostRideHeader(

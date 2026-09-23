@@ -50,7 +50,7 @@ object DriverProfileManager {
     }
 
     fun isProfileCompleteForPublishing(): Boolean {
-        return isDriver && getMissingRequirements().isEmpty()
+        return (isDriver || driverDetailId != null || frontLicenceUri != null || backLicenceUri != null) && getMissingRequirements().isEmpty()
     }
 
     fun reset() {
