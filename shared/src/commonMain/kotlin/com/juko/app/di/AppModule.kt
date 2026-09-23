@@ -18,6 +18,7 @@ import com.juko.app.feature.postride.di.postRideModule
 import com.juko.app.feature.profile.data.repository.ProfileRepositoryImpl
 import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
+import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
@@ -41,6 +42,7 @@ val repositoryModule = module {
     factory { UpdateProfileUseCase(get()) }
     factory { CreateDriverDetailsUseCase(get()) }
     factory { UpdateDriverDetailsUseCase(get()) }
+    factory { CreateDriverVehicleUseCase(get()) }
     factory { DeleteAccountUseCase(get()) }
 }
 

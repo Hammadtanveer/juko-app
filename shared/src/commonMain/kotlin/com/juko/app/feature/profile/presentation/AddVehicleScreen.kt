@@ -26,8 +26,12 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 data class AddVehicleScreen(
     val existingVehicle: VehicleItem? = null,
@@ -40,6 +44,11 @@ data class AddVehicleScreen(
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
         val primaryBlue = Color(0xFF0052CC)
+
+        val createDriverVehicleUseCase = koinInject<CreateDriverVehicleUseCase>()
+        val coroutineScope = rememberCoroutineScope()
+        val snackbarHostState = remember { SnackbarHostState() }
+        var isSaving by remember { mutableStateOf(false) }
 
         val isEditMode = existingVehicle != null
 
@@ -69,7 +78,9 @@ data class AddVehicleScreen(
             )
         }
         var plateNumber by remember { mutableStateOf(existingVehicle?.plateNumber ?: "") }
-        var seatingCapacity by remember { mutableStateOf(existingVehicle?.seatingCapacity ?: 5) } // 5 or 7
+        var seatingCapacity by remember {
+            mutableStateOf(existingVehicle?.seatingCapacity?.takeIf { it == 4 || it == 7 } ?: 4)
+        }
         var hasRoofRack by remember { mutableStateOf(false) }
 
         // Photos list (up to 3 photos)
@@ -89,6 +100,7 @@ data class AddVehicleScreen(
         val scrollState = rememberScrollState()
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -403,17 +415,17 @@ data class AddVehicleScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                             ) {
-                                // 5-Seater Option Pill
+                                // 4-Seater Option Pill
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
-                                        .clickable { seatingCapacity = 5 },
+                                        .clickable { seatingCapacity = 4 },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (seatingCapacity == 5) primaryBlue else Color(0xFFF1F3FF),
+                                    color = if (seatingCapacity == 4) primaryBlue else Color(0xFFF1F3FF),
                                     border = BorderStroke(
                                         1.dp,
-                                        if (seatingCapacity == 5) primaryBlue else Color(0xFFC3C6D6)
+                                        if (seatingCapacity == 4) primaryBlue else Color(0xFFC3C6D6)
                                     )
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -424,14 +436,14 @@ data class AddVehicleScreen(
                                             Icon(
                                                 Icons.Outlined.DirectionsCar,
                                                 contentDescription = null,
-                                                tint = if (seatingCapacity == 5) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                tint = if (seatingCapacity == 4) Color.White else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
-                                                text = "5-Seater",
+                                                text = "4-Seater",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (seatingCapacity == 5) Color.White else MaterialTheme.colorScheme.onSurface
+                                                color = if (seatingCapacity == 4) Color.White else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -524,7 +536,8 @@ data class AddVehicleScreen(
 
                 // Save / Update Vehicle Button
                 JukoButton(
-                    text = if (isEditMode) "Update Vehicle" else "Save Car",
+                    text = if (isSaving) "Saving..." else if (isEditMode) "Update Vehicle" else "Save Car",
+                    enabled = !isSaving,
                     onClick = {
                         if (model.isBlank()) {
                             validationError = "Please enter the vehicle model"
@@ -539,18 +552,41 @@ data class AddVehicleScreen(
                         val finalModelName = "${selectedBrand.trim()} ${model.trim()}"
                         val finalPlate = plateNumber.trim().uppercase()
 
-                        val vehicleItem = VehicleItem(
-                            id = existingVehicle?.id ?: "veh_${finalModelName.hashCode()}_${finalPlate.hashCode()}",
-                            brand = selectedBrand,
-                            model = finalModelName,
-                            plateNumber = finalPlate,
-                            seatingCapacity = seatingCapacity,
-                            photos = photos,
-                            imageUrl = photos.firstOrNull() ?: existingVehicle?.imageUrl
-                        )
-
-                        onVehicleSaved(vehicleItem)
-                        navigator.pop()
+                        if (existingVehicle != null) {
+                            val vehicleItem = VehicleItem(
+                                id = existingVehicle.id,
+                                brand = selectedBrand,
+                                model = finalModelName,
+                                plateNumber = finalPlate,
+                                seatingCapacity = seatingCapacity,
+                                photos = photos,
+                                imageUrl = photos.firstOrNull() ?: existingVehicle.imageUrl
+                            )
+                            onVehicleSaved(vehicleItem)
+                            navigator.pop()
+                        } else {
+                            isSaving = true
+                            validationError = null
+                            coroutineScope.launch {
+                                val result = createDriverVehicleUseCase(
+                                    plateNumber = finalPlate,
+                                    seatsCapacity = seatingCapacity,
+                                    name = finalModelName,
+                                    hasRoofRack = hasRoofRack,
+                                    images = photos
+                                )
+                                isSaving = false
+                                result.onSuccess { createdDto ->
+                                    val item = createdDto.toDomain().copy(brand = selectedBrand)
+                                    onVehicleSaved(item)
+                                    navigator.pop()
+                                }.onFailure { error ->
+                                    val msg = error.message ?: "Failed to create vehicle"
+                                    validationError = msg
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            }
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = spacing.sm)
                 )

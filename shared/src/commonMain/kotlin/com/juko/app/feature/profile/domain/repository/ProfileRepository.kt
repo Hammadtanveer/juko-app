@@ -1,6 +1,7 @@
 package com.juko.app.feature.profile.domain.repository
 
 import com.juko.app.core.network.dto.DriverDetailDto
+import com.juko.app.core.network.dto.DriverVehicleDto
 import com.juko.app.core.network.dto.UpdatedUserProfileDto
 import com.juko.app.core.network.dto.UserProfileDto
 import com.juko.app.core.util.ProfileImageData
@@ -29,6 +30,13 @@ interface ProfileRepository {
         frontImageUri: String? = null,
         backImageUri: String? = null
     ): Result<DriverDetailDto>
+    suspend fun createDriverVehicle(
+        plateNumber: String,
+        seatsCapacity: Int,
+        name: String,
+        hasRoofRack: Boolean = false,
+        images: List<String> = emptyList()
+    ): Result<DriverVehicleDto>
     suspend fun deleteAccount(): Result<Unit>
     fun clearCache()
 }

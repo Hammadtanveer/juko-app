@@ -3,6 +3,8 @@ package com.juko.app.feature.profile.data.repository
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.CreateDriverDetailResponseDto
+import com.juko.app.core.network.dto.CreateDriverVehicleResponseDto
+import com.juko.app.core.network.dto.DriverVehicleDto
 import com.juko.app.core.network.dto.UpdateDriverDetailResponseDto
 import com.juko.app.core.network.dto.DriverDetailDto
 import com.juko.app.core.network.dto.RetrieveUserResponseDto
@@ -539,6 +541,84 @@ class ProfileRepositoryImpl(
         } catch (e: Exception) {
             println("[ProfileAPI] Update driver details exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to update driver details"))
+        }
+    }
+
+    override suspend fun createDriverVehicle(
+        plateNumber: String,
+        seatsCapacity: Int,
+        name: String,
+        hasRoofRack: Boolean,
+        images: List<String>
+    ): Result<DriverVehicleDto> {
+        return try {
+            val token = tokenManager.getAccessToken()
+            println("[ProfileAPI] --> POST (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
+
+            val jsonBody = buildJsonObject {
+                put("plate_number", plateNumber.trim())
+                put("seats_capacity", seatsCapacity)
+                put("name", name.trim())
+                put("has_roof_rack", hasRoofRack)
+                put("images", JsonArray(images.map { JsonPrimitive(it) }))
+            }
+            println("[ProfileAPI] Request Body: $jsonBody")
+
+            val response = httpClient.post("${appConfig.baseUrl}/v1/drivers/vehicle-details/create/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                setBody(jsonBody.toString())
+            }
+
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+
+            if (response.status.isSuccess() || statusCode == 201) {
+                val json = Json { ignoreUnknownKeys = true; isLenient = true }
+                val detailResponse = json.decodeFromString<CreateDriverVehicleResponseDto>(responseText)
+                val vehicleData = detailResponse.data
+
+                if (vehicleData != null) {
+                    val newVehicleItem = vehicleData.toDomain()
+                    // Sync DriverProfileManager.vehicles
+                    val currentVehicles = DriverProfileManager.vehicles.toMutableList()
+                    val existingIndex = currentVehicles.indexOfFirst { it.id == newVehicleItem.id || it.plateNumber == newVehicleItem.plateNumber }
+                    if (existingIndex >= 0) {
+                        currentVehicles[existingIndex] = newVehicleItem
+                    } else {
+                        currentVehicles.add(newVehicleItem)
+                    }
+                    DriverProfileManager.vehicles = currentVehicles
+
+                    // Update cachedProfile if present
+                    cachedProfile?.let { curr ->
+                        val updatedVehicles = curr.driverVehicles.toMutableList()
+                        val vIdx = updatedVehicles.indexOfFirst { it.id == vehicleData.id || it.plateNumber == vehicleData.plateNumber }
+                        if (vIdx >= 0) {
+                            updatedVehicles[vIdx] = vehicleData
+                        } else {
+                            updatedVehicles.add(vehicleData)
+                        }
+                        cachedProfile = curr.copy(driverVehicles = updatedVehicles)
+                    }
+
+                    Result.success(vehicleData)
+                } else {
+                    Result.failure(Exception("Failed to parse vehicle details response"))
+                }
+            } else {
+                val errorMsg = parseErrorMessage(response.status, responseText)
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            println("[ProfileAPI] Create driver vehicle exception: ${e.message}")
+            Result.failure(Exception(e.message ?: "Failed to create vehicle"))
         }
     }
 

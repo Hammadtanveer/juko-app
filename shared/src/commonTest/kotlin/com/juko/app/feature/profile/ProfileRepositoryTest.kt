@@ -722,4 +722,99 @@ class ProfileRepositoryTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("driving_license_number: Ensure this field has no more than 50 characters.") == true)
     }
+
+    @Test
+    fun createDriverVehicleSuccessSyncsVehiclesList() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+        DriverProfileManager.vehicles = emptyList()
+
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/drivers/vehicle-details/create/", request.url.encodedPath)
+            assertEquals("POST", request.method.value)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+            assertEquals("application/json", request.body.contentType?.toString()?.substringBefore(";"))
+
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 99,
+                        "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "plate_number": "KA01AB1234",
+                        "seats_capacity": 4,
+                        "name": "Toyota Innova",
+                        "has_roof_rack": false,
+                        "driver": 101
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.createDriverVehicle(
+            plateNumber = "KA01AB1234",
+            seatsCapacity = 4,
+            name = "Toyota Innova",
+            hasRoofRack = false,
+            images = emptyList()
+        )
+
+        assertTrue(result.isSuccess)
+        val vehicle = result.getOrNull()
+        assertNotNull(vehicle)
+        assertEquals("KA01AB1234", vehicle.plateNumber)
+        assertEquals(4, vehicle.seatsCapacity)
+        assertEquals("Toyota Innova", vehicle.name)
+
+        // Verify sync with DriverProfileManager.vehicles
+        assertEquals(1, DriverProfileManager.vehicles.size)
+        assertEquals("KA01AB1234", DriverProfileManager.vehicles.first().plateNumber)
+        assertEquals(4, DriverProfileManager.vehicles.first().seatingCapacity)
+    }
+
+    @Test
+    fun createDriverVehicleValidationErrorReturnsFailure() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "errors": {
+                        "seats_capacity": ["4 or 7 are the only valid choices."]
+                      },
+                      "data": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.createDriverVehicle(
+            plateNumber = "KA01AB1234",
+            seatsCapacity = 5,
+            name = "Toyota Innova",
+            hasRoofRack = false
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("seats_capacity: 4 or 7 are the only valid choices.") == true)
+    }
 }
