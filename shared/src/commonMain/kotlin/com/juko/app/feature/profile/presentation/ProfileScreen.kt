@@ -40,6 +40,7 @@ import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
@@ -75,6 +76,7 @@ data class ProfileScreen(
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
+        val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
@@ -93,12 +95,47 @@ data class ProfileScreen(
         var showDeleteAccountDialog by remember { mutableStateOf(false) }
         var isDeletingAccount by remember { mutableStateOf(false) }
 
+        var drivingLicenseNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber ?: "")
+        }
         var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
         }
         var backLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri)
         }
+        var selectedFrontLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
+        var selectedBackLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
+
+        val frontLicencePickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                frontLicenceUri = picked.displayUri
+                selectedFrontLicenceImage = picked.imageData
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Front licence photo selected!")
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
+
+        val backLicencePickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                backLicenceUri = picked.displayUri
+                selectedBackLicenceImage = picked.imageData
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Back licence photo selected!")
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
 
         var vehicles by remember(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles)
@@ -168,6 +205,7 @@ data class ProfileScreen(
                         val driver = profile.driverDetail
                         if (driver != null) {
                             isDriver = true
+                            drivingLicenseNumber = driver.drivingLicenseNumber ?: ""
                             frontLicenceUri = driver.drivingLicenseFrontImage
                             backLicenceUri = driver.drivingLicenseBackImage
                             isDriverVerified = driver.isVerified
@@ -175,6 +213,7 @@ data class ProfileScreen(
                             totalCompletedRides = driver.totalCompletedRides
                         } else {
                             isDriver = false
+                            drivingLicenseNumber = ""
                             frontLicenceUri = null
                             backLicenceUri = null
                             isDriverVerified = false
@@ -623,8 +662,8 @@ data class ProfileScreen(
                     }
                 }
 
-                // Driver Licence Verification Section (Shown only if user is a driver)
-                if (isDriver) {
+                // Driver Licence Verification Section (Shown if user is a driver or onboarding from publish ride)
+                if (isDriver || fromPublishRide) {
                     item {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -668,20 +707,31 @@ data class ProfileScreen(
                                 }
                             }
 
+                            // Driving Licence Number
+                            JukoTextField(
+                                value = drivingLicenseNumber,
+                                onValueChange = { drivingLicenseNumber = it.uppercase() },
+                                label = "DRIVING LICENCE NUMBER",
+                                placeholder = "e.g. DL-1420110012345",
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Text,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { focusManager.clearFocus() }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
                             // Front Licence Card
                             LicenceUploadCard(
                                 label = "Driver Licence — Front",
                                 imageUri = frontLicenceUri,
-                                onUploadClick = { 
-                                    frontLicenceUri = "front_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
-                                },
-                                onRetake = { 
-                                    frontLicenceUri = "front_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
-                                },
+                                onUploadClick = { frontLicencePickerLauncher() },
+                                onRetake = { frontLicencePickerLauncher() },
                                 onRemove = { 
                                     frontLicenceUri = null
+                                    selectedFrontLicenceImage = null
                                     com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = null
                                 }
                             )
@@ -690,16 +740,11 @@ data class ProfileScreen(
                             LicenceUploadCard(
                                 label = "Driver Licence — Back",
                                 imageUri = backLicenceUri,
-                                onUploadClick = { 
-                                    backLicenceUri = "back_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
-                                },
-                                onRetake = { 
-                                    backLicenceUri = "back_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
-                                },
+                                onUploadClick = { backLicencePickerLauncher() },
+                                onRetake = { backLicencePickerLauncher() },
                                 onRemove = { 
                                     backLicenceUri = null
+                                    selectedBackLicenceImage = null
                                     com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = null
                                 }
                             )
@@ -844,11 +889,18 @@ data class ProfileScreen(
                                 return@JukoButton
                             }
 
+                            if ((selectedFrontLicenceImage != null || selectedBackLicenceImage != null) && drivingLicenseNumber.isBlank()) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Please enter your driving licence number")
+                                }
+                                return@JukoButton
+                            }
+
                             val formattedPhone = "$phoneCountryCode${phoneNumber.trim()}"
 
                             isSavingProfile = true
                             coroutineScope.launch {
-                                val result = updateProfileUseCase(
+                                val userResult = updateProfileUseCase(
                                     name = fullName.trim(),
                                     phoneNumber = formattedPhone,
                                     dob = null,
@@ -856,23 +908,73 @@ data class ProfileScreen(
                                     profileImage = selectedProfileImage
                                 )
 
-                                isSavingProfile = false
+                                if (userResult.isFailure) {
+                                    isSavingProfile = false
+                                    val msg = userResult.exceptionOrNull()?.message ?: "Failed to update profile. Please try again."
+                                    snackbarHostState.showSnackbar(msg)
+                                    return@launch
+                                }
 
-                                result.onSuccess { updatedUser ->
-                                    selectedProfileImage = null
-                                    fullName = updatedUser.name
-                                    if (!updatedUser.phoneNumber.isNullOrBlank()) {
-                                        phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
-                                    }
+                                val updatedUser = userResult.getOrThrow()
+                                selectedProfileImage = null
+                                fullName = updatedUser.name
+                                if (!updatedUser.phoneNumber.isNullOrBlank()) {
+                                    phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
+                                }
 
-                                    val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
-                                        if (img.startsWith("http://") || img.startsWith("https://")) img
-                                        else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
-                                    }
-                                    if (resolvedImage != null) {
-                                        avatarUrl = resolvedImage
-                                    }
+                                val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                    if (img.startsWith("http://") || img.startsWith("https://")) img
+                                    else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                }
+                                if (resolvedImage != null) {
+                                    avatarUrl = resolvedImage
+                                }
 
+                                val hasDriverDetailsToSave = drivingLicenseNumber.isNotBlank() ||
+                                        selectedFrontLicenceImage != null ||
+                                        selectedBackLicenceImage != null
+
+                                if (hasDriverDetailsToSave) {
+                                    val driverResult = createDriverDetailsUseCase(
+                                        drivingLicenseNumber = drivingLicenseNumber.trim(),
+                                        frontImage = selectedFrontLicenceImage,
+                                        backImage = selectedBackLicenceImage,
+                                        frontImageUri = if (selectedFrontLicenceImage == null) frontLicenceUri else null,
+                                        backImageUri = if (selectedBackLicenceImage == null) backLicenceUri else null
+                                    )
+
+                                    isSavingProfile = false
+
+                                    driverResult.onSuccess { driverData ->
+                                        selectedFrontLicenceImage = null
+                                        selectedBackLicenceImage = null
+                                        isDriver = true
+                                        drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
+                                        if (!driverData.drivingLicenseFrontImage.isNullOrBlank()) {
+                                            frontLicenceUri = driverData.drivingLicenseFrontImage
+                                        }
+                                        if (!driverData.drivingLicenseBackImage.isNullOrBlank()) {
+                                            backLicenceUri = driverData.drivingLicenseBackImage
+                                        }
+                                        isDriverVerified = driverData.isVerified
+
+                                        // Persist driver-specific local states
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber = drivingLicenseNumber
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+
+                                        if (fromPublishRide && navigator.canPop) {
+                                            navigator.pop()
+                                        } else {
+                                            snackbarHostState.showSnackbar("Profile and driver details saved successfully.")
+                                        }
+                                    }.onFailure { error ->
+                                        val msg = error.message ?: "Failed to save driver details."
+                                        snackbarHostState.showSnackbar("Profile updated, but driver details failed: $msg")
+                                    }
+                                } else {
+                                    isSavingProfile = false
                                     // Also persist driver-specific local states
                                     com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
                                     com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
@@ -883,9 +985,6 @@ data class ProfileScreen(
                                     } else {
                                         snackbarHostState.showSnackbar("Profile changes saved successfully.")
                                     }
-                                }.onFailure { error ->
-                                    val msg = error.message ?: "Failed to update profile. Please try again."
-                                    snackbarHostState.showSnackbar(msg)
                                 }
                             }
                         },
@@ -1091,7 +1190,7 @@ private fun LicenceUploadCard(
                 fontWeight = FontWeight.Bold
             )
 
-            if (imageUri == null) {
+            if (imageUri.isNullOrBlank()) {
                 // Dashed Upload Box
                 Box(
                     modifier = Modifier

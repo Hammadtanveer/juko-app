@@ -113,6 +113,19 @@ data class DriverDetailDto(
 )
 
 @Serializable
+data class CreateDriverDetailRequestDto(
+    @SerialName("driving_license_number") val drivingLicenseNumber: String? = null,
+    @SerialName("driving_license_front_image") val drivingLicenseFrontImage: String? = null,
+    @SerialName("driving_license_back_image") val drivingLicenseBackImage: String? = null
+)
+
+@Serializable
+data class CreateDriverDetailResponseDto(
+    @SerialName("data") val data: DriverDetailDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
 data class DriverVehicleDto(
     @SerialName("id") val id: Int? = null,
     @SerialName("uuid") val uuid: String? = null,

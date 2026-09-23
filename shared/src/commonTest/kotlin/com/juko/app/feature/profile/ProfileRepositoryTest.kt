@@ -399,4 +399,163 @@ class ProfileRepositoryTest {
         assertTrue(result.isFailure)
         assertEquals("Authentication credentials were not provided.", result.exceptionOrNull()?.message)
     }
+
+    @Test
+    fun createDriverDetailsMultipartSuccessSyncsDriverProfileManager() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/drivers/driver-details/create/", request.url.encodedPath)
+            assertEquals("POST", request.method.value)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+            val isMultipart = request.body.contentType?.match(ContentType.MultiPart.FormData) == true ||
+                request.headers[HttpHeaders.ContentType]?.contains("multipart/form-data") == true
+            assertTrue(isMultipart)
+
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 1,
+                        "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                        "driving_license_number": "DL-99887766",
+                        "driving_license_front_image": "https://example.com/front.jpg",
+                        "driving_license_back_image": "https://example.com/back.jpg",
+                        "is_verified": true,
+                        "avg_rating": "5.0",
+                        "total_completed_rides": 10,
+                        "driver": 101
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.createDriverDetails(
+            drivingLicenseNumber = "DL-99887766",
+            frontImage = com.juko.app.core.util.ProfileImageData(
+                bytes = byteArrayOf(1, 2, 3),
+                mimeType = "image/jpeg",
+                fileName = "front.jpg"
+            ),
+            backImage = com.juko.app.core.util.ProfileImageData(
+                bytes = byteArrayOf(4, 5, 6),
+                mimeType = "image/jpeg",
+                fileName = "back.jpg"
+            )
+        )
+
+        assertTrue(result.isSuccess)
+        val data = result.getOrNull()
+        assertNotNull(data)
+        assertEquals("DL-99887766", data.drivingLicenseNumber)
+
+        // Verify DriverProfileManager sync
+        assertTrue(DriverProfileManager.isDriver)
+        assertEquals("DL-99887766", DriverProfileManager.drivingLicenseNumber)
+        assertEquals("https://example.com/front.jpg", DriverProfileManager.frontLicenceUri)
+        assertEquals("https://example.com/back.jpg", DriverProfileManager.backLicenceUri)
+        assertTrue(DriverProfileManager.isVerified)
+        assertEquals("5.0", DriverProfileManager.avgRating)
+        assertEquals(10, DriverProfileManager.totalCompletedRides)
+    }
+
+    @Test
+    fun createDriverDetailsJsonSuccess() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/drivers/driver-details/create/", request.url.encodedPath)
+            assertEquals("POST", request.method.value)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("Bearer test_bearer_token", request.headers["Authorization"])
+            assertEquals("application/json", request.body.contentType?.toString()?.substringBefore(";"))
+
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 2,
+                        "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa7",
+                        "driving_license_number": "DL-11223344",
+                        "driving_license_front_image": "https://example.com/front_uri.jpg",
+                        "driving_license_back_image": "https://example.com/back_uri.jpg",
+                        "is_verified": false,
+                        "avg_rating": "5.0",
+                        "total_completed_rides": 0,
+                        "driver": 101
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.Created,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.createDriverDetails(
+            drivingLicenseNumber = "DL-11223344",
+            frontImage = null,
+            backImage = null,
+            frontImageUri = "https://example.com/front_uri.jpg",
+            backImageUri = "https://example.com/back_uri.jpg"
+        )
+
+        assertTrue(result.isSuccess)
+        val data = result.getOrNull()
+        assertNotNull(data)
+        assertEquals("DL-11223344", data.drivingLicenseNumber)
+        assertFalse(DriverProfileManager.isVerified)
+    }
+
+    @Test
+    fun createDriverDetailsErrorReturnsFailure() = runTest {
+        tokenManager.saveAccessToken("test_bearer_token")
+
+        val mockEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                      "errors": {
+                        "driving_license_number": ["This field may not be blank."]
+                      },
+                      "data": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = ProfileRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.createDriverDetails(
+            drivingLicenseNumber = "",
+            frontImage = null,
+            backImage = null
+        )
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("driving_license_number: This field may not be blank.") == true)
+    }
 }

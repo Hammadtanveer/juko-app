@@ -23,7 +23,8 @@ object DriverProfileManager {
     var avgRating by mutableStateOf("0.0")
     var totalCompletedRides by mutableStateOf(0)
 
-    // Licence photos (null by default)
+    // Licence details (null/blank by default)
+    var drivingLicenseNumber by mutableStateOf<String?>("")
     var frontLicenceUri by mutableStateOf<String?>(null)
     var backLicenceUri by mutableStateOf<String?>(null)
 
@@ -61,6 +62,7 @@ object DriverProfileManager {
         isVerified = false
         avgRating = "0.0"
         totalCompletedRides = 0
+        drivingLicenseNumber = ""
         frontLicenceUri = null
         backLicenceUri = null
         vehicles = emptyList()
