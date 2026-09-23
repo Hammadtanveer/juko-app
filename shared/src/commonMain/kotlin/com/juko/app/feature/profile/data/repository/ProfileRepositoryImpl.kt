@@ -3,6 +3,7 @@ package com.juko.app.feature.profile.data.repository
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.CreateDriverDetailResponseDto
+import com.juko.app.core.network.dto.UpdateDriverDetailResponseDto
 import com.juko.app.core.network.dto.DriverDetailDto
 import com.juko.app.core.network.dto.RetrieveUserResponseDto
 import com.juko.app.core.network.dto.UpdateUserResponseDto
@@ -107,6 +108,7 @@ class ProfileRepositoryImpl(
                     val driver = userData.driverDetail
                     if (driver != null) {
                         DriverProfileManager.isDriver = true
+                        DriverProfileManager.driverDetailId = driver.id
                         DriverProfileManager.drivingLicenseNumber = driver.drivingLicenseNumber ?: ""
                         DriverProfileManager.isVerified = driver.isVerified
                         DriverProfileManager.avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
@@ -115,6 +117,7 @@ class ProfileRepositoryImpl(
                         DriverProfileManager.backLicenceUri = driver.drivingLicenseBackImage
                     } else {
                         DriverProfileManager.isDriver = false
+                        DriverProfileManager.driverDetailId = null
                         DriverProfileManager.drivingLicenseNumber = ""
                         DriverProfileManager.isVerified = false
                         DriverProfileManager.avgRating = "0.0"
@@ -377,6 +380,7 @@ class ProfileRepositoryImpl(
 
                     // Sync with DriverProfileManager
                     DriverProfileManager.isDriver = true
+                    DriverProfileManager.driverDetailId = driverData.id
                     DriverProfileManager.drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
                     DriverProfileManager.frontLicenceUri = resolvedFront ?: driverData.drivingLicenseFrontImage
                     DriverProfileManager.backLicenceUri = resolvedBack ?: driverData.drivingLicenseBackImage
@@ -402,6 +406,139 @@ class ProfileRepositoryImpl(
         } catch (e: Exception) {
             println("[ProfileAPI] Create driver details exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to create driver details"))
+        }
+    }
+
+    override suspend fun updateDriverDetails(
+        id: Int,
+        drivingLicenseNumber: String,
+        frontImage: ProfileImageData?,
+        backImage: ProfileImageData?,
+        frontImageUri: String?,
+        backImageUri: String?
+    ): Result<DriverDetailDto> {
+        return try {
+            val token = tokenManager.getAccessToken()
+            val hasBinaryImages = (frontImage != null && frontImage.bytes.isNotEmpty()) ||
+                    (backImage != null && backImage.bytes.isNotEmpty())
+
+            val response = if (hasBinaryImages) {
+                println("[ProfileAPI] --> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/")
+                httpClient.submitFormWithBinaryData(
+                    url = "${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/",
+                    formData = formData {
+                        if (drivingLicenseNumber.isNotBlank()) {
+                            append("driving_license_number", drivingLicenseNumber.trim())
+                        }
+                        if (frontImage != null && frontImage.bytes.isNotEmpty()) {
+                            append(
+                                key = "driving_license_front_image",
+                                value = frontImage.bytes,
+                                headers = Headers.build {
+                                    append(HttpHeaders.ContentType, frontImage.mimeType)
+                                    append(HttpHeaders.ContentDisposition, "filename=\"${frontImage.fileName}\"")
+                                }
+                            )
+                        } else if (!frontImageUri.isNullOrBlank()) {
+                            append("driving_license_front_image", frontImageUri.trim())
+                        }
+
+                        if (backImage != null && backImage.bytes.isNotEmpty()) {
+                            append(
+                                key = "driving_license_back_image",
+                                value = backImage.bytes,
+                                headers = Headers.build {
+                                    append(HttpHeaders.ContentType, backImage.mimeType)
+                                    append(HttpHeaders.ContentDisposition, "filename=\"${backImage.fileName}\"")
+                                }
+                            )
+                        } else if (!backImageUri.isNullOrBlank()) {
+                            append("driving_license_back_image", backImageUri.trim())
+                        }
+                    }
+                ) {
+                    method = HttpMethod.Put
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                }
+            } else {
+                println("[ProfileAPI] --> PUT (application/json) ${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/")
+                val jsonBody = buildJsonObject {
+                    if (drivingLicenseNumber.isNotBlank()) {
+                        put("driving_license_number", drivingLicenseNumber.trim())
+                    }
+                    if (!frontImageUri.isNullOrBlank()) {
+                        put("driving_license_front_image", frontImageUri.trim())
+                    }
+                    if (!backImageUri.isNullOrBlank()) {
+                        put("driving_license_back_image", backImageUri.trim())
+                    }
+                }
+                println("[ProfileAPI] Request Body: $jsonBody")
+
+                httpClient.put("${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/") {
+                    contentType(ContentType.Application.Json)
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                    setBody(jsonBody.toString())
+                }
+            }
+
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+
+            if (response.status.isSuccess() || statusCode == 200) {
+                val json = Json { ignoreUnknownKeys = true; isLenient = true }
+                val detailResponse = json.decodeFromString<UpdateDriverDetailResponseDto>(responseText)
+                val driverData = detailResponse.data
+
+                if (driverData != null) {
+                    val resolvedFront = driverData.drivingLicenseFrontImage?.takeIf { it.isNotBlank() }?.let { img ->
+                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                        else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                    }
+                    val resolvedBack = driverData.drivingLicenseBackImage?.takeIf { it.isNotBlank() }?.let { img ->
+                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                        else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                    }
+
+                    // Sync with DriverProfileManager
+                    DriverProfileManager.isDriver = true
+                    DriverProfileManager.driverDetailId = driverData.id ?: id
+                    DriverProfileManager.drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
+                    DriverProfileManager.frontLicenceUri = resolvedFront ?: driverData.drivingLicenseFrontImage
+                    DriverProfileManager.backLicenceUri = resolvedBack ?: driverData.drivingLicenseBackImage
+                    DriverProfileManager.isVerified = driverData.isVerified
+                    DriverProfileManager.avgRating = driverData.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
+                    DriverProfileManager.totalCompletedRides = driverData.totalCompletedRides
+
+                    // Update cachedProfile if present
+                    cachedProfile?.let { curr ->
+                        cachedProfile = curr.copy(
+                            driverDetail = driverData
+                        )
+                    }
+
+                    Result.success(driverData)
+                } else {
+                    Result.failure(Exception("Failed to parse updated driver details response"))
+                }
+            } else {
+                val errorMsg = parseErrorMessage(response.status, responseText)
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            println("[ProfileAPI] Update driver details exception: ${e.message}")
+            Result.failure(Exception(e.message ?: "Failed to update driver details"))
         }
     }
 

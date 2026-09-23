@@ -41,6 +41,7 @@ import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
@@ -77,6 +78,7 @@ data class ProfileScreen(
         val getProfileUseCase = koinInject<GetProfileUseCase>()
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
         val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
+        val updateDriverDetailsUseCase = koinInject<UpdateDriverDetailsUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
@@ -95,6 +97,9 @@ data class ProfileScreen(
         var showDeleteAccountDialog by remember { mutableStateOf(false) }
         var isDeletingAccount by remember { mutableStateOf(false) }
 
+        var driverDetailId by remember(com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId) {
+            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId)
+        }
         var drivingLicenseNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber ?: "")
         }
@@ -205,6 +210,7 @@ data class ProfileScreen(
                         val driver = profile.driverDetail
                         if (driver != null) {
                             isDriver = true
+                            driverDetailId = driver.id
                             drivingLicenseNumber = driver.drivingLicenseNumber ?: ""
                             frontLicenceUri = driver.drivingLicenseFrontImage
                             backLicenceUri = driver.drivingLicenseBackImage
@@ -213,6 +219,7 @@ data class ProfileScreen(
                             totalCompletedRides = driver.totalCompletedRides
                         } else {
                             isDriver = false
+                            driverDetailId = null
                             drivingLicenseNumber = ""
                             frontLicenceUri = null
                             backLicenceUri = null
@@ -935,13 +942,25 @@ data class ProfileScreen(
                                         selectedBackLicenceImage != null
 
                                 if (hasDriverDetailsToSave) {
-                                    val driverResult = createDriverDetailsUseCase(
-                                        drivingLicenseNumber = drivingLicenseNumber.trim(),
-                                        frontImage = selectedFrontLicenceImage,
-                                        backImage = selectedBackLicenceImage,
-                                        frontImageUri = if (selectedFrontLicenceImage == null) frontLicenceUri else null,
-                                        backImageUri = if (selectedBackLicenceImage == null) backLicenceUri else null
-                                    )
+                                    val currentDriverId = driverDetailId
+                                    val driverResult = if (currentDriverId != null) {
+                                        updateDriverDetailsUseCase(
+                                            id = currentDriverId,
+                                            drivingLicenseNumber = drivingLicenseNumber.trim(),
+                                            frontImage = selectedFrontLicenceImage,
+                                            backImage = selectedBackLicenceImage,
+                                            frontImageUri = if (selectedFrontLicenceImage == null) frontLicenceUri else null,
+                                            backImageUri = if (selectedBackLicenceImage == null) backLicenceUri else null
+                                        )
+                                    } else {
+                                        createDriverDetailsUseCase(
+                                            drivingLicenseNumber = drivingLicenseNumber.trim(),
+                                            frontImage = selectedFrontLicenceImage,
+                                            backImage = selectedBackLicenceImage,
+                                            frontImageUri = if (selectedFrontLicenceImage == null) frontLicenceUri else null,
+                                            backImageUri = if (selectedBackLicenceImage == null) backLicenceUri else null
+                                        )
+                                    }
 
                                     isSavingProfile = false
 
@@ -949,6 +968,7 @@ data class ProfileScreen(
                                         selectedFrontLicenceImage = null
                                         selectedBackLicenceImage = null
                                         isDriver = true
+                                        driverDetailId = driverData.id ?: driverDetailId
                                         drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
                                         if (!driverData.drivingLicenseFrontImage.isNullOrBlank()) {
                                             frontLicenceUri = driverData.drivingLicenseFrontImage
@@ -959,6 +979,7 @@ data class ProfileScreen(
                                         isDriverVerified = driverData.isVerified
 
                                         // Persist driver-specific local states
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId = driverDetailId
                                         com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber = drivingLicenseNumber
                                         com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
                                         com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri

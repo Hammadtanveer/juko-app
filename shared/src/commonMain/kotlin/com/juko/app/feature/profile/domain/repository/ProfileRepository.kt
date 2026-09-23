@@ -21,6 +21,14 @@ interface ProfileRepository {
         frontImageUri: String? = null,
         backImageUri: String? = null
     ): Result<DriverDetailDto>
+    suspend fun updateDriverDetails(
+        id: Int,
+        drivingLicenseNumber: String,
+        frontImage: ProfileImageData? = null,
+        backImage: ProfileImageData? = null,
+        frontImageUri: String? = null,
+        backImageUri: String? = null
+    ): Result<DriverDetailDto>
     suspend fun deleteAccount(): Result<Unit>
     fun clearCache()
 }

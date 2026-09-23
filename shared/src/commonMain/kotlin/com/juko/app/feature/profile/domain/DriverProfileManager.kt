@@ -19,6 +19,7 @@ object DriverProfileManager {
 
     // Driver specific info
     var isDriver by mutableStateOf(false)
+    var driverDetailId by mutableStateOf<Int?>(null)
     var isVerified by mutableStateOf(false)
     var avgRating by mutableStateOf("0.0")
     var totalCompletedRides by mutableStateOf(0)
@@ -59,6 +60,7 @@ object DriverProfileManager {
         isPhoneVerified = false
         profileImage = null
         isDriver = false
+        driverDetailId = null
         isVerified = false
         avgRating = "0.0"
         totalCompletedRides = 0

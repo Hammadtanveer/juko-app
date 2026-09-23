@@ -126,6 +126,12 @@ data class CreateDriverDetailResponseDto(
 )
 
 @Serializable
+data class UpdateDriverDetailResponseDto(
+    @SerialName("data") val data: DriverDetailDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
 data class DriverVehicleDto(
     @SerialName("id") val id: Int? = null,
     @SerialName("uuid") val uuid: String? = null,
