@@ -21,15 +21,21 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import coil3.compose.AsyncImage
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.ProfileImageData
+import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -95,6 +101,21 @@ data class AddVehicleScreen(
                 }
             )
         }
+        var pickedPhotosData by remember { mutableStateOf<List<ProfileImageData?>>(emptyList()) }
+
+        val photoPickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                if (photos.size < 3) {
+                    photos = photos + picked.displayUri
+                    pickedPhotosData = pickedPhotosData + picked.imageData
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
 
         var validationError by remember { mutableStateOf<String?>(null) }
         val scrollState = rememberScrollState()
@@ -226,20 +247,34 @@ data class AddVehicleScreen(
                                             color = Color(0xFFE0E8FF),
                                             border = BorderStroke(1.dp, primaryBlue.copy(alpha = 0.3f))
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Icon(
-                                                        Icons.Outlined.DirectionsCar,
-                                                        contentDescription = null,
-                                                        tint = primaryBlue,
-                                                        modifier = Modifier.size(32.dp)
+                                            Box(
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (photoUrl.isNotBlank()) {
+                                                    AsyncImage(
+                                                        model = photoUrl,
+                                                        contentDescription = "Vehicle Photo ${index + 1}",
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .clip(RoundedCornerShape(10.dp)),
+                                                        contentScale = ContentScale.Crop
                                                     )
-                                                    Text(
-                                                        text = "Photo ${index + 1}",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                        color = primaryBlue,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
+                                                } else {
+                                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                        Icon(
+                                                            Icons.Outlined.DirectionsCar,
+                                                            contentDescription = null,
+                                                            tint = primaryBlue,
+                                                            modifier = Modifier.size(32.dp)
+                                                        )
+                                                        Text(
+                                                            text = "Photo ${index + 1}",
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                            color = primaryBlue,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -248,6 +283,9 @@ data class AddVehicleScreen(
                                         IconButton(
                                             onClick = {
                                                 photos = photos.filterIndexed { i, _ -> i != index }
+                                                if (index < pickedPhotosData.size) {
+                                                    pickedPhotosData = pickedPhotosData.filterIndexed { i, _ -> i != index }
+                                                }
                                             },
                                             modifier = Modifier
                                                 .size(24.dp)
@@ -282,7 +320,7 @@ data class AddVehicleScreen(
                                                     drawRoundRect(color = Color(0xFFC3C6D6), style = stroke)
                                                 }
                                                 .clickable {
-                                                    photos = photos + "mock_car_photo_${photos.size + 1}"
+                                                    photoPickerLauncher()
                                                 },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -568,16 +606,29 @@ data class AddVehicleScreen(
                             isSaving = true
                             validationError = null
                             coroutineScope.launch {
+                                @OptIn(ExperimentalEncodingApi::class)
+                                val encodedImages = photos.mapIndexed { idx, url ->
+                                    val data = pickedPhotosData.getOrNull(idx)
+                                    if (data != null && data.bytes.isNotEmpty()) {
+                                        "data:${data.mimeType};base64," + Base64.encode(data.bytes)
+                                    } else {
+                                        url
+                                    }
+                                }
                                 val result = createDriverVehicleUseCase(
                                     plateNumber = finalPlate,
                                     seatsCapacity = seatingCapacity,
                                     name = finalModelName,
                                     hasRoofRack = hasRoofRack,
-                                    images = photos
+                                    images = encodedImages
                                 )
                                 isSaving = false
                                 result.onSuccess { createdDto ->
-                                    val item = createdDto.toDomain().copy(brand = selectedBrand)
+                                    val item = createdDto.toDomain().copy(
+                                        brand = selectedBrand,
+                                        photos = photos,
+                                        imageUrl = photos.firstOrNull()
+                                    )
                                     onVehicleSaved(item)
                                     navigator.pop()
                                 }.onFailure { error ->

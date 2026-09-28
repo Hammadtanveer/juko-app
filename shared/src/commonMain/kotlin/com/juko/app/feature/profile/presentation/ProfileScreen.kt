@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -1309,12 +1311,22 @@ private fun VehicleCard(
                     .background(Color(0xFFF1F3FF)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    Icons.Outlined.DirectionsCar,
-                    contentDescription = null,
-                    tint = Color(0xFF0052CC),
-                    modifier = Modifier.size(44.dp)
-                )
+                val photoUrl = vehicle.imageUrl?.takeIf { it.isNotBlank() } ?: vehicle.photos.firstOrNull()?.takeIf { it.isNotBlank() }
+                if (photoUrl != null) {
+                    AsyncImage(
+                        model = photoUrl,
+                        contentDescription = vehicle.model,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        Icons.Outlined.DirectionsCar,
+                        contentDescription = null,
+                        tint = Color(0xFF0052CC),
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
 
                 // Actions: Edit and Delete
                 Row(
