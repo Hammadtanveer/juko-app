@@ -35,7 +35,8 @@ interface ProfileRepository {
         seatsCapacity: Int,
         name: String,
         hasRoofRack: Boolean = false,
-        images: List<String> = emptyList()
+        images: List<String> = emptyList(),
+        imageFiles: List<ProfileImageData> = emptyList()
     ): Result<DriverVehicleDto>
     suspend fun deleteAccount(): Result<Unit>
     fun clearCache()

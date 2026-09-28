@@ -34,8 +34,6 @@ import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
-import kotlin.io.encoding.Base64
-import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -606,21 +604,14 @@ data class AddVehicleScreen(
                             isSaving = true
                             validationError = null
                             coroutineScope.launch {
-                                @OptIn(ExperimentalEncodingApi::class)
-                                val encodedImages = photos.mapIndexed { idx, url ->
-                                    val data = pickedPhotosData.getOrNull(idx)
-                                    if (data != null && data.bytes.isNotEmpty()) {
-                                        "data:${data.mimeType};base64," + Base64.encode(data.bytes)
-                                    } else {
-                                        url
-                                    }
-                                }
+                                val validImageFiles = pickedPhotosData.filterNotNull().filter { it.bytes.isNotEmpty() }
                                 val result = createDriverVehicleUseCase(
                                     plateNumber = finalPlate,
                                     seatsCapacity = seatingCapacity,
                                     name = finalModelName,
                                     hasRoofRack = hasRoofRack,
-                                    images = encodedImages
+                                    images = photos,
+                                    imageFiles = validImageFiles
                                 )
                                 isSaving = false
                                 result.onSuccess { createdDto ->

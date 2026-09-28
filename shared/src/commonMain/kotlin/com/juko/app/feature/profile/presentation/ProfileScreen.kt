@@ -214,8 +214,14 @@ data class ProfileScreen(
                             isDriver = true
                             driverDetailId = driver.id
                             drivingLicenseNumber = driver.drivingLicenseNumber ?: ""
-                            frontLicenceUri = driver.drivingLicenseFrontImage
-                            backLicenceUri = driver.drivingLicenseBackImage
+                            frontLicenceUri = driver.drivingLicenseFrontImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                            }
+                            backLicenceUri = driver.drivingLicenseBackImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                            }
                             isDriverVerified = driver.isVerified
                             avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
                             totalCompletedRides = driver.totalCompletedRides
@@ -952,10 +958,16 @@ data class ProfileScreen(
                                         driverDetailId = driverData.id ?: driverDetailId
                                         drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
                                         if (!driverData.drivingLicenseFrontImage.isNullOrBlank()) {
-                                            frontLicenceUri = driverData.drivingLicenseFrontImage
+                                            frontLicenceUri = driverData.drivingLicenseFrontImage.let { img ->
+                                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                            }
                                         }
                                         if (!driverData.drivingLicenseBackImage.isNullOrBlank()) {
-                                            backLicenceUri = driverData.drivingLicenseBackImage
+                                            backLicenceUri = driverData.drivingLicenseBackImage.let { img ->
+                                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                            }
                                         }
                                         isDriverVerified = driverData.isVerified
 
@@ -1235,25 +1247,19 @@ private fun LicenceUploadCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
+                            .height(140.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFE0E8FF)),
+                            .background(Color(0xFFF1F3FF)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Outlined.DirectionsCar,
-                                contentDescription = null,
-                                tint = Color(0xFF0052CC),
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Text(
-                                text = "Licence Image Uploaded",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF0052CC),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        AsyncImage(
+                            model = imageUri,
+                            contentDescription = label,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop
+                        )
                     }
 
                     Row(

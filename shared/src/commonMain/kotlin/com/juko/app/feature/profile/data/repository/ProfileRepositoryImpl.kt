@@ -115,8 +115,17 @@ class ProfileRepositoryImpl(
                         DriverProfileManager.isVerified = driver.isVerified
                         DriverProfileManager.avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
                         DriverProfileManager.totalCompletedRides = driver.totalCompletedRides
-                        DriverProfileManager.frontLicenceUri = driver.drivingLicenseFrontImage
-                        DriverProfileManager.backLicenceUri = driver.drivingLicenseBackImage
+
+                        val resolvedFront = driver.drivingLicenseFrontImage?.takeIf { it.isNotBlank() }?.let { img ->
+                            if (img.startsWith("http://") || img.startsWith("https://")) img
+                            else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                        }
+                        val resolvedBack = driver.drivingLicenseBackImage?.takeIf { it.isNotBlank() }?.let { img ->
+                            if (img.startsWith("http://") || img.startsWith("https://")) img
+                            else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                        }
+                        DriverProfileManager.frontLicenceUri = resolvedFront
+                        DriverProfileManager.backLicenceUri = resolvedBack
                     } else {
                         DriverProfileManager.isDriver = false
                         DriverProfileManager.driverDetailId = null
@@ -549,30 +558,67 @@ class ProfileRepositoryImpl(
         seatsCapacity: Int,
         name: String,
         hasRoofRack: Boolean,
-        images: List<String>
+        images: List<String>,
+        imageFiles: List<ProfileImageData>
     ): Result<DriverVehicleDto> {
         return try {
             val token = tokenManager.getAccessToken()
-            println("[ProfileAPI] --> POST (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
+            val hasBinaryImages = imageFiles.any { it.bytes.isNotEmpty() }
 
-            val jsonBody = buildJsonObject {
-                put("plate_number", plateNumber.trim())
-                put("seats_capacity", seatsCapacity)
-                put("name", name.trim())
-                put("has_roof_rack", hasRoofRack)
-                put("images", JsonArray(images.map { JsonPrimitive(it) }))
-            }
-            println("[ProfileAPI] Request Body: $jsonBody")
-
-            val response = httpClient.post("${appConfig.baseUrl}/v1/drivers/vehicle-details/create/") {
-                contentType(ContentType.Application.Json)
-                header("Product", "ride_sharing")
-                header("X-Product", "ride_sharing")
-                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
+            val response = if (hasBinaryImages) {
+                println("[ProfileAPI] --> POST (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
+                httpClient.submitFormWithBinaryData(
+                    url = "${appConfig.baseUrl}/v1/drivers/vehicle-details/create/",
+                    formData = formData {
+                        append("plate_number", plateNumber.trim())
+                        append("seats_capacity", seatsCapacity.toString())
+                        append("name", name.trim())
+                        append("has_roof_rack", hasRoofRack.toString())
+                        imageFiles.forEach { img ->
+                            if (img.bytes.isNotEmpty()) {
+                                append(
+                                    key = "images",
+                                    value = img.bytes,
+                                    headers = Headers.build {
+                                        append(HttpHeaders.ContentType, img.mimeType)
+                                        append(HttpHeaders.ContentDisposition, "filename=\"${img.fileName}\"")
+                                    }
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    method = HttpMethod.Post
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
                 }
-                setBody(jsonBody.toString())
+            } else {
+                println("[ProfileAPI] --> POST (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
+                val jsonBody = buildJsonObject {
+                    put("plate_number", plateNumber.trim())
+                    put("seats_capacity", seatsCapacity)
+                    put("name", name.trim())
+                    put("has_roof_rack", hasRoofRack)
+                    if (images.isNotEmpty()) {
+                        put("images", JsonArray(images.map { JsonPrimitive(it) }))
+                    }
+                }
+                println("[ProfileAPI] Request Body: $jsonBody")
+
+                httpClient.post("${appConfig.baseUrl}/v1/drivers/vehicle-details/create/") {
+                    contentType(ContentType.Application.Json)
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                    setBody(jsonBody.toString())
+                }
             }
 
             val statusCode = response.status.value
