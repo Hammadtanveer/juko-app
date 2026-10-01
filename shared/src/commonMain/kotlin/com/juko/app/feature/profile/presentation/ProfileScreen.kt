@@ -42,6 +42,8 @@ import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
+import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
@@ -82,6 +84,8 @@ data class ProfileScreen(
         val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
         val updateDriverDetailsUseCase = koinInject<UpdateDriverDetailsUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
+        val logoutUseCase = koinInject<LogoutUseCase>()
+        val profileRepository = koinInject<ProfileRepository>()
         var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
         }
@@ -1095,7 +1099,11 @@ data class ProfileScreen(
                     Button(
                         onClick = {
                             showLogoutDialog = false
-                            com.juko.app.core.data.AuthStateManager.logout()
+                            coroutineScope.launch {
+                                logoutUseCase()
+                                profileRepository.clearCache()
+                                com.juko.app.core.data.AuthStateManager.clearSessionAsync()
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
                     ) {
@@ -1143,6 +1151,8 @@ data class ProfileScreen(
                                 isDeletingAccount = false
                                 result.onSuccess {
                                     showDeleteAccountDialog = false
+                                    profileRepository.clearCache()
+                                    com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                                     if (navigator.canPop) {
                                         navigator.pop()
                                     }

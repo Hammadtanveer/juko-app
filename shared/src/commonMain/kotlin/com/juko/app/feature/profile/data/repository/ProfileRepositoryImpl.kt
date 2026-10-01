@@ -49,6 +49,12 @@ class ProfileRepositoryImpl(
     private var cachedProfile: UserProfileDto? = null
     private var lastToken: String? = null
 
+    init {
+        com.juko.app.core.data.AuthStateManager.registerOnLogoutListener {
+            clearCache()
+        }
+    }
+
     override fun clearCache() {
         cachedProfile = null
         lastToken = null
@@ -689,7 +695,7 @@ class ProfileRepositoryImpl(
             if (statusCode in 200..204 || response.status.isSuccess()) {
                 clearCache()
                 tokenManager.clear()
-                com.juko.app.core.data.AuthStateManager.logout()
+                com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                 Result.success(Unit)
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)

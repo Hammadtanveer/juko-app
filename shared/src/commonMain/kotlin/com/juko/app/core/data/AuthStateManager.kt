@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 object AuthStateManager {
 
     private var tokenManager: TokenManager? = null
+    private val onLogoutListeners = mutableListOf<() -> Unit>()
 
     private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
@@ -32,6 +33,12 @@ object AuthStateManager {
         this.tokenManager = tokenManager
     }
 
+    fun registerOnLogoutListener(listener: () -> Unit) {
+        if (!onLogoutListeners.contains(listener)) {
+            onLogoutListeners.add(listener)
+        }
+    }
+
     fun setLoggedIn(loggedIn: Boolean, name: String? = null, email: String? = null, avatar: String? = null) {
         _isLoggedIn.value = loggedIn
         if (loggedIn) {
@@ -45,12 +52,31 @@ object AuthStateManager {
         }
     }
 
+    suspend fun clearSessionAsync() {
+        _isLoggedIn.value = false
+        _currentUserName.value = null
+        _currentUserEmail.value = null
+        _currentUserAvatar.value = null
+        DriverProfileManager.reset()
+        RecentSearchesManager.clearAll()
+        onLogoutListeners.forEach {
+            try { it() } catch (_: Throwable) {}
+        }
+        try {
+            tokenManager?.clear()
+        } catch (_: Exception) {}
+    }
+
     fun logout() {
         _isLoggedIn.value = false
         _currentUserName.value = null
         _currentUserEmail.value = null
         _currentUserAvatar.value = null
         DriverProfileManager.reset()
+        RecentSearchesManager.clearAll()
+        onLogoutListeners.forEach {
+            try { it() } catch (_: Throwable) {}
+        }
         tokenManager?.let { tm ->
             CoroutineScope(Dispatchers.Default).launch {
                 try {

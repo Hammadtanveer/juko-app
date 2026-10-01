@@ -375,7 +375,7 @@ class AuthRepositoryImpl(
 
     override suspend fun logout(): Result<Unit> {
         tokenManager.clear()
-        AuthStateManager.logout()
+        AuthStateManager.clearSessionAsync()
         return Result.success(Unit)
     }
 

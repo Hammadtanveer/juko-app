@@ -12,10 +12,13 @@ class JukoApplication : Application() {
 
         com.juko.app.core.storage.AndroidPlatformContext.context = this
 
-        startKoin {
+        val koinApp = startKoin {
             androidLogger()
             androidContext(this@JukoApplication)
             modules(appModule)
         }
+
+        val tokenManager = koinApp.koin.get<com.juko.app.core.data.TokenManager>()
+        com.juko.app.core.data.AuthStateManager.initialize(tokenManager)
     }
 }
