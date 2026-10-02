@@ -325,8 +325,6 @@ class ProfileRepositoryImpl(
                                     append(HttpHeaders.ContentDisposition, "filename=\"${frontImage.fileName}\"")
                                 }
                             )
-                        } else if (!frontImageUri.isNullOrBlank()) {
-                            append("driving_license_front_image", frontImageUri.trim())
                         }
 
                         if (backImage != null && backImage.bytes.isNotEmpty()) {
@@ -338,8 +336,6 @@ class ProfileRepositoryImpl(
                                     append(HttpHeaders.ContentDisposition, "filename=\"${backImage.fileName}\"")
                                 }
                             )
-                        } else if (!backImageUri.isNullOrBlank()) {
-                            append("driving_license_back_image", backImageUri.trim())
                         }
                     }
                 ) {
@@ -356,12 +352,6 @@ class ProfileRepositoryImpl(
                 val jsonBody = buildJsonObject {
                     if (drivingLicenseNumber.isNotBlank()) {
                         put("driving_license_number", drivingLicenseNumber.trim())
-                    }
-                    if (!frontImageUri.isNullOrBlank()) {
-                        put("driving_license_front_image", frontImageUri.trim())
-                    }
-                    if (!backImageUri.isNullOrBlank()) {
-                        put("driving_license_back_image", backImageUri.trim())
                     }
                 }
                 println("[ProfileAPI] Request Body: $jsonBody")
@@ -401,8 +391,8 @@ class ProfileRepositoryImpl(
                     DriverProfileManager.isDriver = true
                     DriverProfileManager.driverDetailId = driverData.id
                     DriverProfileManager.drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
-                    DriverProfileManager.frontLicenceUri = resolvedFront ?: driverData.drivingLicenseFrontImage
-                    DriverProfileManager.backLicenceUri = resolvedBack ?: driverData.drivingLicenseBackImage
+                    DriverProfileManager.frontLicenceUri = resolvedFront ?: driverData.drivingLicenseFrontImage ?: frontImageUri ?: DriverProfileManager.frontLicenceUri
+                    DriverProfileManager.backLicenceUri = resolvedBack ?: driverData.drivingLicenseBackImage ?: backImageUri ?: DriverProfileManager.backLicenceUri
                     DriverProfileManager.isVerified = driverData.isVerified
                     DriverProfileManager.avgRating = driverData.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
                     DriverProfileManager.totalCompletedRides = driverData.totalCompletedRides
@@ -458,8 +448,6 @@ class ProfileRepositoryImpl(
                                     append(HttpHeaders.ContentDisposition, "filename=\"${frontImage.fileName}\"")
                                 }
                             )
-                        } else if (!frontImageUri.isNullOrBlank()) {
-                            append("driving_license_front_image", frontImageUri.trim())
                         }
 
                         if (backImage != null && backImage.bytes.isNotEmpty()) {
@@ -471,8 +459,6 @@ class ProfileRepositoryImpl(
                                     append(HttpHeaders.ContentDisposition, "filename=\"${backImage.fileName}\"")
                                 }
                             )
-                        } else if (!backImageUri.isNullOrBlank()) {
-                            append("driving_license_back_image", backImageUri.trim())
                         }
                     }
                 ) {
@@ -489,12 +475,6 @@ class ProfileRepositoryImpl(
                 val jsonBody = buildJsonObject {
                     if (drivingLicenseNumber.isNotBlank()) {
                         put("driving_license_number", drivingLicenseNumber.trim())
-                    }
-                    if (!frontImageUri.isNullOrBlank()) {
-                        put("driving_license_front_image", frontImageUri.trim())
-                    }
-                    if (!backImageUri.isNullOrBlank()) {
-                        put("driving_license_back_image", backImageUri.trim())
                     }
                 }
                 println("[ProfileAPI] Request Body: $jsonBody")
@@ -534,8 +514,8 @@ class ProfileRepositoryImpl(
                     DriverProfileManager.isDriver = true
                     DriverProfileManager.driverDetailId = driverData.id ?: id
                     DriverProfileManager.drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
-                    DriverProfileManager.frontLicenceUri = resolvedFront ?: driverData.drivingLicenseFrontImage
-                    DriverProfileManager.backLicenceUri = resolvedBack ?: driverData.drivingLicenseBackImage
+                    DriverProfileManager.frontLicenceUri = resolvedFront ?: driverData.drivingLicenseFrontImage ?: frontImageUri ?: DriverProfileManager.frontLicenceUri
+                    DriverProfileManager.backLicenceUri = resolvedBack ?: driverData.drivingLicenseBackImage ?: backImageUri ?: DriverProfileManager.backLicenceUri
                     DriverProfileManager.isVerified = driverData.isVerified
                     DriverProfileManager.avgRating = driverData.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
                     DriverProfileManager.totalCompletedRides = driverData.totalCompletedRides
