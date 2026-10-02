@@ -48,6 +48,7 @@ interface ProfileRepository {
         images: List<String> = emptyList(),
         imageFiles: List<ProfileImageData> = emptyList()
     ): Result<DriverVehicleDto>
+    suspend fun deleteDriverVehicle(vehicleId: Int): Result<Unit>
     suspend fun deleteAccount(): Result<Unit>
     fun clearCache()
 }

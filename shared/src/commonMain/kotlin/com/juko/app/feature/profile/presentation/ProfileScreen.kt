@@ -83,6 +83,7 @@ data class ProfileScreen(
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
         val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
         val updateDriverDetailsUseCase = koinInject<UpdateDriverDetailsUseCase>()
+        val deleteDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         val logoutUseCase = koinInject<LogoutUseCase>()
         val profileRepository = koinInject<ProfileRepository>()
@@ -102,6 +103,8 @@ data class ProfileScreen(
         var isSavingProfile by remember { mutableStateOf(false) }
         var showDeleteAccountDialog by remember { mutableStateOf(false) }
         var isDeletingAccount by remember { mutableStateOf(false) }
+        var vehicleToDelete by remember { mutableStateOf<VehicleItem?>(null) }
+        var isDeletingVehicle by remember { mutableStateOf(false) }
 
         var driverDetailId by remember(com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId) {
             mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId)
@@ -859,11 +862,7 @@ data class ProfileScreen(
                                             )
                                         },
                                         onDeleteClick = {
-                                            vehicles = vehicles.filter { it.id != vehicle.id }
-                                            com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
-                                            coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("Vehicle removed")
-                                            }
+                                            vehicleToDelete = vehicle
                                         }
                                     )
                                 }
@@ -1182,6 +1181,82 @@ data class ProfileScreen(
                     TextButton(
                         onClick = { showDeleteAccountDialog = false },
                         enabled = !isDeletingAccount
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (vehicleToDelete != null) {
+            val toDelete = vehicleToDelete!!
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDeletingVehicle) vehicleToDelete = null
+                },
+                icon = {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = Color(0xFFBA1A1A),
+                        modifier = Modifier.size(28.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        "Delete Vehicle?",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                },
+                text = {
+                    Text("Are you sure you want to remove ${toDelete.model}? This action cannot be undone.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val vehicleId = toDelete.id.toIntOrNull()
+                            if (vehicleId != null) {
+                                isDeletingVehicle = true
+                                coroutineScope.launch {
+                                    val result = deleteDriverVehicleUseCase(vehicleId)
+                                    isDeletingVehicle = false
+                                    vehicleToDelete = null
+                                    result.onSuccess {
+                                        vehicles = vehicles.filter { it.id != toDelete.id }
+                                        com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                        snackbarHostState.showSnackbar("Vehicle deleted successfully")
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to delete vehicle")
+                                    }
+                                }
+                            } else {
+                                vehicles = vehicles.filter { it.id != toDelete.id }
+                                com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                vehicleToDelete = null
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Vehicle removed")
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A)),
+                        enabled = !isDeletingVehicle
+                    ) {
+                        if (isDeletingVehicle) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Text("Delete")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { vehicleToDelete = null },
+                        enabled = !isDeletingVehicle
                     ) {
                         Text("Cancel")
                     }

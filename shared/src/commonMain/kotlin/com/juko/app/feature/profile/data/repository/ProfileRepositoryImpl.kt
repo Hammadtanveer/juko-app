@@ -830,6 +830,48 @@ class ProfileRepositoryImpl(
         }
     }
 
+    override suspend fun deleteDriverVehicle(vehicleId: Int): Result<Unit> {
+        return try {
+            val token = tokenManager.getAccessToken()
+            println("[ProfileAPI] --> DELETE ${appConfig.baseUrl}/v1/drivers/vehicle-details/delete/$vehicleId/")
+
+            val response = httpClient.delete("${appConfig.baseUrl}/v1/drivers/vehicle-details/delete/$vehicleId/") {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+
+            if (response.status.isSuccess() || statusCode in 200..204) {
+                // Remove from DriverProfileManager.vehicles
+                val currentVehicles = DriverProfileManager.vehicles.filterNot { 
+                    it.id == vehicleId.toString()
+                }
+                DriverProfileManager.vehicles = currentVehicles
+
+                // Update cachedProfile if present
+                cachedProfile?.let { curr ->
+                    val updatedVehicles = curr.driverVehicles.filterNot { it.id == vehicleId }
+                    cachedProfile = curr.copy(driverVehicles = updatedVehicles)
+                }
+
+                Result.success(Unit)
+            } else {
+                val errorMsg = parseErrorMessage(response.status, responseText)
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            println("[ProfileAPI] Delete driver vehicle exception: ${e.message}")
+            Result.failure(Exception(e.message ?: "Failed to delete vehicle"))
+        }
+    }
+
     override suspend fun deleteAccount(): Result<Unit> {
         return try {
             val token = tokenManager.getAccessToken()
