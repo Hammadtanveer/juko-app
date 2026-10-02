@@ -28,12 +28,16 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import coil3.compose.AsyncImage
+import com.juko.app.core.config.AppConfig
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.feature.notifications.presentation.NotificationsScreen
 import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateDriverVehicleUseCase
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -50,8 +54,8 @@ data class AddVehicleScreen(
         val primaryBlue = Color(0xFF0052CC)
 
         val createDriverVehicleUseCase = koinInject<CreateDriverVehicleUseCase>()
-        val getDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase>()
-        val updateDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.UpdateDriverVehicleUseCase>()
+        val getDriverVehicleUseCase = koinInject<GetDriverVehicleUseCase>()
+        val updateDriverVehicleUseCase = koinInject<UpdateDriverVehicleUseCase>()
         val coroutineScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var isSaving by remember { mutableStateOf(false) }
@@ -108,7 +112,7 @@ data class AddVehicleScreen(
             if (vehicleId != null) {
                 val result = getDriverVehicleUseCase(vehicleId)
                 result.onSuccess { fetchedVehicle ->
-                    val domain = fetchedVehicle.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                    val domain = fetchedVehicle.toDomain(AppConfig.baseUrl)
                     if (domain.photos.isNotEmpty()) {
                         photos = domain.photos
                     }
@@ -175,7 +179,7 @@ data class AddVehicleScreen(
                             }
 
                             IconButton(onClick = {
-                                navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                navigator.push(NotificationsScreen())
                             }) {
                                 Icon(
                                     Icons.Outlined.Notifications,
@@ -632,7 +636,7 @@ data class AddVehicleScreen(
                                     )
                                     isSaving = false
                                     result.onSuccess { updatedDto ->
-                                        val item = updatedDto.toDomain(com.juko.app.core.config.AppConfig.baseUrl).copy(
+                                        val item = updatedDto.toDomain(AppConfig.baseUrl).copy(
                                             brand = selectedBrand,
                                             photos = photos,
                                             imageUrl = photos.firstOrNull() ?: existingVehicle.imageUrl
@@ -673,7 +677,7 @@ data class AddVehicleScreen(
                                 )
                                 isSaving = false
                                 result.onSuccess { createdDto ->
-                                    val domain = createdDto.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                                    val domain = createdDto.toDomain(AppConfig.baseUrl)
                                     val item = domain.copy(
                                         brand = selectedBrand,
                                         photos = if (domain.photos.isNotEmpty()) domain.photos else photos,

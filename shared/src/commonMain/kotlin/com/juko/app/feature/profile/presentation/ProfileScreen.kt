@@ -46,6 +46,10 @@ import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
 import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
+import com.juko.app.core.config.AppConfig
+import com.juko.app.feature.profile.domain.DriverProfileManager
+import com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
@@ -83,22 +87,22 @@ data class ProfileScreen(
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
         val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
         val updateDriverDetailsUseCase = koinInject<UpdateDriverDetailsUseCase>()
-        val deleteDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase>()
-        val getDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase>()
+        val deleteDriverVehicleUseCase = koinInject<DeleteDriverVehicleUseCase>()
+        val getDriverVehicleUseCase = koinInject<GetDriverVehicleUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         val logoutUseCase = koinInject<LogoutUseCase>()
         val profileRepository = koinInject<ProfileRepository>()
-        var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
+        var fullName by remember(DriverProfileManager.fullName) {
+            mutableStateOf(DriverProfileManager.fullName)
         }
-        var email by remember(com.juko.app.feature.profile.domain.DriverProfileManager.email) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email)
+        var email by remember(DriverProfileManager.email) {
+            mutableStateOf(DriverProfileManager.email)
         }
-        var phoneCountryCode by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode)
+        var phoneCountryCode by remember(DriverProfileManager.phoneCountryCode) {
+            mutableStateOf(DriverProfileManager.phoneCountryCode)
         }
-        var phoneNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber)
+        var phoneNumber by remember(DriverProfileManager.phoneNumber) {
+            mutableStateOf(DriverProfileManager.phoneNumber)
         }
         var phoneError by remember { mutableStateOf<String?>(null) }
         var isSavingProfile by remember { mutableStateOf(false) }
@@ -107,17 +111,17 @@ data class ProfileScreen(
         var vehicleToDelete by remember { mutableStateOf<VehicleItem?>(null) }
         var isDeletingVehicle by remember { mutableStateOf(false) }
 
-        var driverDetailId by remember(com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId)
+        var driverDetailId by remember(DriverProfileManager.driverDetailId) {
+            mutableStateOf(DriverProfileManager.driverDetailId)
         }
-        var drivingLicenseNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber ?: "")
+        var drivingLicenseNumber by remember(DriverProfileManager.drivingLicenseNumber) {
+            mutableStateOf(DriverProfileManager.drivingLicenseNumber ?: "")
         }
-        var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
+        var frontLicenceUri by remember(DriverProfileManager.frontLicenceUri) {
+            mutableStateOf(DriverProfileManager.frontLicenceUri)
         }
-        var backLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri)
+        var backLicenceUri by remember(DriverProfileManager.backLicenceUri) {
+            mutableStateOf(DriverProfileManager.backLicenceUri)
         }
         var selectedFrontLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
         var selectedBackLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
@@ -156,11 +160,11 @@ data class ProfileScreen(
             }
         )
 
-        var vehicles by remember(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles)
+        var vehicles by remember(DriverProfileManager.vehicles) {
+            mutableStateOf(DriverProfileManager.vehicles)
         }
-        var avatarUrl by remember(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage) {
-            mutableStateOf<String?>(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage)
+        var avatarUrl by remember(DriverProfileManager.profileImage) {
+            mutableStateOf<String?>(DriverProfileManager.profileImage)
         }
         var selectedProfileImage by remember { mutableStateOf<ProfileImageData?>(null) }
         val photoPickerLauncher = rememberPhotoPickerLauncher(
@@ -177,17 +181,17 @@ data class ProfileScreen(
                 }
             }
         )
-        var isDriver by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver)
+        var isDriver by remember(DriverProfileManager.isDriver) {
+            mutableStateOf(DriverProfileManager.isDriver)
         }
-        var avgRating by remember(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating)
+        var avgRating by remember(DriverProfileManager.avgRating) {
+            mutableStateOf(DriverProfileManager.avgRating)
         }
-        var totalCompletedRides by remember(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides)
+        var totalCompletedRides by remember(DriverProfileManager.totalCompletedRides) {
+            mutableStateOf(DriverProfileManager.totalCompletedRides)
         }
-        var isDriverVerified by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified)
+        var isDriverVerified by remember(DriverProfileManager.isVerified) {
+            mutableStateOf(DriverProfileManager.isVerified)
         }
         var memberSince by remember { mutableStateOf("Member since 2026") }
         var isLoadingProfile by remember { mutableStateOf(false) }
@@ -201,8 +205,8 @@ data class ProfileScreen(
             .ifBlank { "U" }
 
         fun loadProfile(force: Boolean = false) {
-            val hasData = com.juko.app.feature.profile.domain.DriverProfileManager.fullName.isNotBlank() ||
-                    com.juko.app.feature.profile.domain.DriverProfileManager.email.isNotBlank()
+            val hasData = DriverProfileManager.fullName.isNotBlank() ||
+                    DriverProfileManager.email.isNotBlank()
             if (!hasData) {
                 isLoadingProfile = true
             }
@@ -219,7 +223,7 @@ data class ProfileScreen(
                         }
                         avatarUrl = profile.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
                             if (img.startsWith("http://") || img.startsWith("https://")) img
-                            else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                            else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                         }
                         val driver = profile.driverDetail
                         if (driver != null) {
@@ -228,11 +232,11 @@ data class ProfileScreen(
                             drivingLicenseNumber = driver.drivingLicenseNumber ?: ""
                             frontLicenceUri = driver.drivingLicenseFrontImage?.takeIf { it.isNotBlank() }?.let { img ->
                                 if (img.startsWith("http://") || img.startsWith("https://")) img
-                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                             }
                             backLicenceUri = driver.drivingLicenseBackImage?.takeIf { it.isNotBlank() }?.let { img ->
                                 if (img.startsWith("http://") || img.startsWith("https://")) img
-                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                             }
                             isDriverVerified = driver.isVerified
                             avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
@@ -248,10 +252,10 @@ data class ProfileScreen(
                             totalCompletedRides = 0
                         }
                         val mappedVehicles = profile.driverVehicles.map { vDto ->
-                            val existing = com.juko.app.feature.profile.domain.DriverProfileManager.vehicles.find {
+                            val existing = DriverProfileManager.vehicles.find {
                                 it.id == vDto.id?.toString() || it.plateNumber == vDto.plateNumber
                             }
-                            val domain = vDto.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                            val domain = vDto.toDomain(AppConfig.baseUrl)
                             if (domain.photos.isNotEmpty() || domain.imageUrl != null) {
                                 domain
                             } else if (existing != null && (existing.photos.isNotEmpty() || existing.imageUrl != null)) {
@@ -261,7 +265,7 @@ data class ProfileScreen(
                             }
                         }
                         vehicles = mappedVehicles
-                        com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = mappedVehicles
+                        DriverProfileManager.vehicles = mappedVehicles
 
                         // Auto-fetch full vehicle details including images for any vehicle lacking images
                         mappedVehicles.forEach { veh ->
@@ -269,7 +273,7 @@ data class ProfileScreen(
                             if (vId != null && (veh.imageUrl == null || veh.photos.isEmpty())) {
                                 coroutineScope.launch {
                                     getDriverVehicleUseCase(vId).onSuccess { fullVehicle ->
-                                        val fullDomain = fullVehicle.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                                        val fullDomain = fullVehicle.toDomain(AppConfig.baseUrl)
                                         if (fullDomain.photos.isNotEmpty() || fullDomain.imageUrl != null) {
                                             vehicles = vehicles.map {
                                                 if (it.id == veh.id) it.copy(
@@ -277,7 +281,7 @@ data class ProfileScreen(
                                                     imageUrl = fullDomain.imageUrl
                                                 ) else it
                                             }
-                                            com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                            DriverProfileManager.vehicles = vehicles
                                         }
                                     }
                                 }
@@ -787,7 +791,7 @@ data class ProfileScreen(
                                 onRemove = { 
                                     frontLicenceUri = null
                                     selectedFrontLicenceImage = null
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = null
+                                    DriverProfileManager.frontLicenceUri = null
                                     if (isDriver || fromPublishRide) {
                                         frontLicenceError = "Front photo of driving licence is required"
                                     }
@@ -811,7 +815,7 @@ data class ProfileScreen(
                                 onRemove = { 
                                     backLicenceUri = null
                                     selectedBackLicenceImage = null
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = null
+                                    DriverProfileManager.backLicenceUri = null
                                     if (isDriver || fromPublishRide) {
                                         backLicenceError = "Back photo of driving licence is required"
                                     }
@@ -847,7 +851,7 @@ data class ProfileScreen(
                                         navigator.push(
                                             AddVehicleScreen(existingVehicle = null) { newVehicle ->
                                                 vehicles = listOf(newVehicle)
-                                                com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                                DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Added ${newVehicle.model}")
                                                 }
@@ -877,7 +881,7 @@ data class ProfileScreen(
                                         navigator.push(
                                             AddVehicleScreen(existingVehicle = null) { newVehicle ->
                                                 vehicles = listOf(newVehicle)
-                                                com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                                DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Added ${newVehicle.model}")
                                                 }
@@ -916,7 +920,7 @@ data class ProfileScreen(
                                             navigator.push(
                                                 AddVehicleScreen(existingVehicle = vehicle) { updatedVehicle ->
                                                     vehicles = vehicles.map { if (it.id == updatedVehicle.id) updatedVehicle else it }
-                                                    com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                                    DriverProfileManager.vehicles = vehicles
                                                     coroutineScope.launch {
                                                         snackbarHostState.showSnackbar("Updated ${updatedVehicle.model}")
                                                     }
@@ -1009,7 +1013,7 @@ data class ProfileScreen(
 
                                 val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
                                     if (img.startsWith("http://") || img.startsWith("https://")) img
-                                    else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                    else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                                 }
                                 if (resolvedImage != null) {
                                     avatarUrl = resolvedImage
@@ -1051,24 +1055,24 @@ data class ProfileScreen(
                                         if (!driverData.drivingLicenseFrontImage.isNullOrBlank()) {
                                             frontLicenceUri = driverData.drivingLicenseFrontImage.let { img ->
                                                 if (img.startsWith("http://") || img.startsWith("https://")) img
-                                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                                             }
                                         }
                                         if (!driverData.drivingLicenseBackImage.isNullOrBlank()) {
                                             backLicenceUri = driverData.drivingLicenseBackImage.let { img ->
                                                 if (img.startsWith("http://") || img.startsWith("https://")) img
-                                                else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                                             }
                                         }
                                         isDriverVerified = driverData.isVerified
 
                                         // Persist driver-specific local states
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.isDriver = true
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId = driverDetailId
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.drivingLicenseNumber = drivingLicenseNumber
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                        DriverProfileManager.isDriver = true
+                                        DriverProfileManager.driverDetailId = driverDetailId
+                                        DriverProfileManager.drivingLicenseNumber = drivingLicenseNumber
+                                        DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                        DriverProfileManager.backLicenceUri = backLicenceUri
+                                        DriverProfileManager.vehicles = vehicles
 
                                         if (fromPublishRide && navigator.canPop) {
                                             navigator.pop()
@@ -1082,9 +1086,9 @@ data class ProfileScreen(
                                 } else {
                                     isSavingProfile = false
                                     // Also persist driver-specific local states
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                    DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                    DriverProfileManager.backLicenceUri = backLicenceUri
+                                    DriverProfileManager.vehicles = vehicles
 
                                     if (fromPublishRide && navigator.canPop) {
                                         navigator.pop()
@@ -1312,7 +1316,7 @@ data class ProfileScreen(
                                     vehicleToDelete = null
                                     result.onSuccess {
                                         vehicles = vehicles.filter { it.id != toDelete.id }
-                                        com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                        DriverProfileManager.vehicles = vehicles
                                         snackbarHostState.showSnackbar("Vehicle deleted successfully")
                                     }.onFailure { err ->
                                         snackbarHostState.showSnackbar(err.message ?: "Failed to delete vehicle")
@@ -1320,7 +1324,7 @@ data class ProfileScreen(
                                 }
                             } else {
                                 vehicles = vehicles.filter { it.id != toDelete.id }
-                                com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                DriverProfileManager.vehicles = vehicles
                                 vehicleToDelete = null
                                 coroutineScope.launch {
                                     snackbarHostState.showSnackbar("Vehicle removed")
@@ -1523,11 +1527,11 @@ private fun VehicleCard(
                     val trimmed = url.trim()
                     if (trimmed.contains("localhost:8000") || trimmed.contains("127.0.0.1:8000")) {
                         val path = trimmed.substringAfter(":8000")
-                        "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+                        "${AppConfig.baseUrl.trimEnd('/')}/${path.trimStart('/')}"
                     } else if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("content://") || trimmed.startsWith("file://")) {
                         trimmed
                     } else {
-                        "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${trimmed.trimStart('/')}"
+                        "${AppConfig.baseUrl.trimEnd('/')}/${trimmed.trimStart('/')}"
                     }
                 }
 
