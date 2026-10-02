@@ -7,6 +7,7 @@ import com.juko.app.core.network.createJson
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.feature.profile.data.repository.ProfileRepositoryImpl
 import com.juko.app.feature.profile.domain.DriverProfileManager
+import com.juko.app.feature.profile.presentation.VehicleItem
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -883,5 +884,46 @@ class ProfileRepositoryTest {
         // Verify sync with DriverProfileManager.vehicles
         assertEquals(1, DriverProfileManager.vehicles.size)
         assertEquals("KA01AB1234", DriverProfileManager.vehicles.first().plateNumber)
+    }
+
+    @Test
+    fun driverProfileManagerRequiresBothFrontAndBackLicencePhotos() {
+        DriverProfileManager.reset()
+        DriverProfileManager.fullName = "Test Driver"
+        DriverProfileManager.phoneNumber = "9876543210"
+        DriverProfileManager.vehicles = listOf(
+            VehicleItem(id = "1", model = "Corolla", plateNumber = "DL-01-AB-1234", seatingCapacity = 4)
+        )
+
+        // Neither licence photo present
+        DriverProfileManager.frontLicenceUri = null
+        DriverProfileManager.backLicenceUri = null
+        var missing = DriverProfileManager.getMissingRequirements()
+        assertTrue(missing.contains("Driving Licence Front Photo"))
+        assertTrue(missing.contains("Driving Licence Back Photo"))
+        assertFalse(DriverProfileManager.isProfileCompleteForPublishing())
+
+        // Only front licence photo present
+        DriverProfileManager.frontLicenceUri = "https://example.com/front.jpg"
+        DriverProfileManager.backLicenceUri = null
+        missing = DriverProfileManager.getMissingRequirements()
+        assertFalse(missing.contains("Driving Licence Front Photo"))
+        assertTrue(missing.contains("Driving Licence Back Photo"))
+        assertFalse(DriverProfileManager.isProfileCompleteForPublishing())
+
+        // Only back licence photo present
+        DriverProfileManager.frontLicenceUri = null
+        DriverProfileManager.backLicenceUri = "https://example.com/back.jpg"
+        missing = DriverProfileManager.getMissingRequirements()
+        assertTrue(missing.contains("Driving Licence Front Photo"))
+        assertFalse(missing.contains("Driving Licence Back Photo"))
+        assertFalse(DriverProfileManager.isProfileCompleteForPublishing())
+
+        // Both front and back licence photos present
+        DriverProfileManager.frontLicenceUri = "https://example.com/front.jpg"
+        DriverProfileManager.backLicenceUri = "https://example.com/back.jpg"
+        missing = DriverProfileManager.getMissingRequirements()
+        assertTrue(missing.isEmpty())
+        assertTrue(DriverProfileManager.isProfileCompleteForPublishing())
     }
 }

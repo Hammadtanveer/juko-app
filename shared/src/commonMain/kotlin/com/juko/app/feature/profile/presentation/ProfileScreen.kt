@@ -121,11 +121,14 @@ data class ProfileScreen(
         }
         var selectedFrontLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
         var selectedBackLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
+        var frontLicenceError by remember { mutableStateOf<String?>(null) }
+        var backLicenceError by remember { mutableStateOf<String?>(null) }
 
         val frontLicencePickerLauncher = rememberPhotoPickerLauncher(
             onImagePicked = { picked ->
                 frontLicenceUri = picked.displayUri
                 selectedFrontLicenceImage = picked.imageData
+                frontLicenceError = null
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("Front licence photo selected!")
                 }
@@ -141,6 +144,7 @@ data class ProfileScreen(
             onImagePicked = { picked ->
                 backLicenceUri = picked.displayUri
                 selectedBackLicenceImage = picked.imageData
+                backLicenceError = null
                 coroutineScope.launch {
                     snackbarHostState.showSnackbar("Back licence photo selected!")
                 }
@@ -770,12 +774,23 @@ data class ProfileScreen(
                             LicenceUploadCard(
                                 label = "Driver Licence — Front",
                                 imageUri = frontLicenceUri,
-                                onUploadClick = { frontLicencePickerLauncher() },
-                                onRetake = { frontLicencePickerLauncher() },
+                                isRequired = true,
+                                errorMessage = frontLicenceError,
+                                onUploadClick = { 
+                                    frontLicenceError = null
+                                    frontLicencePickerLauncher() 
+                                },
+                                onRetake = { 
+                                    frontLicenceError = null
+                                    frontLicencePickerLauncher() 
+                                },
                                 onRemove = { 
                                     frontLicenceUri = null
                                     selectedFrontLicenceImage = null
                                     com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = null
+                                    if (isDriver || fromPublishRide) {
+                                        frontLicenceError = "Front photo of driving licence is required"
+                                    }
                                 }
                             )
 
@@ -783,12 +798,23 @@ data class ProfileScreen(
                             LicenceUploadCard(
                                 label = "Driver Licence — Back",
                                 imageUri = backLicenceUri,
-                                onUploadClick = { backLicencePickerLauncher() },
-                                onRetake = { backLicencePickerLauncher() },
+                                isRequired = true,
+                                errorMessage = backLicenceError,
+                                onUploadClick = { 
+                                    backLicenceError = null
+                                    backLicencePickerLauncher() 
+                                },
+                                onRetake = { 
+                                    backLicenceError = null
+                                    backLicencePickerLauncher() 
+                                },
                                 onRemove = { 
                                     backLicenceUri = null
                                     selectedBackLicenceImage = null
                                     com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = null
+                                    if (isDriver || fromPublishRide) {
+                                        backLicenceError = "Back photo of driving licence is required"
+                                    }
                                 }
                             )
                         }
@@ -926,6 +952,32 @@ data class ProfileScreen(
                                     snackbarHostState.showSnackbar("Please enter a valid 10-digit phone number")
                                 }
                                 return@JukoButton
+                            }
+
+                            // Validate Driver Licence photos (Both Front and Back are mandatory)
+                            val hasDriverDetails = isDriver || fromPublishRide ||
+                                    drivingLicenseNumber.isNotBlank() ||
+                                    selectedFrontLicenceImage != null ||
+                                    selectedBackLicenceImage != null ||
+                                    !frontLicenceUri.isNullOrBlank() ||
+                                    !backLicenceUri.isNullOrBlank()
+
+                            if (hasDriverDetails) {
+                                val hasFront = selectedFrontLicenceImage != null || !frontLicenceUri.isNullOrBlank()
+                                val hasBack = selectedBackLicenceImage != null || !backLicenceUri.isNullOrBlank()
+                                if (!hasFront || !hasBack) {
+                                    frontLicenceError = if (!hasFront) "Front photo of driving licence is required" else null
+                                    backLicenceError = if (!hasBack) "Back photo of driving licence is required" else null
+                                    coroutineScope.launch {
+                                        val msg = when {
+                                            !hasFront && !hasBack -> "Both Front and Back photos of your Driving Licence are required."
+                                            !hasFront -> "Front photo of your Driving Licence is required."
+                                            else -> "Back photo of your Driving Licence is required."
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                    return@JukoButton
+                                }
                             }
 
 
@@ -1306,25 +1358,41 @@ data class ProfileScreen(
 private fun LicenceUploadCard(
     label: String,
     imageUri: String?,
+    isRequired: Boolean = false,
+    errorMessage: String? = null,
     onUploadClick: () -> Unit,
     onRetake: () -> Unit,
     onRemove: () -> Unit
 ) {
     val spacing = LocalSpacing.current
+    val hasError = errorMessage != null && imageUri.isNullOrBlank()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = Color.White,
         shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, if (hasError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else Color(0xFFE8EDFF))
     ) {
         Column(modifier = Modifier.padding(spacing.md), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF737685),
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasError) MaterialTheme.colorScheme.error else Color(0xFF737685),
+                    fontWeight = FontWeight.Bold
+                )
+                if (isRequired) {
+                    Text(
+                        text = "*",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
 
             if (imageUri.isNullOrBlank()) {
                 // Dashed Upload Box
@@ -1333,13 +1401,16 @@ private fun LicenceUploadCard(
                         .fillMaxWidth()
                         .height(110.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFF1F3FF))
+                        .background(if (hasError) Color(0xFFFFF0F0) else Color(0xFFF1F3FF))
                         .drawBehind {
                             val stroke = Stroke(
                                 width = 2.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
                             )
-                            drawRoundRect(color = Color(0xFFC3C6D6), style = stroke)
+                            drawRoundRect(
+                                color = if (hasError) Color(0xFFBA1A1A) else Color(0xFFC3C6D6),
+                                style = stroke
+                            )
                         }
                         .clickable { onUploadClick() },
                     contentAlignment = Alignment.Center
@@ -1351,16 +1422,25 @@ private fun LicenceUploadCard(
                         Icon(
                             Icons.Outlined.AddAPhoto,
                             contentDescription = null,
-                            tint = Color(0xFF737685),
+                            tint = if (hasError) Color(0xFFBA1A1A) else Color(0xFF737685),
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
-                            text = "Upload / take photo",
+                            text = if (hasError) "Photo required — Tap to upload" else "Upload / take photo",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF737685),
+                            color = if (hasError) Color(0xFFBA1A1A) else Color(0xFF737685),
                             fontWeight = FontWeight.Medium
                         )
                     }
+                }
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                    )
                 }
             } else {
                 // Uploaded Preview with Actions

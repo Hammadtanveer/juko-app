@@ -31,7 +31,8 @@ fun ProfileIncompleteDialog(
     val manager = DriverProfileManager
 
     val isPhoneValid = manager.phoneNumber.length == 10
-    val isLicenceValid = manager.frontLicenceUri != null || manager.backLicenceUri != null
+    val isFrontLicenceValid = !manager.frontLicenceUri.isNullOrBlank()
+    val isBackLicenceValid = !manager.backLicenceUri.isNullOrBlank()
     val isVehicleValid = manager.vehicles.isNotEmpty()
 
     AlertDialog(
@@ -86,8 +87,12 @@ fun ProfileIncompleteDialog(
                             isComplete = isPhoneValid
                         )
                         RequirementItem(
-                            title = "Driver Licence Photo",
-                            isComplete = isLicenceValid
+                            title = "Driver Licence Front Photo",
+                            isComplete = isFrontLicenceValid
+                        )
+                        RequirementItem(
+                            title = "Driver Licence Back Photo",
+                            isComplete = isBackLicenceValid
                         )
                         RequirementItem(
                             title = "Registered Vehicle Details",

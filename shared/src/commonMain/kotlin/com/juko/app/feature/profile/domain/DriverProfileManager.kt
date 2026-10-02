@@ -40,8 +40,11 @@ object DriverProfileManager {
         if (phoneNumber.length != 10) {
             missing.add("10-Digit Verified Phone Number")
         }
-        if (frontLicenceUri == null && backLicenceUri == null) {
-            missing.add("Driver Licence Photo")
+        if (frontLicenceUri.isNullOrBlank()) {
+            missing.add("Driving Licence Front Photo")
+        }
+        if (backLicenceUri.isNullOrBlank()) {
+            missing.add("Driving Licence Back Photo")
         }
         if (vehicles.isEmpty()) {
             missing.add("At least 1 Registered Vehicle")
@@ -50,7 +53,7 @@ object DriverProfileManager {
     }
 
     fun isProfileCompleteForPublishing(): Boolean {
-        return (isDriver || driverDetailId != null || frontLicenceUri != null || backLicenceUri != null) && getMissingRequirements().isEmpty()
+        return (isDriver || driverDetailId != null || !frontLicenceUri.isNullOrBlank() || !backLicenceUri.isNullOrBlank()) && getMissingRequirements().isEmpty()
     }
 
     fun reset() {
