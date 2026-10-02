@@ -611,9 +611,6 @@ class ProfileRepositoryImpl(
                     put("seats_capacity", seatsCapacity)
                     put("name", name.trim())
                     put("has_roof_rack", hasRoofRack)
-                    if (images.isNotEmpty()) {
-                        put("images", JsonArray(images.map { JsonPrimitive(it) }))
-                    }
                 }
                 println("[ProfileAPI] Request Body: $jsonBody")
 
@@ -765,9 +762,6 @@ class ProfileRepositoryImpl(
                     put("seats_capacity", seatsCapacity)
                     put("name", name.trim())
                     put("has_roof_rack", hasRoofRack)
-                    if (images.isNotEmpty()) {
-                        put("images", JsonArray(images.map { JsonPrimitive(it) }))
-                    }
                 }
                 println("[ProfileAPI] Request Body: $jsonBody")
 
