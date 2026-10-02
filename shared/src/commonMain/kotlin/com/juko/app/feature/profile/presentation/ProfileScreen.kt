@@ -1419,7 +1419,25 @@ private fun VehicleCard(
                     )
                 }
 
-                // Delete Action (isolated on the photo)
+                // Edit Action (top-left)
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.9f))
+                ) {
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = "Edit Vehicle",
+                        tint = Color(0xFF0052CC),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                // Delete Action (top-right)
                 IconButton(
                     onClick = onDeleteClick,
                     modifier = Modifier
@@ -1438,34 +1456,14 @@ private fun VehicleCard(
                 }
             }
 
-            // Vehicle Title & Edit Button on the right side
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = vehicle.model,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onEditClick,
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFF0F4FF))
-                ) {
-                    Icon(
-                        Icons.Outlined.Edit,
-                        contentDescription = "Edit Vehicle",
-                        tint = Color(0xFF0052CC),
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
+            // Vehicle Title
+            Text(
+                text = vehicle.model,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
