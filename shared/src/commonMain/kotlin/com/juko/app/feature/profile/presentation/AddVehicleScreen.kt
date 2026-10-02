@@ -673,10 +673,11 @@ data class AddVehicleScreen(
                                 )
                                 isSaving = false
                                 result.onSuccess { createdDto ->
-                                    val item = createdDto.toDomain().copy(
+                                    val domain = createdDto.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                                    val item = domain.copy(
                                         brand = selectedBrand,
-                                        photos = photos,
-                                        imageUrl = photos.firstOrNull()
+                                        photos = if (domain.photos.isNotEmpty()) domain.photos else photos,
+                                        imageUrl = domain.imageUrl ?: photos.firstOrNull()
                                     )
                                     onVehicleSaved(item)
                                     navigator.pop()

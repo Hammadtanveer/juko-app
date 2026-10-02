@@ -636,7 +636,12 @@ class ProfileRepositoryImpl(
                 val vehicleData = detailResponse.data
 
                 if (vehicleData != null) {
-                    val newVehicleItem = vehicleData.toDomain()
+                    val domainItem = vehicleData.toDomain(appConfig.baseUrl)
+                    val newVehicleItem = if (domainItem.photos.isEmpty() && images.isNotEmpty()) {
+                        domainItem.copy(photos = images, imageUrl = images.firstOrNull())
+                    } else {
+                        domainItem
+                    }
                     // Sync DriverProfileManager.vehicles
                     val currentVehicles = DriverProfileManager.vehicles.toMutableList()
                     val existingIndex = currentVehicles.indexOfFirst { it.id == newVehicleItem.id || it.plateNumber == newVehicleItem.plateNumber }
@@ -787,7 +792,12 @@ class ProfileRepositoryImpl(
                 val vehicleData = detailResponse.data
 
                 if (vehicleData != null) {
-                    val updatedVehicleItem = vehicleData.toDomain(appConfig.baseUrl)
+                    val domainItem = vehicleData.toDomain(appConfig.baseUrl)
+                    val updatedVehicleItem = if (domainItem.photos.isEmpty() && images.isNotEmpty()) {
+                        domainItem.copy(photos = images, imageUrl = images.firstOrNull())
+                    } else {
+                        domainItem
+                    }
                     // Sync DriverProfileManager.vehicles
                     val currentVehicles = DriverProfileManager.vehicles.toMutableList()
                     val existingIndex = currentVehicles.indexOfFirst { it.id == updatedVehicleItem.id || it.plateNumber == updatedVehicleItem.plateNumber }

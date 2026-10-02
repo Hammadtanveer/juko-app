@@ -182,10 +182,17 @@ fun DriverVehicleDto.toDomain(baseUrl: String? = null): VehicleItem {
     val parts = name.trim().split(" ", limit = 2)
     val brand = parts.firstOrNull().orEmpty()
     val model = if (parts.size > 1) parts[1] else name
+    val effectiveBaseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: com.juko.app.core.config.AppConfig.baseUrl
     val resolvedPhotos = images.map { img ->
-        val raw = img.image
-        if (raw.startsWith("http://") || raw.startsWith("https://") || baseUrl.isNullOrBlank()) raw
-        else "${baseUrl.trimEnd('/')}/${raw.trimStart('/')}"
+        val raw = img.image.trim()
+        if (raw.contains("localhost:8000") || raw.contains("127.0.0.1:8000")) {
+            val path = raw.substringAfter(":8000")
+            "${effectiveBaseUrl.trimEnd('/')}/${path.trimStart('/')}"
+        } else if (raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("file://") || raw.startsWith("content://")) {
+            raw
+        } else {
+            "${effectiveBaseUrl.trimEnd('/')}/${raw.trimStart('/')}"
+        }
     }
     return VehicleItem(
         id = id?.toString() ?: uuid ?: "veh_${plateNumber}",

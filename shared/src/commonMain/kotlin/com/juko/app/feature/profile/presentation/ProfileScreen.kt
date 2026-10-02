@@ -84,6 +84,7 @@ data class ProfileScreen(
         val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
         val updateDriverDetailsUseCase = koinInject<UpdateDriverDetailsUseCase>()
         val deleteDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase>()
+        val getDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
         val logoutUseCase = koinInject<LogoutUseCase>()
         val profileRepository = koinInject<ProfileRepository>()
@@ -242,7 +243,42 @@ data class ProfileScreen(
                             avgRating = "0.0"
                             totalCompletedRides = 0
                         }
-                        vehicles = profile.driverVehicles.map { it.toDomain() }
+                        val mappedVehicles = profile.driverVehicles.map { vDto ->
+                            val existing = com.juko.app.feature.profile.domain.DriverProfileManager.vehicles.find {
+                                it.id == vDto.id?.toString() || it.plateNumber == vDto.plateNumber
+                            }
+                            val domain = vDto.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                            if (domain.photos.isNotEmpty() || domain.imageUrl != null) {
+                                domain
+                            } else if (existing != null && (existing.photos.isNotEmpty() || existing.imageUrl != null)) {
+                                domain.copy(photos = existing.photos, imageUrl = existing.imageUrl)
+                            } else {
+                                domain
+                            }
+                        }
+                        vehicles = mappedVehicles
+                        com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = mappedVehicles
+
+                        // Auto-fetch full vehicle details including images for any vehicle lacking images
+                        mappedVehicles.forEach { veh ->
+                            val vId = veh.id.toIntOrNull()
+                            if (vId != null && (veh.imageUrl == null || veh.photos.isEmpty())) {
+                                coroutineScope.launch {
+                                    getDriverVehicleUseCase(vId).onSuccess { fullVehicle ->
+                                        val fullDomain = fullVehicle.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                                        if (fullDomain.photos.isNotEmpty() || fullDomain.imageUrl != null) {
+                                            vehicles = vehicles.map {
+                                                if (it.id == veh.id) it.copy(
+                                                    photos = fullDomain.photos,
+                                                    imageUrl = fullDomain.imageUrl
+                                                ) else it
+                                            }
+                                            com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (!profile.dateCreated.isNullOrBlank()) {
                             val year = profile.dateCreated.take(4)
                             memberSince = "Member since $year"
@@ -1402,10 +1438,22 @@ private fun VehicleCard(
                     .background(Color(0xFFF1F3FF)),
                 contentAlignment = Alignment.Center
             ) {
-                val photoUrl = vehicle.imageUrl?.takeIf { it.isNotBlank() } ?: vehicle.photos.firstOrNull()?.takeIf { it.isNotBlank() }
-                if (photoUrl != null) {
+                val rawPhotoUrl = vehicle.imageUrl?.takeIf { it.isNotBlank() } ?: vehicle.photos.firstOrNull()?.takeIf { it.isNotBlank() }
+                val resolvedPhotoUrl = rawPhotoUrl?.let { url ->
+                    val trimmed = url.trim()
+                    if (trimmed.contains("localhost:8000") || trimmed.contains("127.0.0.1:8000")) {
+                        val path = trimmed.substringAfter(":8000")
+                        "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+                    } else if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("content://") || trimmed.startsWith("file://")) {
+                        trimmed
+                    } else {
+                        "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${trimmed.trimStart('/')}"
+                    }
+                }
+
+                if (!resolvedPhotoUrl.isNullOrBlank()) {
                     AsyncImage(
-                        model = photoUrl,
+                        model = resolvedPhotoUrl,
                         contentDescription = vehicle.model,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
