@@ -243,6 +243,20 @@ object RideStateManager {
     }
 
     /**
+     * Inserts or replaces a published ride model in the reactive StateFlow.
+     */
+    fun addOrUpdatePublishedRide(ride: PublishedRideModel) {
+        _publishedRides.update { list ->
+            val existingIndex = list.indexOfFirst { it.id == ride.id }
+            if (existingIndex >= 0) {
+                list.toMutableList().apply { set(existingIndex, ride) }
+            } else {
+                listOf(ride) + list
+            }
+        }
+    }
+
+    /**
      * Retrieve a customer booking by ID.
      */
     fun getBookingById(bookingId: String): CustomerBookingModel? {

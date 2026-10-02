@@ -399,3 +399,139 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
     )
 }
 
+// -------------------------------------------------------------
+// POST /v1/rides/create/ Request & Response DTOs (Swagger spec)
+// -------------------------------------------------------------
+
+@Serializable
+data class CreateRideSeatOptionInputDto(
+    @SerialName("seat_type") val seatType: Int,
+    @SerialName("additional_price") val additionalPrice: String
+)
+
+@Serializable
+data class CreateRideStopInputDto(
+    @SerialName("location") val location: String,
+    @SerialName("latitude") val latitude: String,
+    @SerialName("longitude") val longitude: String,
+    @SerialName("sequence") val sequence: Int,
+    @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
+    @SerialName("price_per_seat") val pricePerSeat: Int
+)
+
+@Serializable
+data class CreateRideDetailInputDto(
+    @SerialName("source") val source: String,
+    @SerialName("destination") val destination: String,
+    @SerialName("start_time") val startTime: String,
+    @SerialName("end_time") val endTime: String,
+    @SerialName("total_offer_seats") val totalOfferSeats: Int,
+    @SerialName("price_per_seat") val pricePerSeat: String,
+    @SerialName("allow_full_vehicle") val allowFullVehicle: Boolean = false,
+    @SerialName("whole_car_price") val wholeCarPrice: String? = null,
+    @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false,
+    @SerialName("pickup_latitude") val pickupLatitude: String,
+    @SerialName("pickup_longitude") val pickupLongitude: String,
+    @SerialName("destination_latitude") val destinationLatitude: String,
+    @SerialName("destination_longitude") val destinationLongitude: String,
+    @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
+    @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList(),
+    @SerialName("has_roof_rack") val hasRoofRack: Boolean = false
+)
+
+@Serializable
+data class RideSeatOptionResponseDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("seat_type") val seatType: Int? = null,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("additional_price") val additionalPrice: String? = null,
+    @SerialName("ride") val ride: Int? = null
+)
+
+@Serializable
+data class RideStopResponseDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("source_point") val sourcePoint: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("location") val location: String? = null,
+    @SerialName("sequence") val sequence: Int? = null,
+    @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
+    @SerialName("price_per_seat") val pricePerSeat: Int? = null,
+    @SerialName("ride") val ride: Int? = null
+)
+
+@Serializable
+data class CreateRideDetailOutputDto(
+    @SerialName("id") val id: Int = 0,
+    @SerialName("driver") val driver: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("vehicle") val vehicle: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("source") val source: String = "",
+    @SerialName("destination") val destination: String = "",
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("price_per_seat") val pricePerSeat: String? = null,
+    @SerialName("available_seats") val availableSeats: Int = 0,
+    @SerialName("allow_full_vehicle") val allowFullVehicle: Boolean = false,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("whole_car_price") val wholeCarPrice: String? = null,
+    @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false,
+    @SerialName("source_point") val sourcePoint: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("destination_point") val destinationPoint: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("additional_data") val additionalData: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
+    @SerialName("stops") val stops: List<RideStopResponseDto> = emptyList()
+)
+
+@Serializable
+data class CreateRideApiResponseDto(
+    @SerialName("data") val data: CreateRideDetailOutputDto? = null,
+    @SerialName("errors") val errors: kotlinx.serialization.json.JsonElement? = null
+)
+
+fun CreateRideDetailOutputDto.toPublishedRideModel(
+    vehicleNameFallback: String = "Car",
+    driverNameFallback: String = "Driver"
+): PublishedRideModel {
+    val departureDisplay = formatIsoDisplayTime(startTime)
+    val durMinutes = calculateIsoDurationMinutes(startTime, endTime)
+    val priceInt = pricePerSeat?.toDoubleOrNull()?.toInt()
+        ?: pricePerSeat?.toIntOrNull()
+        ?: 0
+    val stopNames = stops.mapNotNull { it.location?.ifBlank { null } }
+
+    val routeLocs = buildList {
+        add(RouteLocation(id = "start", name = source, order = 0, isSource = true))
+        stopNames.forEachIndexed { index, stop ->
+            add(RouteLocation(id = "stop_$index", name = stop, order = index + 1))
+        }
+        add(RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
+    }
+
+    return PublishedRideModel(
+        id = id.toString(),
+        origin = source,
+        destination = destination,
+        intermediateStops = stopNames,
+        dateTime = startTime ?: "",
+        departureTime = departureDisplay.ifBlank { "08:00 AM" },
+        departureDate = "Today",
+        status = "Active",
+        filledSeats = 0,
+        totalSeats = availableSeats,
+        pricePerSeat = priceInt,
+        vehicleName = vehicleNameFallback,
+        driverName = driverNameFallback,
+        driverAvatar = null,
+        driverRating = 5.0,
+        routeLocations = routeLocs,
+        destinationPrices = stops.associate { (it.location ?: "") to (it.pricePerSeat ?: priceInt) },
+        passengersList = emptyList(),
+        isDriverVerified = true,
+        departureDistanceKm = 0.5,
+        arrivalDistanceKm = 0.5,
+        durationMinutes = durMinutes
+    )
+}
+
