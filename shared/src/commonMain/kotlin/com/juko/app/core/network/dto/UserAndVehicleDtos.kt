@@ -147,6 +147,14 @@ data class CreateDriverVehicleResponseDto(
 )
 
 @Serializable
+data class DriverVehicleImageDto(
+    @SerialName("id") val id: Int? = null,
+    @SerialName("uuid") val uuid: String? = null,
+    @SerialName("image") val image: String,
+    @SerialName("vehicle") val vehicle: Int? = null
+)
+
+@Serializable
 data class DriverVehicleDto(
     @SerialName("id") val id: Int? = null,
     @SerialName("uuid") val uuid: String? = null,
@@ -154,21 +162,33 @@ data class DriverVehicleDto(
     @SerialName("seats_capacity") val seatsCapacity: Int = 4,
     @SerialName("name") val name: String,
     @SerialName("has_roof_rack") val hasRoofRack: Boolean = false,
-    @SerialName("driver") val driver: Int? = null
+    @SerialName("driver") val driver: Int? = null,
+    @SerialName("images") val images: List<DriverVehicleImageDto> = emptyList()
 )
 
-fun DriverVehicleDto.toDomain(): VehicleItem {
+@Serializable
+data class RetrieveVehicleDetailResponseDto(
+    @SerialName("data") val data: DriverVehicleDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+fun DriverVehicleDto.toDomain(baseUrl: String? = null): VehicleItem {
     val parts = name.trim().split(" ", limit = 2)
     val brand = parts.firstOrNull().orEmpty()
     val model = if (parts.size > 1) parts[1] else name
+    val resolvedPhotos = images.map { img ->
+        val raw = img.image
+        if (raw.startsWith("http://") || raw.startsWith("https://") || baseUrl.isNullOrBlank()) raw
+        else "${baseUrl.trimEnd('/')}/${raw.trimStart('/')}"
+    }
     return VehicleItem(
-        id = uuid ?: id?.toString() ?: "veh_${plateNumber}",
+        id = id?.toString() ?: uuid ?: "veh_${plateNumber}",
         brand = brand,
         model = model,
         plateNumber = plateNumber,
         seatingCapacity = seatsCapacity,
-        photos = emptyList(),
-        imageUrl = null
+        photos = resolvedPhotos,
+        imageUrl = resolvedPhotos.firstOrNull()
     )
 }
 

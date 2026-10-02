@@ -5,6 +5,7 @@ import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.CreateDriverDetailResponseDto
 import com.juko.app.core.network.dto.CreateDriverVehicleResponseDto
 import com.juko.app.core.network.dto.DriverVehicleDto
+import com.juko.app.core.network.dto.RetrieveVehicleDetailResponseDto
 import com.juko.app.core.network.dto.UpdateDriverDetailResponseDto
 import com.juko.app.core.network.dto.DriverDetailDto
 import com.juko.app.core.network.dto.RetrieveUserResponseDto
@@ -143,7 +144,7 @@ class ProfileRepositoryImpl(
                         DriverProfileManager.backLicenceUri = null
                     }
 
-                    DriverProfileManager.vehicles = userData.driverVehicles.map { it.toDomain() }
+                    DriverProfileManager.vehicles = userData.driverVehicles.map { it.toDomain(appConfig.baseUrl) }
 
                     // Sync with AuthStateManager
                     com.juko.app.core.data.AuthStateManager.setLoggedIn(
@@ -671,6 +672,44 @@ class ProfileRepositoryImpl(
         } catch (e: Exception) {
             println("[ProfileAPI] Create driver vehicle exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to create vehicle"))
+        }
+    }
+
+    override suspend fun getDriverVehicle(vehicleId: Int): Result<DriverVehicleDto> {
+        return try {
+            val token = tokenManager.getAccessToken()
+            println("[ProfileAPI] --> GET ${appConfig.baseUrl}/v1/drivers/vehicle-details/retrieve/$vehicleId/")
+
+            val response = httpClient.get("${appConfig.baseUrl}/v1/drivers/vehicle-details/retrieve/$vehicleId/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+
+            if (response.status.isSuccess()) {
+                val json = Json { ignoreUnknownKeys = true; isLenient = true }
+                val retrieveResponse = json.decodeFromString<RetrieveVehicleDetailResponseDto>(responseText)
+                val vehicleData = retrieveResponse.data
+                if (vehicleData != null) {
+                    Result.success(vehicleData)
+                } else {
+                    Result.failure(Exception("Vehicle details data is empty"))
+                }
+            } else {
+                val errorMsg = parseErrorMessage(response.status, responseText)
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            println("[ProfileAPI] Retrieve vehicle exception: ${e.message}")
+            Result.failure(Exception(e.message ?: "Failed to retrieve vehicle details"))
         }
     }
 

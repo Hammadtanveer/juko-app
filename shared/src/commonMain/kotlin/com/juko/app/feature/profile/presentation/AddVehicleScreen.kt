@@ -50,6 +50,7 @@ data class AddVehicleScreen(
         val primaryBlue = Color(0xFF0052CC)
 
         val createDriverVehicleUseCase = koinInject<CreateDriverVehicleUseCase>()
+        val getDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase>()
         val coroutineScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var isSaving by remember { mutableStateOf(false) }
@@ -100,6 +101,30 @@ data class AddVehicleScreen(
             )
         }
         var pickedPhotosData by remember { mutableStateOf<List<ProfileImageData?>>(emptyList()) }
+
+        LaunchedEffect(existingVehicle?.id) {
+            val vehicleId = existingVehicle?.id?.toIntOrNull()
+            if (vehicleId != null) {
+                val result = getDriverVehicleUseCase(vehicleId)
+                result.onSuccess { fetchedVehicle ->
+                    val domain = fetchedVehicle.toDomain(com.juko.app.core.config.AppConfig.baseUrl)
+                    if (domain.photos.isNotEmpty()) {
+                        photos = domain.photos
+                    }
+                    if (domain.brand.isNotBlank()) {
+                        selectedBrand = domain.brand
+                    }
+                    if (domain.model.isNotBlank()) {
+                        model = domain.model
+                    }
+                    if (domain.plateNumber.isNotBlank()) {
+                        plateNumber = domain.plateNumber
+                    }
+                    seatingCapacity = domain.seatingCapacity
+                    hasRoofRack = fetchedVehicle.hasRoofRack
+                }
+            }
+        }
 
         val photoPickerLauncher = rememberPhotoPickerLauncher(
             onImagePicked = { picked ->

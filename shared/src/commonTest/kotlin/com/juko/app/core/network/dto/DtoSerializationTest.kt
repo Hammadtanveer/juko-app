@@ -152,6 +152,48 @@ class DtoSerializationTest {
     }
 
     @Test
+    fun retrieveVehicleDetailResponseDtoSerialization() {
+        val jsonPayload = """
+            {
+              "data": {
+                "id": 10,
+                "images": [
+                  {
+                    "id": 1,
+                    "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    "image": "/media/vehicles/car.jpg",
+                    "vehicle": 10
+                  }
+                ],
+                "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                "plate_number": "DL 01 AB 1234",
+                "seats_capacity": 4,
+                "name": "Maruti Suzuki Swift",
+                "has_roof_rack": true,
+                "driver": 5
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString<RetrieveVehicleDetailResponseDto>(jsonPayload)
+        assertNotNull(response.data)
+        val vehicle = response.data
+        assertEquals(10, vehicle.id)
+        assertEquals("DL 01 AB 1234", vehicle.plateNumber)
+        assertEquals(4, vehicle.seatsCapacity)
+        assertEquals(1, vehicle.images.size)
+        assertEquals("/media/vehicles/car.jpg", vehicle.images.first().image)
+        assertTrue(vehicle.hasRoofRack)
+
+        val domain = vehicle.toDomain("https://api.juko.app")
+        assertEquals("DL 01 AB 1234", domain.plateNumber)
+        assertEquals("10", domain.id)
+        assertEquals("https://api.juko.app/media/vehicles/car.jpg", domain.photos.first())
+        assertEquals("https://api.juko.app/media/vehicles/car.jpg", domain.imageUrl)
+    }
+
+    @Test
     fun conversationAndChatDtoSerializationAndMapping() {
         val conv = ConversationItem(
             id = "conv_1",
