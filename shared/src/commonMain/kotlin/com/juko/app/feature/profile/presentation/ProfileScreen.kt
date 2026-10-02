@@ -1419,44 +1419,26 @@ private fun VehicleCard(
                     )
                 }
 
-                // Actions: Edit and Delete
-                Row(
+                // Delete Action (isolated on the photo)
+                IconButton(
+                    onClick = onDeleteClick,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.9f))
                 ) {
-                    IconButton(
-                        onClick = onEditClick,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.9f))
-                    ) {
-                        Icon(
-                            Icons.Outlined.Edit,
-                            contentDescription = "Edit Vehicle",
-                            tint = Color(0xFF0052CC),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onDeleteClick,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.9f))
-                    ) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = "Remove Vehicle",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = "Remove Vehicle",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
 
+            // Vehicle Title & Edit Button on the right side
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1469,16 +1451,18 @@ private fun VehicleCard(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
                 )
-                Surface(
-                    color = Color(0xFFF1F3FF),
-                    shape = RoundedCornerShape(4.dp)
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF0F4FF))
                 ) {
-                    Text(
-                        text = "${vehicle.seatingCapacity} Seats",
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0052CC)
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = "Edit Vehicle",
+                        tint = Color(0xFF0052CC),
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
