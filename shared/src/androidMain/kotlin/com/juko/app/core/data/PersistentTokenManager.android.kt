@@ -14,10 +14,12 @@ class AndroidPersistentTokenManager : TokenManager {
 
     private var inMemoryAccess: String? = null
     private var inMemoryRefresh: String? = null
+    private var cachedPrefs: SharedPreferences? = null
 
     private fun getPrefs(): SharedPreferences? {
+        cachedPrefs?.let { return it }
         val context = AndroidPlatformContext.context ?: return null
-        return try {
+        val prefs = try {
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
                 .build()
@@ -38,6 +40,8 @@ class AndroidPersistentTokenManager : TokenManager {
             // Fallback to standard private prefs if Keystore hardware is unavailable in specific test/headless environments
             context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
         }
+        cachedPrefs = prefs
+        return prefs
     }
 
     private fun migrateLegacyPrefsIfNecessary(context: Context, securePrefs: SharedPreferences) {
@@ -50,10 +54,10 @@ class AndroidPersistentTokenManager : TokenManager {
                 val editor = securePrefs.edit()
                 if (legacyAccess != null) editor.putString(KEY_ACCESS_TOKEN, legacyAccess)
                 if (legacyRefresh != null) editor.putString(KEY_REFRESH_TOKEN, legacyRefresh)
-                editor.apply()
+                editor.commit()
 
-                // Clear unencrypted legacy tokens
-                legacyPrefs.edit().clear().apply()
+                // Clear unencrypted legacy tokens synchronously
+                legacyPrefs.edit().clear().commit()
             }
         } catch (_: Throwable) {
             // Non-critical migration failure
@@ -63,13 +67,24 @@ class AndroidPersistentTokenManager : TokenManager {
     override suspend fun saveAccessToken(token: String) {
         inMemoryAccess = token
         val prefs = getPrefs()
-        prefs?.edit()?.putString(KEY_ACCESS_TOKEN, token)?.apply()
+        prefs?.edit()?.putString(KEY_ACCESS_TOKEN, token)?.commit()
+        // Ensure legacy prefs never keep conflicting tokens
+        AndroidPlatformContext.context?.let { ctx ->
+            try {
+                ctx.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+            } catch (_: Throwable) {}
+        }
     }
 
     override suspend fun saveRefreshToken(token: String) {
         inMemoryRefresh = token
         val prefs = getPrefs()
-        prefs?.edit()?.putString(KEY_REFRESH_TOKEN, token)?.apply()
+        prefs?.edit()?.putString(KEY_REFRESH_TOKEN, token)?.commit()
+        AndroidPlatformContext.context?.let { ctx ->
+            try {
+                ctx.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+            } catch (_: Throwable) {}
+        }
     }
 
     override suspend fun getAccessToken(): String? {
@@ -85,8 +100,30 @@ class AndroidPersistentTokenManager : TokenManager {
     override suspend fun clear() {
         inMemoryAccess = null
         inMemoryRefresh = null
-        val prefs = getPrefs()
-        prefs?.edit()?.remove(KEY_ACCESS_TOKEN)?.remove(KEY_REFRESH_TOKEN)?.apply()
+        val context = AndroidPlatformContext.context
+        if (context != null) {
+            // 1. Wipe active prefs (encrypted or fallback)
+            try {
+                getPrefs()?.edit()?.clear()?.commit()
+            } catch (_: Throwable) {}
+
+            // 2. Unconditionally wipe legacy private prefs
+            try {
+                context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .commit()
+            } catch (_: Throwable) {}
+
+            // 3. Unconditionally wipe direct secure prefs file in private mode
+            try {
+                context.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .commit()
+            } catch (_: Throwable) {}
+        }
+        cachedPrefs = null
     }
 
     companion object {

@@ -152,6 +152,82 @@ class DtoSerializationTest {
     }
 
     @Test
+    fun retrieveVehicleDetailResponseDtoSerialization() {
+        val jsonPayload = """
+            {
+              "data": {
+                "id": 10,
+                "images": [
+                  {
+                    "id": 1,
+                    "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    "image": "/media/vehicles/car.jpg",
+                    "vehicle": 10
+                  }
+                ],
+                "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                "plate_number": "DL 01 AB 1234",
+                "seats_capacity": 4,
+                "name": "Maruti Suzuki Swift",
+                "has_roof_rack": true,
+                "driver": 5
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString<RetrieveVehicleDetailResponseDto>(jsonPayload)
+        assertNotNull(response.data)
+        val vehicle = response.data
+        assertEquals(10, vehicle.id)
+        assertEquals("DL 01 AB 1234", vehicle.plateNumber)
+        assertEquals(4, vehicle.seatsCapacity)
+        assertEquals(1, vehicle.images.size)
+        assertEquals("/media/vehicles/car.jpg", vehicle.images.first().image)
+        assertTrue(vehicle.hasRoofRack)
+
+        val domain = vehicle.toDomain("https://api.juko.app")
+        assertEquals("DL 01 AB 1234", domain.plateNumber)
+        assertEquals("10", domain.id)
+        assertEquals("https://api.juko.app/media/vehicles/car.jpg", domain.photos.first())
+        assertEquals("https://api.juko.app/media/vehicles/car.jpg", domain.imageUrl)
+    }
+
+    @Test
+    fun updateVehicleDetailResponseDtoSerialization() {
+        val jsonPayload = """
+            {
+              "data": {
+                "id": 12,
+                "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                "plate_number": "UP 14 XY 9876",
+                "seats_capacity": 7,
+                "name": "Toyota Innova",
+                "has_roof_rack": true,
+                "driver": 3
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString<UpdateVehicleDetailResponseDto>(jsonPayload)
+        assertNotNull(response.data)
+        val vehicle = response.data
+        assertEquals(12, vehicle.id)
+        assertEquals("UP 14 XY 9876", vehicle.plateNumber)
+        assertEquals(7, vehicle.seatsCapacity)
+        assertEquals("Toyota Innova", vehicle.name)
+        assertTrue(vehicle.hasRoofRack)
+        assertEquals(3, vehicle.driver)
+
+        val domain = vehicle.toDomain()
+        assertEquals("UP 14 XY 9876", domain.plateNumber)
+        assertEquals("Toyota", domain.brand)
+        assertEquals("Innova", domain.model)
+        assertEquals(7, domain.seatingCapacity)
+    }
+
+    @Test
     fun conversationAndChatDtoSerializationAndMapping() {
         val conv = ConversationItem(
             id = "conv_1",

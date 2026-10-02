@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -40,6 +42,14 @@ import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
+import com.juko.app.feature.profile.domain.repository.ProfileRepository
+import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
+import com.juko.app.core.config.AppConfig
+import com.juko.app.feature.profile.domain.DriverProfileManager
+import com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
@@ -75,36 +85,86 @@ data class ProfileScreen(
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
+        val createDriverDetailsUseCase = koinInject<CreateDriverDetailsUseCase>()
+        val updateDriverDetailsUseCase = koinInject<UpdateDriverDetailsUseCase>()
+        val deleteDriverVehicleUseCase = koinInject<DeleteDriverVehicleUseCase>()
+        val getDriverVehicleUseCase = koinInject<GetDriverVehicleUseCase>()
         val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
-        var fullName by remember(com.juko.app.feature.profile.domain.DriverProfileManager.fullName) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.fullName)
+        val logoutUseCase = koinInject<LogoutUseCase>()
+        val profileRepository = koinInject<ProfileRepository>()
+        var fullName by remember(DriverProfileManager.fullName) {
+            mutableStateOf(DriverProfileManager.fullName)
         }
-        var email by remember(com.juko.app.feature.profile.domain.DriverProfileManager.email) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.email)
+        var email by remember(DriverProfileManager.email) {
+            mutableStateOf(DriverProfileManager.email)
         }
-        var phoneCountryCode by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneCountryCode)
+        var phoneCountryCode by remember(DriverProfileManager.phoneCountryCode) {
+            mutableStateOf(DriverProfileManager.phoneCountryCode)
         }
-        var phoneNumber by remember(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber)
+        var phoneNumber by remember(DriverProfileManager.phoneNumber) {
+            mutableStateOf(DriverProfileManager.phoneNumber)
         }
         var phoneError by remember { mutableStateOf<String?>(null) }
         var isSavingProfile by remember { mutableStateOf(false) }
         var showDeleteAccountDialog by remember { mutableStateOf(false) }
         var isDeletingAccount by remember { mutableStateOf(false) }
+        var vehicleToDelete by remember { mutableStateOf<VehicleItem?>(null) }
+        var isDeletingVehicle by remember { mutableStateOf(false) }
 
-        var frontLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri)
+        var driverDetailId by remember(DriverProfileManager.driverDetailId) {
+            mutableStateOf(DriverProfileManager.driverDetailId)
         }
-        var backLicenceUri by remember(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri)
+        var drivingLicenseNumber by remember(DriverProfileManager.drivingLicenseNumber) {
+            mutableStateOf(DriverProfileManager.drivingLicenseNumber ?: "")
         }
+        var frontLicenceUri by remember(DriverProfileManager.frontLicenceUri) {
+            mutableStateOf(DriverProfileManager.frontLicenceUri)
+        }
+        var backLicenceUri by remember(DriverProfileManager.backLicenceUri) {
+            mutableStateOf(DriverProfileManager.backLicenceUri)
+        }
+        var selectedFrontLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
+        var selectedBackLicenceImage by remember { mutableStateOf<ProfileImageData?>(null) }
+        var frontLicenceError by remember { mutableStateOf<String?>(null) }
+        var backLicenceError by remember { mutableStateOf<String?>(null) }
 
-        var vehicles by remember(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.vehicles)
+        val frontLicencePickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                frontLicenceUri = picked.displayUri
+                selectedFrontLicenceImage = picked.imageData
+                frontLicenceError = null
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Front licence photo selected!")
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
+
+        val backLicencePickerLauncher = rememberPhotoPickerLauncher(
+            onImagePicked = { picked ->
+                backLicenceUri = picked.displayUri
+                selectedBackLicenceImage = picked.imageData
+                backLicenceError = null
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar("Back licence photo selected!")
+                }
+            },
+            onError = { errorMsg ->
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(errorMsg)
+                }
+            }
+        )
+
+        var vehicles by remember(DriverProfileManager.vehicles) {
+            mutableStateOf(DriverProfileManager.vehicles)
         }
-        var avatarUrl by remember(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage) {
-            mutableStateOf<String?>(com.juko.app.feature.profile.domain.DriverProfileManager.profileImage)
+        var avatarUrl by remember(DriverProfileManager.profileImage) {
+            mutableStateOf<String?>(DriverProfileManager.profileImage)
         }
         var selectedProfileImage by remember { mutableStateOf<ProfileImageData?>(null) }
         val photoPickerLauncher = rememberPhotoPickerLauncher(
@@ -121,17 +181,17 @@ data class ProfileScreen(
                 }
             }
         )
-        var isDriver by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isDriver)
+        var isDriver by remember(DriverProfileManager.isDriver) {
+            mutableStateOf(DriverProfileManager.isDriver)
         }
-        var avgRating by remember(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.avgRating)
+        var avgRating by remember(DriverProfileManager.avgRating) {
+            mutableStateOf(DriverProfileManager.avgRating)
         }
-        var totalCompletedRides by remember(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.totalCompletedRides)
+        var totalCompletedRides by remember(DriverProfileManager.totalCompletedRides) {
+            mutableStateOf(DriverProfileManager.totalCompletedRides)
         }
-        var isDriverVerified by remember(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified) {
-            mutableStateOf(com.juko.app.feature.profile.domain.DriverProfileManager.isVerified)
+        var isDriverVerified by remember(DriverProfileManager.isVerified) {
+            mutableStateOf(DriverProfileManager.isVerified)
         }
         var memberSince by remember { mutableStateOf("Member since 2026") }
         var isLoadingProfile by remember { mutableStateOf(false) }
@@ -145,8 +205,8 @@ data class ProfileScreen(
             .ifBlank { "U" }
 
         fun loadProfile(force: Boolean = false) {
-            val hasData = com.juko.app.feature.profile.domain.DriverProfileManager.fullName.isNotBlank() ||
-                    com.juko.app.feature.profile.domain.DriverProfileManager.email.isNotBlank()
+            val hasData = DriverProfileManager.fullName.isNotBlank() ||
+                    DriverProfileManager.email.isNotBlank()
             if (!hasData) {
                 isLoadingProfile = true
             }
@@ -163,25 +223,70 @@ data class ProfileScreen(
                         }
                         avatarUrl = profile.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
                             if (img.startsWith("http://") || img.startsWith("https://")) img
-                            else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                            else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
                         }
                         val driver = profile.driverDetail
                         if (driver != null) {
                             isDriver = true
-                            frontLicenceUri = driver.drivingLicenseFrontImage
-                            backLicenceUri = driver.drivingLicenseBackImage
+                            driverDetailId = driver.id
+                            drivingLicenseNumber = driver.drivingLicenseNumber ?: ""
+                            frontLicenceUri = driver.drivingLicenseFrontImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                            }
+                            backLicenceUri = driver.drivingLicenseBackImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                            }
                             isDriverVerified = driver.isVerified
                             avgRating = driver.avgRating?.takeIf { it.isNotBlank() && it != ".0" } ?: "5.0"
                             totalCompletedRides = driver.totalCompletedRides
                         } else {
                             isDriver = false
+                            driverDetailId = null
+                            drivingLicenseNumber = ""
                             frontLicenceUri = null
                             backLicenceUri = null
                             isDriverVerified = false
                             avgRating = "0.0"
                             totalCompletedRides = 0
                         }
-                        vehicles = profile.driverVehicles.map { it.toDomain() }
+                        val mappedVehicles = profile.driverVehicles.map { vDto ->
+                            val existing = DriverProfileManager.vehicles.find {
+                                it.id == vDto.id?.toString() || it.plateNumber == vDto.plateNumber
+                            }
+                            val domain = vDto.toDomain(AppConfig.baseUrl)
+                            if (domain.photos.isNotEmpty() || domain.imageUrl != null) {
+                                domain
+                            } else if (existing != null && (existing.photos.isNotEmpty() || existing.imageUrl != null)) {
+                                domain.copy(photos = existing.photos, imageUrl = existing.imageUrl)
+                            } else {
+                                domain
+                            }
+                        }
+                        vehicles = mappedVehicles
+                        DriverProfileManager.vehicles = mappedVehicles
+
+                        // Auto-fetch full vehicle details including images for any vehicle lacking images
+                        mappedVehicles.forEach { veh ->
+                            val vId = veh.id.toIntOrNull()
+                            if (vId != null && (veh.imageUrl == null || veh.photos.isEmpty())) {
+                                coroutineScope.launch {
+                                    getDriverVehicleUseCase(vId).onSuccess { fullVehicle ->
+                                        val fullDomain = fullVehicle.toDomain(AppConfig.baseUrl)
+                                        if (fullDomain.photos.isNotEmpty() || fullDomain.imageUrl != null) {
+                                            vehicles = vehicles.map {
+                                                if (it.id == veh.id) it.copy(
+                                                    photos = fullDomain.photos,
+                                                    imageUrl = fullDomain.imageUrl
+                                                ) else it
+                                            }
+                                            DriverProfileManager.vehicles = vehicles
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         if (!profile.dateCreated.isNullOrBlank()) {
                             val year = profile.dateCreated.take(4)
                             memberSince = "Member since $year"
@@ -623,8 +728,8 @@ data class ProfileScreen(
                     }
                 }
 
-                // Driver Licence Verification Section (Shown only if user is a driver)
-                if (isDriver) {
+                // Driver Licence Verification Section (Shown if user is a driver or onboarding from publish ride)
+                if (isDriver || fromPublishRide) {
                     item {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -668,21 +773,28 @@ data class ProfileScreen(
                                 }
                             }
 
+
                             // Front Licence Card
                             LicenceUploadCard(
                                 label = "Driver Licence — Front",
                                 imageUri = frontLicenceUri,
+                                isRequired = true,
+                                errorMessage = frontLicenceError,
                                 onUploadClick = { 
-                                    frontLicenceUri = "front_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
+                                    frontLicenceError = null
+                                    frontLicencePickerLauncher() 
                                 },
                                 onRetake = { 
-                                    frontLicenceUri = "front_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = "front_licence_mock_url"
+                                    frontLicenceError = null
+                                    frontLicencePickerLauncher() 
                                 },
                                 onRemove = { 
                                     frontLicenceUri = null
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = null
+                                    selectedFrontLicenceImage = null
+                                    DriverProfileManager.frontLicenceUri = null
+                                    if (isDriver || fromPublishRide) {
+                                        frontLicenceError = "Front photo of driving licence is required"
+                                    }
                                 }
                             )
 
@@ -690,17 +802,23 @@ data class ProfileScreen(
                             LicenceUploadCard(
                                 label = "Driver Licence — Back",
                                 imageUri = backLicenceUri,
+                                isRequired = true,
+                                errorMessage = backLicenceError,
                                 onUploadClick = { 
-                                    backLicenceUri = "back_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
+                                    backLicenceError = null
+                                    backLicencePickerLauncher() 
                                 },
                                 onRetake = { 
-                                    backLicenceUri = "back_licence_mock_url"
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = "back_licence_mock_url"
+                                    backLicenceError = null
+                                    backLicencePickerLauncher() 
                                 },
                                 onRemove = { 
                                     backLicenceUri = null
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = null
+                                    selectedBackLicenceImage = null
+                                    DriverProfileManager.backLicenceUri = null
+                                    if (isDriver || fromPublishRide) {
+                                        backLicenceError = "Back photo of driving licence is required"
+                                    }
                                 }
                             )
                         }
@@ -733,7 +851,7 @@ data class ProfileScreen(
                                         navigator.push(
                                             AddVehicleScreen(existingVehicle = null) { newVehicle ->
                                                 vehicles = listOf(newVehicle)
-                                                com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                                DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Added ${newVehicle.model}")
                                                 }
@@ -763,7 +881,7 @@ data class ProfileScreen(
                                         navigator.push(
                                             AddVehicleScreen(existingVehicle = null) { newVehicle ->
                                                 vehicles = listOf(newVehicle)
-                                                com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                                DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
                                                     snackbarHostState.showSnackbar("Added ${newVehicle.model}")
                                                 }
@@ -802,7 +920,7 @@ data class ProfileScreen(
                                             navigator.push(
                                                 AddVehicleScreen(existingVehicle = vehicle) { updatedVehicle ->
                                                     vehicles = vehicles.map { if (it.id == updatedVehicle.id) updatedVehicle else it }
-                                                    com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                                    DriverProfileManager.vehicles = vehicles
                                                     coroutineScope.launch {
                                                         snackbarHostState.showSnackbar("Updated ${updatedVehicle.model}")
                                                     }
@@ -810,11 +928,7 @@ data class ProfileScreen(
                                             )
                                         },
                                         onDeleteClick = {
-                                            vehicles = vehicles.filter { it.id != vehicle.id }
-                                            com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
-                                            coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("Vehicle removed")
-                                            }
+                                            vehicleToDelete = vehicle
                                         }
                                     )
                                 }
@@ -844,11 +958,38 @@ data class ProfileScreen(
                                 return@JukoButton
                             }
 
+                            // Validate Driver Licence photos (Both Front and Back are mandatory)
+                            val hasDriverDetails = isDriver || fromPublishRide ||
+                                    drivingLicenseNumber.isNotBlank() ||
+                                    selectedFrontLicenceImage != null ||
+                                    selectedBackLicenceImage != null ||
+                                    !frontLicenceUri.isNullOrBlank() ||
+                                    !backLicenceUri.isNullOrBlank()
+
+                            if (hasDriverDetails) {
+                                val hasFront = selectedFrontLicenceImage != null || !frontLicenceUri.isNullOrBlank()
+                                val hasBack = selectedBackLicenceImage != null || !backLicenceUri.isNullOrBlank()
+                                if (!hasFront || !hasBack) {
+                                    frontLicenceError = if (!hasFront) "Front photo of driving licence is required" else null
+                                    backLicenceError = if (!hasBack) "Back photo of driving licence is required" else null
+                                    coroutineScope.launch {
+                                        val msg = when {
+                                            !hasFront && !hasBack -> "Both Front and Back photos of your Driving Licence are required."
+                                            !hasFront -> "Front photo of your Driving Licence is required."
+                                            else -> "Back photo of your Driving Licence is required."
+                                        }
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                    return@JukoButton
+                                }
+                            }
+
+
                             val formattedPhone = "$phoneCountryCode${phoneNumber.trim()}"
 
                             isSavingProfile = true
                             coroutineScope.launch {
-                                val result = updateProfileUseCase(
+                                val userResult = updateProfileUseCase(
                                     name = fullName.trim(),
                                     phoneNumber = formattedPhone,
                                     dob = null,
@@ -856,36 +997,104 @@ data class ProfileScreen(
                                     profileImage = selectedProfileImage
                                 )
 
-                                isSavingProfile = false
+                                if (userResult.isFailure) {
+                                    isSavingProfile = false
+                                    val msg = userResult.exceptionOrNull()?.message ?: "Failed to update profile. Please try again."
+                                    snackbarHostState.showSnackbar(msg)
+                                    return@launch
+                                }
 
-                                result.onSuccess { updatedUser ->
-                                    selectedProfileImage = null
-                                    fullName = updatedUser.name
-                                    if (!updatedUser.phoneNumber.isNullOrBlank()) {
-                                        phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
+                                val updatedUser = userResult.getOrThrow()
+                                selectedProfileImage = null
+                                fullName = updatedUser.name
+                                if (!updatedUser.phoneNumber.isNullOrBlank()) {
+                                    phoneNumber = updatedUser.phoneNumber.removePrefix("+91")
+                                }
+
+                                val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
+                                    if (img.startsWith("http://") || img.startsWith("https://")) img
+                                    else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                }
+                                if (resolvedImage != null) {
+                                    avatarUrl = resolvedImage
+                                }
+
+                                val hasDriverDetailsToSave = drivingLicenseNumber.isNotBlank() ||
+                                        selectedFrontLicenceImage != null ||
+                                        selectedBackLicenceImage != null
+
+                                if (hasDriverDetailsToSave) {
+                                    val currentDriverId = driverDetailId
+                                    val driverResult = if (currentDriverId != null) {
+                                        updateDriverDetailsUseCase(
+                                            id = currentDriverId,
+                                            drivingLicenseNumber = drivingLicenseNumber.trim(),
+                                            frontImage = selectedFrontLicenceImage,
+                                            backImage = selectedBackLicenceImage,
+                                            frontImageUri = if (selectedFrontLicenceImage == null) frontLicenceUri else null,
+                                            backImageUri = if (selectedBackLicenceImage == null) backLicenceUri else null
+                                        )
+                                    } else {
+                                        createDriverDetailsUseCase(
+                                            drivingLicenseNumber = drivingLicenseNumber.trim(),
+                                            frontImage = selectedFrontLicenceImage,
+                                            backImage = selectedBackLicenceImage,
+                                            frontImageUri = if (selectedFrontLicenceImage == null) frontLicenceUri else null,
+                                            backImageUri = if (selectedBackLicenceImage == null) backLicenceUri else null
+                                        )
                                     }
 
-                                    val resolvedImage = updatedUser.profileImage?.takeIf { it.isNotBlank() }?.let { img ->
-                                        if (img.startsWith("http://") || img.startsWith("https://")) img
-                                        else "${com.juko.app.core.config.AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
-                                    }
-                                    if (resolvedImage != null) {
-                                        avatarUrl = resolvedImage
-                                    }
+                                    isSavingProfile = false
 
+                                    driverResult.onSuccess { driverData ->
+                                        selectedFrontLicenceImage = null
+                                        selectedBackLicenceImage = null
+                                        isDriver = true
+                                        driverDetailId = driverData.id ?: driverDetailId
+                                        drivingLicenseNumber = driverData.drivingLicenseNumber ?: drivingLicenseNumber
+                                        if (!driverData.drivingLicenseFrontImage.isNullOrBlank()) {
+                                            frontLicenceUri = driverData.drivingLicenseFrontImage.let { img ->
+                                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                            }
+                                        }
+                                        if (!driverData.drivingLicenseBackImage.isNullOrBlank()) {
+                                            backLicenceUri = driverData.drivingLicenseBackImage.let { img ->
+                                                if (img.startsWith("http://") || img.startsWith("https://")) img
+                                                else "${AppConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                                            }
+                                        }
+                                        isDriverVerified = driverData.isVerified
+
+                                        // Persist driver-specific local states
+                                        DriverProfileManager.isDriver = true
+                                        DriverProfileManager.driverDetailId = driverDetailId
+                                        DriverProfileManager.drivingLicenseNumber = drivingLicenseNumber
+                                        DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                        DriverProfileManager.backLicenceUri = backLicenceUri
+                                        DriverProfileManager.vehicles = vehicles
+
+                                        if (fromPublishRide && navigator.canPop) {
+                                            navigator.pop()
+                                        } else {
+                                            snackbarHostState.showSnackbar("Profile and driver details saved successfully.")
+                                        }
+                                    }.onFailure { error ->
+                                        val msg = error.message ?: "Failed to save driver details."
+                                        snackbarHostState.showSnackbar("Profile updated, but driver details failed: $msg")
+                                    }
+                                } else {
+                                    isSavingProfile = false
                                     // Also persist driver-specific local states
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.frontLicenceUri = frontLicenceUri
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.backLicenceUri = backLicenceUri
-                                    com.juko.app.feature.profile.domain.DriverProfileManager.vehicles = vehicles
+                                    DriverProfileManager.frontLicenceUri = frontLicenceUri
+                                    DriverProfileManager.backLicenceUri = backLicenceUri
+                                    DriverProfileManager.vehicles = vehicles
 
                                     if (fromPublishRide && navigator.canPop) {
                                         navigator.pop()
                                     } else {
                                         snackbarHostState.showSnackbar("Profile changes saved successfully.")
                                     }
-                                }.onFailure { error ->
-                                    val msg = error.message ?: "Failed to update profile. Please try again."
-                                    snackbarHostState.showSnackbar(msg)
                                 }
                             }
                         },
@@ -981,7 +1190,11 @@ data class ProfileScreen(
                     Button(
                         onClick = {
                             showLogoutDialog = false
-                            com.juko.app.core.data.AuthStateManager.logout()
+                            coroutineScope.launch {
+                                logoutUseCase()
+                                profileRepository.clearCache()
+                                com.juko.app.core.data.AuthStateManager.clearSessionAsync()
+                            }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
                     ) {
@@ -1029,6 +1242,8 @@ data class ProfileScreen(
                                 isDeletingAccount = false
                                 result.onSuccess {
                                     showDeleteAccountDialog = false
+                                    profileRepository.clearCache()
+                                    com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                                     if (navigator.canPop) {
                                         navigator.pop()
                                     }
@@ -1064,6 +1279,82 @@ data class ProfileScreen(
                 }
             )
         }
+
+        if (vehicleToDelete != null) {
+            val toDelete = vehicleToDelete!!
+            AlertDialog(
+                onDismissRequest = {
+                    if (!isDeletingVehicle) vehicleToDelete = null
+                },
+                icon = {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = Color(0xFFBA1A1A),
+                        modifier = Modifier.size(28.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        "Delete Vehicle?",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                },
+                text = {
+                    Text("Are you sure you want to remove ${toDelete.model}? This action cannot be undone.")
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val vehicleId = toDelete.id.toIntOrNull()
+                            if (vehicleId != null) {
+                                isDeletingVehicle = true
+                                coroutineScope.launch {
+                                    val result = deleteDriverVehicleUseCase(vehicleId)
+                                    isDeletingVehicle = false
+                                    vehicleToDelete = null
+                                    result.onSuccess {
+                                        vehicles = vehicles.filter { it.id != toDelete.id }
+                                        DriverProfileManager.vehicles = vehicles
+                                        snackbarHostState.showSnackbar("Vehicle deleted successfully")
+                                    }.onFailure { err ->
+                                        snackbarHostState.showSnackbar(err.message ?: "Failed to delete vehicle")
+                                    }
+                                }
+                            } else {
+                                vehicles = vehicles.filter { it.id != toDelete.id }
+                                DriverProfileManager.vehicles = vehicles
+                                vehicleToDelete = null
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Vehicle removed")
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A)),
+                        enabled = !isDeletingVehicle
+                    ) {
+                        if (isDeletingVehicle) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            Text("Delete")
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { vehicleToDelete = null },
+                        enabled = !isDeletingVehicle
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -1071,40 +1362,59 @@ data class ProfileScreen(
 private fun LicenceUploadCard(
     label: String,
     imageUri: String?,
+    isRequired: Boolean = false,
+    errorMessage: String? = null,
     onUploadClick: () -> Unit,
     onRetake: () -> Unit,
     onRemove: () -> Unit
 ) {
     val spacing = LocalSpacing.current
+    val hasError = errorMessage != null && imageUri.isNullOrBlank()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = Color.White,
         shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, if (hasError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else Color(0xFFE8EDFF))
     ) {
         Column(modifier = Modifier.padding(spacing.md), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = Color(0xFF737685),
-                fontWeight = FontWeight.Bold
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasError) MaterialTheme.colorScheme.error else Color(0xFF737685),
+                    fontWeight = FontWeight.Bold
+                )
+                if (isRequired) {
+                    Text(
+                        text = "*",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
 
-            if (imageUri == null) {
+            if (imageUri.isNullOrBlank()) {
                 // Dashed Upload Box
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(110.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFFF1F3FF))
+                        .background(if (hasError) Color(0xFFFFF0F0) else Color(0xFFF1F3FF))
                         .drawBehind {
                             val stroke = Stroke(
                                 width = 2.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
                             )
-                            drawRoundRect(color = Color(0xFFC3C6D6), style = stroke)
+                            drawRoundRect(
+                                color = if (hasError) Color(0xFFBA1A1A) else Color(0xFFC3C6D6),
+                                style = stroke
+                            )
                         }
                         .clickable { onUploadClick() },
                     contentAlignment = Alignment.Center
@@ -1116,16 +1426,25 @@ private fun LicenceUploadCard(
                         Icon(
                             Icons.Outlined.AddAPhoto,
                             contentDescription = null,
-                            tint = Color(0xFF737685),
+                            tint = if (hasError) Color(0xFFBA1A1A) else Color(0xFF737685),
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
-                            text = "Upload / take photo",
+                            text = if (hasError) "Photo required — Tap to upload" else "Upload / take photo",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF737685),
+                            color = if (hasError) Color(0xFFBA1A1A) else Color(0xFF737685),
                             fontWeight = FontWeight.Medium
                         )
                     }
+                }
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                    )
                 }
             } else {
                 // Uploaded Preview with Actions
@@ -1133,25 +1452,19 @@ private fun LicenceUploadCard(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
+                            .height(140.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFE0E8FF)),
+                            .background(Color(0xFFF1F3FF)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Outlined.DirectionsCar,
-                                contentDescription = null,
-                                tint = Color(0xFF0052CC),
-                                modifier = Modifier.size(36.dp)
-                            )
-                            Text(
-                                text = "Licence Image Uploaded",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF0052CC),
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                        AsyncImage(
+                            model = imageUri,
+                            contentDescription = label,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop
+                        )
                     }
 
                     Row(
@@ -1209,76 +1522,80 @@ private fun VehicleCard(
                     .background(Color(0xFFF1F3FF)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    Icons.Outlined.DirectionsCar,
-                    contentDescription = null,
-                    tint = Color(0xFF0052CC),
-                    modifier = Modifier.size(44.dp)
-                )
-
-                // Actions: Edit and Delete
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    IconButton(
-                        onClick = onEditClick,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.9f))
-                    ) {
-                        Icon(
-                            Icons.Outlined.Edit,
-                            contentDescription = "Edit Vehicle",
-                            tint = Color(0xFF0052CC),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    IconButton(
-                        onClick = onDeleteClick,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.9f))
-                    ) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = "Remove Vehicle",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(14.dp)
-                        )
+                val rawPhotoUrl = vehicle.imageUrl?.takeIf { it.isNotBlank() } ?: vehicle.photos.firstOrNull()?.takeIf { it.isNotBlank() }
+                val resolvedPhotoUrl = rawPhotoUrl?.let { url ->
+                    val trimmed = url.trim()
+                    if (trimmed.contains("localhost:8000") || trimmed.contains("127.0.0.1:8000")) {
+                        val path = trimmed.substringAfter(":8000")
+                        "${AppConfig.baseUrl.trimEnd('/')}/${path.trimStart('/')}"
+                    } else if (trimmed.startsWith("http://") || trimmed.startsWith("https://") || trimmed.startsWith("content://") || trimmed.startsWith("file://")) {
+                        trimmed
+                    } else {
+                        "${AppConfig.baseUrl.trimEnd('/')}/${trimmed.trimStart('/')}"
                     }
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = vehicle.model,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Surface(
-                    color = Color(0xFFF1F3FF),
-                    shape = RoundedCornerShape(4.dp)
+                if (!resolvedPhotoUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = resolvedPhotoUrl,
+                        contentDescription = vehicle.model,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        Icons.Outlined.DirectionsCar,
+                        contentDescription = null,
+                        tint = Color(0xFF0052CC),
+                        modifier = Modifier.size(44.dp)
+                    )
+                }
+
+                // Edit Action (top-left)
+                IconButton(
+                    onClick = onEditClick,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.9f))
                 ) {
-                    Text(
-                        text = "${vehicle.seatingCapacity} Seats",
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0052CC)
+                    Icon(
+                        Icons.Outlined.Edit,
+                        contentDescription = "Edit Vehicle",
+                        tint = Color(0xFF0052CC),
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                // Delete Action (top-right)
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.9f))
+                ) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = "Remove Vehicle",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
+
+            // Vehicle Title
+            Text(
+                text = vehicle.model,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxWidth()
+            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),

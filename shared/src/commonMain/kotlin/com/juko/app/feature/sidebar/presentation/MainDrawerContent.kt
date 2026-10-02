@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.Navigator
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.profile.domain.DriverProfileManager
+import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
@@ -41,6 +43,8 @@ fun MainDrawerContent(
 
     val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
     val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
+    val logoutUseCase = koinInject<LogoutUseCase>()
+    val profileRepository = koinInject<ProfileRepository>()
     val coroutineScope = rememberCoroutineScope()
     var showAuthPromptDialog by remember { mutableStateOf<String?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -360,7 +364,11 @@ fun MainDrawerContent(
                     onClick = {
                         showLogoutDialog = false
                         onCloseDrawer()
-                        com.juko.app.core.data.AuthStateManager.logout()
+                        coroutineScope.launch {
+                            logoutUseCase()
+                            profileRepository.clearCache()
+                            com.juko.app.core.data.AuthStateManager.clearSessionAsync()
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
                 ) {
@@ -413,6 +421,8 @@ fun MainDrawerContent(
                             result.onSuccess {
                                 showCloseAccountDialog = false
                                 onCloseDrawer()
+                                profileRepository.clearCache()
+                                com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                             }.onFailure { err ->
                                 closeAccountError = err.message ?: "Failed to delete account. Please try again."
                             }

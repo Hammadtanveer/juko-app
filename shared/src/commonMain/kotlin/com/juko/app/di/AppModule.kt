@@ -17,6 +17,12 @@ import com.juko.app.feature.auth.di.authModule
 import com.juko.app.feature.postride.di.postRideModule
 import com.juko.app.feature.profile.data.repository.ProfileRepositoryImpl
 import com.juko.app.feature.profile.domain.repository.ProfileRepository
+import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
+import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
@@ -37,6 +43,12 @@ val repositoryModule = module {
     single<ProfileRepository> { ProfileRepositoryImpl(httpClient = get(), tokenManager = get(), appConfig = get()) }
     factory { GetProfileUseCase(get()) }
     factory { UpdateProfileUseCase(get()) }
+    factory { CreateDriverDetailsUseCase(get()) }
+    factory { UpdateDriverDetailsUseCase(get()) }
+    factory { CreateDriverVehicleUseCase(get()) }
+    factory { GetDriverVehicleUseCase(get()) }
+    factory { UpdateDriverVehicleUseCase(get()) }
+    factory { DeleteDriverVehicleUseCase(get()) }
     factory { DeleteAccountUseCase(get()) }
 }
 
