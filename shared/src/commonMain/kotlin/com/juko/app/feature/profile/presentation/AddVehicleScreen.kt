@@ -51,6 +51,7 @@ data class AddVehicleScreen(
 
         val createDriverVehicleUseCase = koinInject<CreateDriverVehicleUseCase>()
         val getDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase>()
+        val updateDriverVehicleUseCase = koinInject<com.juko.app.feature.profile.domain.usecase.UpdateDriverVehicleUseCase>()
         val coroutineScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
         var isSaving by remember { mutableStateOf(false) }
@@ -614,17 +615,49 @@ data class AddVehicleScreen(
                         val finalPlate = plateNumber.trim().uppercase()
 
                         if (existingVehicle != null) {
-                            val vehicleItem = VehicleItem(
-                                id = existingVehicle.id,
-                                brand = selectedBrand,
-                                model = finalModelName,
-                                plateNumber = finalPlate,
-                                seatingCapacity = seatingCapacity,
-                                photos = photos,
-                                imageUrl = photos.firstOrNull() ?: existingVehicle.imageUrl
-                            )
-                            onVehicleSaved(vehicleItem)
-                            navigator.pop()
+                            val vehicleId = existingVehicle.id.toIntOrNull()
+                            if (vehicleId != null) {
+                                isSaving = true
+                                validationError = null
+                                coroutineScope.launch {
+                                    val validImageFiles = pickedPhotosData.filterNotNull().filter { it.bytes.isNotEmpty() }
+                                    val result = updateDriverVehicleUseCase(
+                                        id = vehicleId,
+                                        plateNumber = finalPlate,
+                                        seatsCapacity = seatingCapacity,
+                                        name = finalModelName,
+                                        hasRoofRack = hasRoofRack,
+                                        images = photos,
+                                        imageFiles = validImageFiles
+                                    )
+                                    isSaving = false
+                                    result.onSuccess { updatedDto ->
+                                        val item = updatedDto.toDomain(com.juko.app.core.config.AppConfig.baseUrl).copy(
+                                            brand = selectedBrand,
+                                            photos = photos,
+                                            imageUrl = photos.firstOrNull() ?: existingVehicle.imageUrl
+                                        )
+                                        onVehicleSaved(item)
+                                        navigator.pop()
+                                    }.onFailure { error ->
+                                        val msg = error.message ?: "Failed to update vehicle"
+                                        validationError = msg
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                }
+                            } else {
+                                val vehicleItem = VehicleItem(
+                                    id = existingVehicle.id,
+                                    brand = selectedBrand,
+                                    model = finalModelName,
+                                    plateNumber = finalPlate,
+                                    seatingCapacity = seatingCapacity,
+                                    photos = photos,
+                                    imageUrl = photos.firstOrNull() ?: existingVehicle.imageUrl
+                                )
+                                onVehicleSaved(vehicleItem)
+                                navigator.pop()
+                            }
                         } else {
                             isSaving = true
                             validationError = null

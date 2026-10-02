@@ -20,6 +20,7 @@ import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
+import com.juko.app.feature.profile.domain.usecase.UpdateDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
@@ -45,6 +46,7 @@ val repositoryModule = module {
     factory { UpdateDriverDetailsUseCase(get()) }
     factory { CreateDriverVehicleUseCase(get()) }
     factory { GetDriverVehicleUseCase(get()) }
+    factory { UpdateDriverVehicleUseCase(get()) }
     factory { DeleteAccountUseCase(get()) }
 }
 

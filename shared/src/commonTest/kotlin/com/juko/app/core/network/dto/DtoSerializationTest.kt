@@ -194,6 +194,40 @@ class DtoSerializationTest {
     }
 
     @Test
+    fun updateVehicleDetailResponseDtoSerialization() {
+        val jsonPayload = """
+            {
+              "data": {
+                "id": 12,
+                "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                "plate_number": "UP 14 XY 9876",
+                "seats_capacity": 7,
+                "name": "Toyota Innova",
+                "has_roof_rack": true,
+                "driver": 3
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val response = json.decodeFromString<UpdateVehicleDetailResponseDto>(jsonPayload)
+        assertNotNull(response.data)
+        val vehicle = response.data
+        assertEquals(12, vehicle.id)
+        assertEquals("UP 14 XY 9876", vehicle.plateNumber)
+        assertEquals(7, vehicle.seatsCapacity)
+        assertEquals("Toyota Innova", vehicle.name)
+        assertTrue(vehicle.hasRoofRack)
+        assertEquals(3, vehicle.driver)
+
+        val domain = vehicle.toDomain()
+        assertEquals("UP 14 XY 9876", domain.plateNumber)
+        assertEquals("Toyota", domain.brand)
+        assertEquals("Innova", domain.model)
+        assertEquals(7, domain.seatingCapacity)
+    }
+
+    @Test
     fun conversationAndChatDtoSerializationAndMapping() {
         val conv = ConversationItem(
             id = "conv_1",

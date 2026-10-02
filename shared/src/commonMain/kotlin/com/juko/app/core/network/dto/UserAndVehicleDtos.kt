@@ -172,6 +172,12 @@ data class RetrieveVehicleDetailResponseDto(
     @SerialName("errors") val errors: JsonElement? = null
 )
 
+@Serializable
+data class UpdateVehicleDetailResponseDto(
+    @SerialName("data") val data: DriverVehicleDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
 fun DriverVehicleDto.toDomain(baseUrl: String? = null): VehicleItem {
     val parts = name.trim().split(" ", limit = 2)
     val brand = parts.firstOrNull().orEmpty()
