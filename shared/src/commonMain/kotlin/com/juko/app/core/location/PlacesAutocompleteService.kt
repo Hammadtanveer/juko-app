@@ -2,7 +2,6 @@ package com.juko.app.core.location
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.RecentSearchesManager
-import kotlinx.coroutines.delay
 import kotlinx.datetime.Clock
 
 /**

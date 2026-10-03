@@ -7,17 +7,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
 @Serializable
-data class VehicleDto(
-    @SerialName("id") val id: String,
-    @SerialName("brand") val brand: String = "",
-    @SerialName("model") val model: String,
-    @SerialName("plate_number") val plateNumber: String,
-    @SerialName("seating_capacity") val seatingCapacity: Int = 5,
-    @SerialName("photos") val photos: List<String> = emptyList(),
-    @SerialName("image_url") val imageUrl: String? = photos.firstOrNull()
-)
-
-@Serializable
 data class ReviewDto(
     @SerialName("id") val id: String,
     @SerialName("reviewer_name") val reviewerName: String,
@@ -34,27 +23,6 @@ data class CreateReviewRequestDto(
     @SerialName("ride_id") val rideId: String,
     @SerialName("rating") val rating: Int,
     @SerialName("comment") val comment: String
-)
-
-// Mappings: VehicleDto <-> VehicleItem
-fun VehicleDto.toDomain(): VehicleItem = VehicleItem(
-    id = id,
-    brand = brand,
-    model = model,
-    plateNumber = plateNumber,
-    seatingCapacity = seatingCapacity,
-    photos = photos,
-    imageUrl = imageUrl ?: photos.firstOrNull()
-)
-
-fun VehicleItem.toDto(): VehicleDto = VehicleDto(
-    id = id,
-    brand = brand,
-    model = model,
-    plateNumber = plateNumber,
-    seatingCapacity = seatingCapacity,
-    photos = photos,
-    imageUrl = imageUrl
 )
 
 // Mappings: ReviewDto <-> UserReviewItem

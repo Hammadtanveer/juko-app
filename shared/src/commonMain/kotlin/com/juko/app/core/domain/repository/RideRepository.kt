@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.domain.repository
+package com.juko.app.core.domain.repository
 
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.model.PublishedRideModel
@@ -32,6 +32,8 @@ interface RideRepository {
         stops: List<String>,
         departureDate: String = "Today",
         departureTime: String = "08:00 AM",
+        arrivalDate: String = "",
+        arrivalTime: String = "",
         totalSeats: Int = 4,
         pricePerSeat: Int = 450,
         destinationPrices: Map<String, Int> = emptyMap(),
@@ -39,7 +41,14 @@ interface RideRepository {
         isDraft: Boolean = false,
         originLocation: PlaceLocation? = null,
         destinationLocation: PlaceLocation? = null,
-        pickupLocations: List<PlaceLocation> = emptyList()
+        pickupLocations: List<PlaceLocation> = emptyList(),
+        allowFullVehicle: Boolean = false,
+        wholeCarPrice: Int? = null,
+        autoAcceptBooking: Boolean = false,
+        hasRoofRack: Boolean = false,
+        isSeatPreferencesEnabled: Boolean = false,
+        frontSeatPrice: Int = 50,
+        windowSeatPrice: Int = 30
     ): PublishedRideModel
 
     /**

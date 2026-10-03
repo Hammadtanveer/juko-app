@@ -6,6 +6,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,7 +25,6 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
-import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -52,6 +52,10 @@ class PublishedRideDetailScreen(
 
         val publishedList by rideRepository.publishedRides.collectAsState()
         val ride = publishedList.find { it.id == rideId }
+
+        LaunchedEffect(rideId) {
+            rideRepository.getRideById(rideId)
+        }
 
         val primaryBlue = Color(0xFF0052CC)
 
@@ -318,7 +322,7 @@ class PublishedRideDetailScreen(
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
+                                            Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(ride.destination, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D5F5F))
                                         }

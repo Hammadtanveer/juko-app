@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -151,7 +153,7 @@ class PostRideReviewScreen(
                 // Section 1: Route & Schedule Review (with [Edit] -> Pop to Step 1)
                 ReviewCard(
                     title = "Route & Schedule",
-                    icon = Icons.Outlined.AltRoute,
+                    icon = Icons.AutoMirrored.Outlined.AltRoute,
                     onEditClick = {
                         // Pop twice back to Step 1
                         if (navigator.size > 2) {
@@ -229,7 +231,7 @@ class PostRideReviewScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(state.destination, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D5F5F))
                                 }

@@ -8,12 +8,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -54,6 +54,10 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         val publishedList by rideRepository.publishedRides.collectAsState()
         val ride = remember(publishedList, rideId) {
             publishedList.find { it.id == rideId }
+        }
+
+        LaunchedEffect(rideId) {
+            rideRepository.getRideById(rideId)
         }
 
         if (ride == null) {
@@ -464,18 +468,22 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 }
 
                                 coroutineScope.launch {
-                                    rideRepository.updatePublishedRide(
-                                        rideId = ride.id,
-                                        origin = origin.trim(),
-                                        destination = destination.trim(),
-                                        intermediateStops = intermediateStops,
-                                        departureDate = departureDate,
-                                        departureTime = departureTime,
-                                        totalSeats = totalSeats,
-                                        pricePerSeat = priceInt,
-                                        destinationPrices = destinationPrices
-                                    )
-                                    navigator.pop()
+                                    try {
+                                        rideRepository.updatePublishedRide(
+                                            rideId = ride.id,
+                                            origin = origin.trim(),
+                                            destination = destination.trim(),
+                                            intermediateStops = intermediateStops,
+                                            departureDate = departureDate,
+                                            departureTime = departureTime,
+                                            totalSeats = totalSeats,
+                                            pricePerSeat = priceInt,
+                                            destinationPrices = destinationPrices
+                                        )
+                                        navigator.pop()
+                                    } catch (e: Exception) {
+                                        snackbarHostState.showSnackbar(e.message ?: "Failed to update ride")
+                                    }
                                 }
                             },
                             modifier = Modifier.weight(1.5f).height(50.dp),
@@ -747,7 +755,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(stopName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
+                                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                     Text(destination, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D5F5F))
                                                 }

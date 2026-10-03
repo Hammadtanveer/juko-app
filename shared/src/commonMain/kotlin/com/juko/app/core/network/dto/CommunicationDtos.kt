@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.network.dto
+package com.juko.app.core.network.dto
 
 import com.juko.app.feature.inbox.presentation.ConversationItem
 import kotlinx.serialization.SerialName
@@ -24,17 +24,6 @@ data class ChatMessageDto(
     @SerialName("text") val text: String,
     @SerialName("timestamp") val timestamp: Long,
     @SerialName("is_mine") val isMine: Boolean = false
-)
-
-@Serializable
-data class NotificationDto(
-    @SerialName("id") val id: String,
-    @SerialName("title") val title: String,
-    @SerialName("time_ago") val timeAgo: String,
-    @SerialName("description") val description: String,
-    @SerialName("icon_type") val iconType: String = "INFO", // "RIDE", "CHAT", "ALERT", "SUCCESS", "INFO"
-    @SerialName("is_unread") val isUnread: Boolean = true,
-    @SerialName("section") val section: String = "Today"
 )
 
 // Mappings: ConversationDto <-> ConversationItem

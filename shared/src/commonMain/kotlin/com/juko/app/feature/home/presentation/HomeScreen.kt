@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Login
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -218,7 +219,7 @@ private fun HomeHeader(
                     )
                 ) {
                     Icon(
-                        Icons.Outlined.Login,
+                        Icons.AutoMirrored.Outlined.Login,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )

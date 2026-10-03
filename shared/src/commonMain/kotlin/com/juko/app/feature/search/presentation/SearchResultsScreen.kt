@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,7 +36,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.SearchRepository
-import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
@@ -231,7 +231,7 @@ data class SearchResultsScreen(
                             item {
                                 FilterChipPill(
                                     label = "Sort: ${selectedSortOption.title}",
-                                    icon = Icons.Outlined.Sort,
+                                    icon = Icons.AutoMirrored.Outlined.Sort,
                                     hasDropdown = true,
                                     isSelected = true,
                                     onClick = { showFilterDialog = true }

@@ -59,7 +59,9 @@ data class PublishedRideModel(
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120
-)
+) {
+    val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
+}
 
 /**
  * Domain model for an incoming booking request from a passenger.

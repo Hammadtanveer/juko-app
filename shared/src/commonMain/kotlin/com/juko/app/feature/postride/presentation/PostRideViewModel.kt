@@ -4,10 +4,8 @@ import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.PlaceLocation
-import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.feature.profile.domain.DriverProfileManager
-import com.juko.app.feature.profile.presentation.VehicleItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -427,20 +425,30 @@ class PostRideViewModel(
         screenModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
             try {
+                val s = _state.value
                 val publishedRide = rideRepository.publishRide(
-                    origin = _state.value.origin,
-                    destination = _state.value.destination,
-                    stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
-                    departureDate = _state.value.departureDate,
-                    departureTime = _state.value.departureTime,
-                    totalSeats = _state.value.availableSeats,
-                    pricePerSeat = _state.value.pricePerSeat,
-                    destinationPrices = _state.value.destinationPrices,
-                    vehicleName = _state.value.vehicleName,
+                    origin = s.origin,
+                    destination = s.destination,
+                    stops = s.pickupPoints.map { it.name }.filter { it.isNotBlank() },
+                    departureDate = s.departureDate,
+                    departureTime = s.departureTime,
+                    arrivalDate = s.arrivalDate,
+                    arrivalTime = s.arrivalTime,
+                    totalSeats = s.availableSeats,
+                    pricePerSeat = s.pricePerSeat,
+                    destinationPrices = s.destinationPrices,
+                    vehicleName = s.vehicleName,
                     isDraft = false,
-                    originLocation = _state.value.originLocation,
-                    destinationLocation = _state.value.destinationLocation,
-                    pickupLocations = _state.value.pickupPoints
+                    originLocation = s.originLocation,
+                    destinationLocation = s.destinationLocation,
+                    pickupLocations = s.pickupPoints,
+                    allowFullVehicle = s.isWholeCarBookingEnabled,
+                    wholeCarPrice = if (s.isWholeCarBookingEnabled) s.wholeCarPrice else null,
+                    autoAcceptBooking = s.autoAccept,
+                    hasRoofRack = s.roofCarrierAvailable,
+                    isSeatPreferencesEnabled = s.isSeatPreferencesEnabled,
+                    frontSeatPrice = s.frontSeatPrice,
+                    windowSeatPrice = s.windowSeatPrice
                 )
 
                 _state.update { it.copy(isLoading = false) }

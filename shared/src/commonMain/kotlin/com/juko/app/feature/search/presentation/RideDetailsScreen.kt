@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -17,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -31,7 +31,6 @@ import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.RouteLocationState
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.inbox.presentation.ChatScreen
@@ -378,7 +377,7 @@ data class RideDetailsScreen(
                                     border = BorderStroke(1.dp, primaryBlue)
                                 ) {
                                     Icon(
-                                        Icons.Outlined.Chat,
+                                        Icons.AutoMirrored.Outlined.Chat,
                                         contentDescription = null,
                                         tint = primaryBlue,
                                         modifier = Modifier.size(16.dp)

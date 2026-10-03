@@ -7,8 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -30,8 +30,6 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.*
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.components.JukoSegmentedControl
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
@@ -58,6 +56,12 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
         LaunchedEffect(activeTabFromManager) {
             selectedTab = activeTabFromManager
+        }
+
+        LaunchedEffect(selectedTab) {
+            if (selectedTab == 0) {
+                rideRepository.getPublishedRides()
+            }
         }
 
         // Reactive State from Repositories
@@ -661,7 +665,7 @@ private fun PassengerBookingCard(
                     shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
                 ) {
-                    Icon(Icons.Outlined.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Chat Driver", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                 }
@@ -1181,7 +1185,7 @@ private fun ViewPassengersDialog(
                                     }
                                 }
                                 IconButton(onClick = { onChatPassenger(p.name) }) {
-                                    Icon(Icons.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
