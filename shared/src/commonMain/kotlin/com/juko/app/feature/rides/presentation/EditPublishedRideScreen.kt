@@ -468,18 +468,22 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 }
 
                                 coroutineScope.launch {
-                                    rideRepository.updatePublishedRide(
-                                        rideId = ride.id,
-                                        origin = origin.trim(),
-                                        destination = destination.trim(),
-                                        intermediateStops = intermediateStops,
-                                        departureDate = departureDate,
-                                        departureTime = departureTime,
-                                        totalSeats = totalSeats,
-                                        pricePerSeat = priceInt,
-                                        destinationPrices = destinationPrices
-                                    )
-                                    navigator.pop()
+                                    try {
+                                        rideRepository.updatePublishedRide(
+                                            rideId = ride.id,
+                                            origin = origin.trim(),
+                                            destination = destination.trim(),
+                                            intermediateStops = intermediateStops,
+                                            departureDate = departureDate,
+                                            departureTime = departureTime,
+                                            totalSeats = totalSeats,
+                                            pricePerSeat = priceInt,
+                                            destinationPrices = destinationPrices
+                                        )
+                                        navigator.pop()
+                                    } catch (e: Exception) {
+                                        snackbarHostState.showSnackbar(e.message ?: "Failed to update ride")
+                                    }
                                 }
                             },
                             modifier = Modifier.weight(1.5f).height(50.dp),

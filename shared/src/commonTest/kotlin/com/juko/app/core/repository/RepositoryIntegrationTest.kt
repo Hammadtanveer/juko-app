@@ -258,6 +258,67 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun rideRepositoryUpdatesRideDetail() = runTest {
+        var remotePutCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/105/update/") {
+                remotePutCalled = true
+                assertEquals(HttpMethod.Put, request.method)
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 105,
+                            "driver": 1,
+                            "vehicle": 1,
+                            "source": "Delhi Central",
+                            "destination": "Dehradun",
+                            "start_time": "2026-10-03T07:00:00Z",
+                            "end_time": "2026-10-03T12:00:00Z",
+                            "price_per_seat": "650",
+                            "available_seats": 2,
+                            "allow_full_vehicle": true,
+                            "whole_car_price": "2600",
+                            "auto_accept_booking": true,
+                            "seat_options": [],
+                            "stops": []
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val repository = RideRepositoryImpl(mockClient, AppConfig)
+        val success = repository.updatePublishedRide(
+            rideId = "105",
+            origin = "Delhi Central",
+            destination = "Dehradun",
+            intermediateStops = emptyList(),
+            totalSeats = 2,
+            pricePerSeat = 650
+        )
+
+        assertTrue(success)
+        assertTrue(remotePutCalled, "Remote endpoint /v1/rides/105/update/ must be called")
+        val updatedRide = repository.publishedRides.first().find { it.id == "105" }
+        assertNotNull(updatedRide)
+        assertEquals("Delhi Central", updatedRide.origin)
+        assertEquals(650, updatedRide.pricePerSeat)
+    }
+
+    @Test
     fun bookingRepositoryBooksRideAndDecrementsSeats() = runTest {
         val mockClient = createMockHttpClient { request ->
             if (request.url.encodedPath == "/v1/rides/create/") {

@@ -14,6 +14,9 @@ import com.juko.app.core.network.dto.CreateRideDetailInputDto
 import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
 import com.juko.app.core.network.dto.RideDto
+import com.juko.app.core.network.dto.UpdateRideDetailInputDto
+import com.juko.app.core.network.dto.UpdateRideSeatOptionInputDto
+import com.juko.app.core.network.dto.UpdateRideStopInputDto
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -371,18 +374,124 @@ class RideRepositoryImpl(
         pricePerSeat: Int?,
         destinationPrices: Map<String, Int>?
     ): Boolean {
+        val existingRide = RideStateManager.publishedRides.value.find { it.id == rideId }
+
         val updated = RideStateManager.updatePublishedRide(
             rideId, origin, destination, intermediateStops,
             departureDate, departureTime, totalSeats, pricePerSeat, destinationPrices
         )
 
-        try {
-            httpClient.put("${appConfig.baseUrl}/api/v1/rides/$rideId") {
-                contentType(ContentType.Application.Json)
-            }
-        } catch (_: Exception) {}
+        val numericId = rideId.toIntOrNull()
+        if (numericId == null) {
+            return updated
+        }
 
-        return updated
+        // 1. Resolve coordinates
+        val currentOriginLoc = existingRide?.routeLocations?.firstOrNull()
+        var pLat = currentOriginLoc?.latitude
+        var pLng = currentOriginLoc?.longitude
+        if ((pLat == null || pLng == null) && !origin.isNullOrBlank()) {
+            val res = placesService.resolveCoordinatesForPlace(origin)
+            pLat = res?.first
+            pLng = res?.second
+        }
+
+        val currentDestLoc = existingRide?.routeLocations?.lastOrNull()
+        var dLat = currentDestLoc?.latitude
+        var dLng = currentDestLoc?.longitude
+        if ((dLat == null || dLng == null) && !destination.isNullOrBlank()) {
+            val res = placesService.resolveCoordinatesForPlace(destination)
+            dLat = res?.first
+            dLng = res?.second
+        }
+
+        // 2. Resolve intermediate stops
+        val stopDtos = intermediateStops?.mapIndexed { index, stopName ->
+            val loc = existingRide?.routeLocations?.find { it.name == stopName }
+            var sLat = loc?.latitude
+            var sLng = loc?.longitude
+            if (sLat == null || sLng == null) {
+                val res = placesService.resolveCoordinatesForPlace(stopName)
+                sLat = res?.first ?: (pLat ?: 28.6139)
+                sLng = res?.second ?: (pLng ?: 77.2090)
+            }
+            val pickupTime = parseToIsoDateTime(
+                departureDate ?: existingRide?.departureDate,
+                departureTime ?: existingRide?.departureTime,
+                fallbackHourOffset = (index + 1)
+            )
+            val stopPrice = destinationPrices?.get(stopName) ?: (pricePerSeat ?: existingRide?.pricePerSeat ?: 450)
+            UpdateRideStopInputDto(
+                location = stopName,
+                latitude = formatCoordinate(sLat),
+                longitude = formatCoordinate(sLng),
+                sequence = index,
+                estimatedPickupTime = pickupTime,
+                pricePerSeat = stopPrice
+            )
+        }
+
+        // 3. Format start & end times
+        val startIso = if (departureDate != null || departureTime != null) {
+            parseToIsoDateTime(
+                departureDate ?: existingRide?.departureDate,
+                departureTime ?: existingRide?.departureTime
+            )
+        } else null
+        val endIso = if (startIso != null) {
+            parseToIsoDateTime(
+                departureDate ?: existingRide?.departureDate,
+                departureTime ?: existingRide?.departureTime,
+                fallbackHourOffset = 2
+            )
+        } else null
+
+        val requestDto = UpdateRideDetailInputDto(
+            source = origin,
+            destination = destination,
+            startTime = startIso,
+            endTime = endIso,
+            totalOfferSeats = totalSeats,
+            pricePerSeat = pricePerSeat?.toString(),
+            pickupLatitude = pLat?.let { formatCoordinate(it) },
+            pickupLongitude = pLng?.let { formatCoordinate(it) },
+            destinationLatitude = dLat?.let { formatCoordinate(it) },
+            destinationLongitude = dLng?.let { formatCoordinate(it) },
+            stops = stopDtos
+        )
+
+        println("[RideAPI] --> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
+        println("[RideAPI] Request: $requestDto")
+
+        val response = httpClient.put("${appConfig.baseUrl}/v1/rides/$numericId/update/") {
+            contentType(ContentType.Application.Json)
+            header("Product", "ride_sharing")
+            header("X-Product", "ride_sharing")
+            val token = tokenManager?.getAccessToken()
+            if (!token.isNullOrBlank()) {
+                header("Authorization", "Bearer $token")
+            }
+            setBody(requestDto)
+        }
+
+        val responseText = response.bodyAsText()
+        println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+
+        if (response.status.isSuccess()) {
+            val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
+            val output = apiResponse.data
+            if (output != null) {
+                val model = output.toPublishedRideModel(
+                    vehicleNameFallback = existingRide?.vehicleName ?: "Car",
+                    driverNameFallback = existingRide?.driverName ?: "You"
+                )
+                RideStateManager.addOrUpdatePublishedRide(model)
+            }
+            return true
+        } else {
+            val errorMsg = extractErrorMessage(responseText)
+            throw IllegalStateException(errorMsg)
+        }
     }
 
     override suspend fun deletePublishedRide(rideId: String): Boolean {
