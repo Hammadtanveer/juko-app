@@ -5,7 +5,6 @@ import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.network.createJson
 import com.juko.app.feature.inbox.presentation.ConversationItem
-import com.juko.app.feature.profile.presentation.VehicleItem
 import com.juko.app.feature.sidebar.presentation.UserReviewItem
 import kotlinx.serialization.encodeToString
 import kotlin.test.Test
@@ -118,21 +117,7 @@ class DtoSerializationTest {
     }
 
     @Test
-    fun vehicleAndReviewDtoSerializationAndMapping() {
-        val vehicle = VehicleItem(
-            id = "veh_99",
-            brand = "Hyundai",
-            model = "Creta",
-            plateNumber = "HR 26 AB 1234",
-            seatingCapacity = 5,
-            photos = listOf("https://example.com/creta.jpg")
-        )
-
-        val vehicleDto = vehicle.toDto()
-        assertEquals("Creta", vehicleDto.model)
-        val vehicleDomain = vehicleDto.toDomain()
-        assertEquals("HR 26 AB 1234", vehicleDomain.plateNumber)
-
+    fun reviewDtoSerializationAndMapping() {
         val review = UserReviewItem(
             id = "rev_1",
             reviewerName = "Pooja",

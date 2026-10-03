@@ -161,28 +161,6 @@ data class SearchRideItemResponseDto(
     @SerialName("stops") val stops: List<SearchRideStopDto> = emptyList()
 )
 
-@Serializable
-data class PublishRideRequestDto(
-    @SerialName("id") val id: String? = null,
-    @SerialName("driver_id") val driverId: String? = null,
-    @SerialName("origin") val origin: String,
-    @SerialName("destination") val destination: String,
-    @SerialName("departure_time") val departureTime: Long,
-    @SerialName("price_per_seat") val pricePerSeat: Int,
-    @SerialName("available_seats") val availableSeats: Int,
-    @SerialName("vehicle_id") val vehicleId: String,
-    @SerialName("luggage_allowed") val luggageAllowed: Boolean = true,
-    @SerialName("ac_available") val acAvailable: Boolean = true,
-    @SerialName("max_two_back_seat") val maxTwoBackSeat: Boolean = true,
-    @SerialName("smoking_allowed") val smokingAllowed: Boolean = false,
-    @SerialName("pets_allowed") val petsAllowed: Boolean = false,
-    @SerialName("notes") val notes: String = "",
-    @SerialName("stops") val stops: List<String> = emptyList(),
-    @SerialName("origin_latitude") val originLatitude: Double? = null,
-    @SerialName("origin_longitude") val originLongitude: Double? = null,
-    @SerialName("destination_latitude") val destinationLatitude: Double? = null,
-    @SerialName("destination_longitude") val destinationLongitude: Double? = null
-)
 
 // Mappings: RouteLocation
 fun RouteLocationDto.toDomain(): RouteLocation = RouteLocation(

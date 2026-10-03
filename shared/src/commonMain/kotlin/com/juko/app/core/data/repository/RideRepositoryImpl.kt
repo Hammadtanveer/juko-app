@@ -14,12 +14,10 @@ import com.juko.app.core.network.dto.CreateRideDetailInputDto
 import com.juko.app.core.network.dto.CreateRideDetailOutputDto
 import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
-import com.juko.app.core.network.dto.RideDto
 import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
