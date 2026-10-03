@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -376,7 +377,7 @@ data class RideDetailsScreen(
                                     border = BorderStroke(1.dp, primaryBlue)
                                 ) {
                                     Icon(
-                                        Icons.Outlined.Chat,
+                                        Icons.AutoMirrored.Outlined.Chat,
                                         contentDescription = null,
                                         tint = primaryBlue,
                                         modifier = Modifier.size(16.dp)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -754,7 +755,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(stopName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Icon(Icons.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
+                                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                     Text(destination, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D5F5F))
                                                 }

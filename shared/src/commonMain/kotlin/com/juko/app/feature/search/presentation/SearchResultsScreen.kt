@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -230,7 +231,7 @@ data class SearchResultsScreen(
                             item {
                                 FilterChipPill(
                                     label = "Sort: ${selectedSortOption.title}",
-                                    icon = Icons.Outlined.Sort,
+                                    icon = Icons.AutoMirrored.Outlined.Sort,
                                     hasDropdown = true,
                                     isSelected = true,
                                     onClick = { showFilterDialog = true }

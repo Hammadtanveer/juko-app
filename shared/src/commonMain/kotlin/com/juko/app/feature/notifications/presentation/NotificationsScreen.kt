@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -330,7 +331,7 @@ private fun getInitialNotifications(): List<NotificationItem> {
             title = "New Message",
             timeAgo = "2d ago",
             description = "Hey, where should I wait for the pickup?",
-            icon = Icons.Outlined.Chat,
+            icon = Icons.AutoMirrored.Outlined.Chat,
             iconBgColor = primaryBlue,
             iconTint = Color.White,
             isUnread = false,
