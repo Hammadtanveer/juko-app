@@ -1,8 +1,6 @@
 package com.juko.app.core.network.dto
 
-import com.juko.app.core.model.CustomerBookingModel
 import com.juko.app.core.model.PublishedRideModel
-import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.network.createJson
 import com.juko.app.feature.inbox.presentation.ConversationItem
 import com.juko.app.feature.sidebar.presentation.UserReviewItem

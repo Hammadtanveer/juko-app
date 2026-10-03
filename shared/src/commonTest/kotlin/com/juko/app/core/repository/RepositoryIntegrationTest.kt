@@ -2,7 +2,6 @@ package com.juko.app.core.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.config.AppEnvironment
-import com.juko.app.core.data.RideStateManager
 import com.juko.app.core.data.repository.BookingRepositoryImpl
 import com.juko.app.core.data.repository.RideRepositoryImpl
 import com.juko.app.core.data.repository.SearchRepositoryImpl

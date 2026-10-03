@@ -4,10 +4,8 @@ import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.PlaceLocation
-import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.feature.profile.domain.DriverProfileManager
-import com.juko.app.feature.profile.presentation.VehicleItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay

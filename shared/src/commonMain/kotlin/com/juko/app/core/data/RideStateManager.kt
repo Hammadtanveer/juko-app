@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.update
  */
 object RideStateManager {
 
-    private val _publishedRides = MutableStateFlow(getInitialPublishedRides())
+    private val _publishedRides = MutableStateFlow<List<PublishedRideModel>>(emptyList())
     val publishedRides: StateFlow<List<PublishedRideModel>> = _publishedRides.asStateFlow()
 
     private val _customerBookings = MutableStateFlow(getInitialBookings())
@@ -499,91 +499,6 @@ object RideStateManager {
             departureDistanceKm = if (selectedStopIndex == 0) 0.4 else 1.2,
             arrivalDistanceKm = 0.5,
             durationMinutes = durationMins
-        )
-    }
-
-    private fun getInitialPublishedRides(): List<PublishedRideModel> {
-        val ride1Route = listOf(
-            RouteLocation("loc_1_0", "Seohara", 0, isSource = true, estimatedTime = "08:00 AM", priceFromPrevious = 0),
-            RouteLocation("loc_1_1", "Noorpur", 1, estimatedTime = "08:35 AM", priceFromPrevious = 80),
-            RouteLocation("loc_1_2", "Chandpur", 2, estimatedTime = "09:15 AM", priceFromPrevious = 100),
-            RouteLocation("loc_1_3", "Gajraula", 3, estimatedTime = "10:10 AM", priceFromPrevious = 120),
-            RouteLocation("loc_1_4", "Delhi", 4, isDestination = true, estimatedTime = "12:30 PM", priceFromPrevious = 150)
-        )
-
-        val ride2Route = listOf(
-            RouteLocation("loc_2_0", "Seohara", 0, isSource = true, estimatedTime = "08:15 AM", priceFromPrevious = 0),
-            RouteLocation("loc_2_1", "Chandpur", 1, estimatedTime = "09:20 AM", priceFromPrevious = 140),
-            RouteLocation("loc_2_2", "Delhi", 2, isDestination = true, estimatedTime = "12:30 PM", priceFromPrevious = 240)
-        )
-
-        val ride3Route = listOf(
-            RouteLocation("loc_3_0", "Delhi", 0, isSource = true, estimatedTime = "07:00 AM", priceFromPrevious = 0),
-            RouteLocation("loc_3_1", "Mathura", 1, estimatedTime = "09:15 AM", priceFromPrevious = 200),
-            RouteLocation("loc_3_2", "Agra", 2, isDestination = true, estimatedTime = "11:00 AM", priceFromPrevious = 150)
-        )
-
-        return listOf(
-            PublishedRideModel(
-                id = "pub_1",
-                origin = "Seohara",
-                destination = "Delhi",
-                intermediateStops = listOf("Noorpur", "Chandpur", "Gajraula"),
-                dateTime = "Tomorrow, 08:00 AM",
-                departureTime = "08:00 AM",
-                departureDate = "Tomorrow",
-                status = "Active",
-                filledSeats = 2,
-                totalSeats = 4,
-                pricePerSeat = 450,
-                vehicleName = "Swift Dzire",
-                driverName = "Rahul Sharma",
-                driverAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuCKYEb47azE7KIsX7pIzB9mjz1RKlj_e8gPNrELvoNxr4a4ZbO81La7WXxWwGuBD-2oQWPHrwDuTRXv1G8uEuA-RFEFlIrMbuUqxPqEyND6lnxpPkr390ck8Lk66bqK1ziDQZwg5V9JSommvmFtM0wURjqHnMp9lErkm5-rTMsXV6xmevXkm-vngAc2TmsP1ntYMnk-QMM6UNewnh-dVrA9XA3G7Y1Td4TGZpheU9qWZsJ0O5IwK7ZU",
-                driverRating = 4.8,
-                routeLocations = ride1Route,
-                passengersList = listOf(
-                    PassengerEntry(name = "Sarah Jenkins", boardingStop = "Chandpur", seats = 1, totalFare = 370),
-                    PassengerEntry(name = "Amit Roy", boardingStop = "Noorpur", seats = 1, totalFare = 450)
-                )
-            ),
-            PublishedRideModel(
-                id = "pub_2",
-                origin = "Seohara",
-                destination = "Delhi",
-                intermediateStops = listOf("Chandpur"),
-                dateTime = "Today, 08:15 AM",
-                departureTime = "08:15 AM",
-                departureDate = "Today",
-                status = "Active",
-                filledSeats = 0, // 0 bookings -> EDIT ALLOWED!
-                totalSeats = 3,
-                pricePerSeat = 380,
-                vehicleName = "Honda City",
-                driverName = "Anita Kapoor",
-                driverAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuDjCFi6hSeikXO26byFKauht4PmxZK204AR3XCqdXpOuM5L__mJ2cTmXDvEcl_G59mMY5F1ZCFx3mDLA5t_LhbfFRCcVN0OADih56H0naDNOo8O80lHswNiCLVi9_wrMvpla3t4r3yZ9nfpKnmLpJJPO7F1Xqg4V1JoPCrzXjc5--k7En9ONj0L9ibdyah-3MncNX0gjvGcHgaPoTqSHFKGhFOl92QEL9O7jfz4ixs01mRBBK9SaEN0",
-                driverRating = 4.9,
-                routeLocations = ride2Route,
-                passengersList = emptyList()
-            ),
-            PublishedRideModel(
-                id = "pub_3",
-                origin = "Delhi",
-                destination = "Agra",
-                intermediateStops = listOf("Mathura"),
-                dateTime = "22 Sep, 07:00 AM",
-                departureTime = "07:00 AM",
-                departureDate = "22 Sep",
-                status = "Active",
-                filledSeats = 0, // 0 bookings -> EDIT ALLOWED!
-                totalSeats = 4,
-                pricePerSeat = 350,
-                vehicleName = "Hyundai Creta",
-                driverName = "Alex Rivera",
-                driverAvatar = null,
-                driverRating = 4.8,
-                routeLocations = ride3Route,
-                passengersList = emptyList()
-            )
         )
     }
 

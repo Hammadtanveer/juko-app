@@ -24,7 +24,6 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
-import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
