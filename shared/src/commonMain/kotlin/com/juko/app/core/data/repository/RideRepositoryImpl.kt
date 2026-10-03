@@ -62,11 +62,37 @@ class RideRepositoryImpl(
     }
 
     override suspend fun getRideById(rideId: String): PublishedRideModel? {
+        val numericId = rideId.toIntOrNull()
+        if (numericId == null) {
+            return RideStateManager.publishedRides.value.find { it.id == rideId }
+        }
         return try {
-            val response = httpClient.get("${appConfig.baseUrl}/api/v1/rides/$rideId")
-            val dto: RideDto = response.body()
-            dto.toPublishedRideModel()
+            println("[RideAPI] --> GET ${appConfig.baseUrl}/v1/rides/$numericId/retrieve/")
+            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/$numericId/retrieve/") {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+            val responseText = response.bodyAsText()
+            println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+            if (response.status.isSuccess()) {
+                val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
+                val output = apiResponse.data
+                if (output != null) {
+                    val model = output.toPublishedRideModel()
+                    RideStateManager.addOrUpdatePublishedRide(model)
+                    model
+                } else {
+                    RideStateManager.publishedRides.value.find { it.id == rideId }
+                }
+            } else {
+                RideStateManager.publishedRides.value.find { it.id == rideId }
+            }
         } catch (e: Exception) {
+            println("[RideAPI] getRideById error: ${e.message}")
             RideStateManager.publishedRides.value.find { it.id == rideId }
         }
     }

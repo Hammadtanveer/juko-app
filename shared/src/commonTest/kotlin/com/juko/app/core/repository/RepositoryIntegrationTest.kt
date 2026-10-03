@@ -196,6 +196,68 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun rideRepositoryRetrievesRideDetailById() = runTest {
+        var remoteGetCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/105/retrieve/") {
+                remoteGetCalled = true
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 105,
+                            "driver": 1,
+                            "vehicle": 1,
+                            "source": "Delhi",
+                            "destination": "Dehradun",
+                            "start_time": "2026-10-03T06:00:00Z",
+                            "end_time": "2026-10-03T11:00:00Z",
+                            "price_per_seat": "600",
+                            "available_seats": 3,
+                            "allow_full_vehicle": true,
+                            "whole_car_price": "2400",
+                            "auto_accept_booking": true,
+                            "seat_options": [],
+                            "stops": [
+                              {
+                                "id": 1,
+                                "location": "Meerut",
+                                "sequence": 0,
+                                "price_per_seat": 250
+                              }
+                            ]
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val repository = RideRepositoryImpl(mockClient, AppConfig)
+        val ride = repository.getRideById("105")
+
+        assertNotNull(ride)
+        assertEquals("105", ride.id)
+        assertEquals("Delhi", ride.origin)
+        assertEquals("Dehradun", ride.destination)
+        assertEquals(3, ride.totalSeats)
+        assertEquals(600, ride.pricePerSeat)
+        assertTrue(remoteGetCalled, "Remote endpoint /v1/rides/105/retrieve/ must be called")
+    }
+
+    @Test
     fun bookingRepositoryBooksRideAndDecrementsSeats() = runTest {
         val mockClient = createMockHttpClient { request ->
             if (request.url.encodedPath == "/v1/rides/create/") {

@@ -53,6 +53,10 @@ class PublishedRideDetailScreen(
         val publishedList by rideRepository.publishedRides.collectAsState()
         val ride = publishedList.find { it.id == rideId }
 
+        LaunchedEffect(rideId) {
+            rideRepository.getRideById(rideId)
+        }
+
         val primaryBlue = Color(0xFF0052CC)
 
         Scaffold(

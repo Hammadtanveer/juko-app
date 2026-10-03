@@ -56,6 +56,10 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
             publishedList.find { it.id == rideId }
         }
 
+        LaunchedEffect(rideId) {
+            rideRepository.getRideById(rideId)
+        }
+
         if (ride == null) {
             Scaffold(
                 topBar = {
