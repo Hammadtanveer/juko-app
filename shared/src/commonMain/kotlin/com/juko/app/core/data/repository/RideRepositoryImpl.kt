@@ -11,9 +11,11 @@ import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.dto.CreateRideApiResponseDto
 import com.juko.app.core.network.dto.CreateRideDetailInputDto
+import com.juko.app.core.network.dto.CreateRideDetailOutputDto
 import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
 import com.juko.app.core.network.dto.RideDto
+import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
@@ -54,10 +56,37 @@ class RideRepositoryImpl(
 
     override suspend fun getPublishedRides(): List<PublishedRideModel> {
         return try {
-            val response = httpClient.get("${appConfig.baseUrl}/api/v1/rides")
-            val dtos: List<RideDto> = response.body()
-            dtos.map { it.toPublishedRideModel() }
+            println("[RideAPI] --> GET ${appConfig.baseUrl}/v1/rides/list/")
+            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/list/") {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+            val responseText = response.bodyAsText()
+            println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+            if (response.status.isSuccess()) {
+                val apiResponse = try {
+                    json.decodeFromString<RideListApiResponseDto>(responseText)
+                } catch (_: Exception) {
+                    val list = json.decodeFromString<List<CreateRideDetailOutputDto>>(responseText)
+                    RideListApiResponseDto(data = list)
+                }
+                val domainList = apiResponse.data.map { dto ->
+                    dto.toPublishedRideModel(
+                        vehicleNameFallback = "Car",
+                        driverNameFallback = "You"
+                    )
+                }
+                RideStateManager.setPublishedRides(domainList)
+                domainList
+            } else {
+                RideStateManager.publishedRides.value
+            }
         } catch (e: Exception) {
+            println("[RideAPI] getPublishedRides error: ${e.message}")
             RideStateManager.publishedRides.value
         }
     }

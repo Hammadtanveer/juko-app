@@ -480,6 +480,9 @@ data class CreateRideDetailOutputDto(
     @SerialName("source_point") val sourcePoint: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("destination_point") val destinationPoint: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("additional_data") val additionalData: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("total_offer_seats") val totalOfferSeats: Int? = null,
+    @SerialName("seats_booked") val seatsBooked: Int? = null,
+    @SerialName("passenger_count") val passengerCount: Int? = null,
     @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
     @SerialName("stops") val stops: List<RideStopResponseDto> = emptyList()
 )
@@ -487,6 +490,12 @@ data class CreateRideDetailOutputDto(
 @Serializable
 data class CreateRideApiResponseDto(
     @SerialName("data") val data: CreateRideDetailOutputDto? = null,
+    @SerialName("errors") val errors: kotlinx.serialization.json.JsonElement? = null
+)
+
+@Serializable
+data class RideListApiResponseDto(
+    @SerialName("data") val data: List<CreateRideDetailOutputDto> = emptyList(),
     @SerialName("errors") val errors: kotlinx.serialization.json.JsonElement? = null
 )
 
@@ -509,6 +518,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         add(RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
     }
 
+    val bookedSeats = seatsBooked ?: 0
+    val totalSeatsCalculated = totalOfferSeats ?: (availableSeats + bookedSeats)
+
     return PublishedRideModel(
         id = id.toString(),
         origin = source,
@@ -518,8 +530,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         departureTime = departureDisplay.ifBlank { "08:00 AM" },
         departureDate = "Today",
         status = "Active",
-        filledSeats = 0,
-        totalSeats = availableSeats,
+        filledSeats = bookedSeats,
+        totalSeats = if (totalSeatsCalculated > 0) totalSeatsCalculated else availableSeats,
         pricePerSeat = priceInt,
         vehicleName = vehicleNameFallback,
         driverName = driverNameFallback,

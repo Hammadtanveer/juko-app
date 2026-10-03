@@ -257,6 +257,13 @@ object RideStateManager {
     }
 
     /**
+     * Sets or overwrites the entire list of published rides (e.g. from backend GET /v1/rides/list/).
+     */
+    fun setPublishedRides(rides: List<PublishedRideModel>) {
+        _publishedRides.value = rides
+    }
+
+    /**
      * Retrieve a customer booking by ID.
      */
     fun getBookingById(bookingId: String): CustomerBookingModel? {

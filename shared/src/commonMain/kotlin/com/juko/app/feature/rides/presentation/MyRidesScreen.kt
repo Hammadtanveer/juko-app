@@ -60,6 +60,12 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             selectedTab = activeTabFromManager
         }
 
+        LaunchedEffect(selectedTab) {
+            if (selectedTab == 0) {
+                rideRepository.getPublishedRides()
+            }
+        }
+
         // Reactive State from Repositories
         val bookingsList by bookingRepository.customerBookings.collectAsState()
         val publishedList by rideRepository.publishedRides.collectAsState()
