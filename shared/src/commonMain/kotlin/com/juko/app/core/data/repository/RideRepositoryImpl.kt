@@ -15,8 +15,6 @@ import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
 import com.juko.app.core.network.dto.RideDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
-import com.juko.app.core.network.dto.UpdateRideSeatOptionInputDto
-import com.juko.app.core.network.dto.UpdateRideStopInputDto
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -405,59 +403,36 @@ class RideRepositoryImpl(
             dLng = res?.second
         }
 
-        // 2. Resolve intermediate stops
-        val stopDtos = intermediateStops?.mapIndexed { index, stopName ->
-            val loc = existingRide?.routeLocations?.find { it.name == stopName }
-            var sLat = loc?.latitude
-            var sLng = loc?.longitude
-            if (sLat == null || sLng == null) {
-                val res = placesService.resolveCoordinatesForPlace(stopName)
-                sLat = res?.first ?: (pLat ?: 28.6139)
-                sLng = res?.second ?: (pLng ?: 77.2090)
-            }
-            val pickupTime = parseToIsoDateTime(
-                departureDate ?: existingRide?.departureDate,
-                departureTime ?: existingRide?.departureTime,
-                fallbackHourOffset = (index + 1)
-            )
-            val stopPrice = destinationPrices?.get(stopName) ?: (pricePerSeat ?: existingRide?.pricePerSeat ?: 450)
-            UpdateRideStopInputDto(
-                location = stopName,
-                latitude = formatCoordinate(sLat),
-                longitude = formatCoordinate(sLng),
-                sequence = index,
-                estimatedPickupTime = pickupTime,
-                pricePerSeat = stopPrice
-            )
-        }
+        // 2. Format start & end times
+        val startIso = parseToIsoDateTime(
+            departureDate ?: existingRide?.departureDate ?: "Today",
+            departureTime ?: existingRide?.departureTime ?: "08:00 AM"
+        )
+        val endIso = parseToIsoDateTime(
+            departureDate ?: existingRide?.departureDate ?: "Today",
+            departureTime ?: existingRide?.departureTime ?: "08:00 AM",
+            fallbackHourOffset = 2
+        )
 
-        // 3. Format start & end times
-        val startIso = if (departureDate != null || departureTime != null) {
-            parseToIsoDateTime(
-                departureDate ?: existingRide?.departureDate,
-                departureTime ?: existingRide?.departureTime
-            )
-        } else null
-        val endIso = if (startIso != null) {
-            parseToIsoDateTime(
-                departureDate ?: existingRide?.departureDate,
-                departureTime ?: existingRide?.departureTime,
-                fallbackHourOffset = 2
-            )
-        } else null
+        val safeOrigin = origin ?: existingRide?.origin ?: ""
+        val safeDestination = destination ?: existingRide?.destination ?: ""
+        val safeTotalSeats = totalSeats ?: existingRide?.totalSeats ?: 1
+        val safePrice = (pricePerSeat ?: existingRide?.pricePerSeat ?: 100).toString()
 
         val requestDto = UpdateRideDetailInputDto(
-            source = origin,
-            destination = destination,
+            source = safeOrigin,
+            destination = safeDestination,
             startTime = startIso,
             endTime = endIso,
-            totalOfferSeats = totalSeats,
-            pricePerSeat = pricePerSeat?.toString(),
-            pickupLatitude = pLat?.let { formatCoordinate(it) },
-            pickupLongitude = pLng?.let { formatCoordinate(it) },
-            destinationLatitude = dLat?.let { formatCoordinate(it) },
-            destinationLongitude = dLng?.let { formatCoordinate(it) },
-            stops = stopDtos
+            totalOfferSeats = safeTotalSeats,
+            pricePerSeat = safePrice,
+            allowFullVehicle = false,
+            wholeCarPrice = null,
+            autoAcceptBooking = false,
+            pickupLatitude = formatCoordinate(pLat ?: 28.6139),
+            pickupLongitude = formatCoordinate(pLng ?: 77.2090),
+            destinationLatitude = formatCoordinate(dLat ?: 28.5355),
+            destinationLongitude = formatCoordinate(dLng ?: 77.3910)
         )
 
         println("[RideAPI] --> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")

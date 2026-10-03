@@ -539,40 +539,25 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
 // PUT /v1/rides/{id}/update/ Request & Response DTOs
 // -------------------------------------------------------------
 
-@Serializable
-data class UpdateRideSeatOptionInputDto(
-    @SerialName("seat_type") val seatType: Int,
-    @SerialName("additional_price") val additionalPrice: String
-)
-
-@Serializable
-data class UpdateRideStopInputDto(
-    @SerialName("location") val location: String,
-    @SerialName("latitude") val latitude: String,
-    @SerialName("longitude") val longitude: String,
-    @SerialName("sequence") val sequence: Int,
-    @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
-    @SerialName("price_per_seat") val pricePerSeat: Int
-)
-
+/**
+ * Request payload for PUT /v1/rides/{id}/update/
+ * Aligned with UpdateRideDetailInput schema from Swagger
+ */
 @Serializable
 data class UpdateRideDetailInputDto(
-    @SerialName("source") val source: String? = null,
-    @SerialName("destination") val destination: String? = null,
-    @SerialName("start_time") val startTime: String? = null,
-    @SerialName("end_time") val endTime: String? = null,
-    @SerialName("total_offer_seats") val totalOfferSeats: Int? = null,
-    @SerialName("price_per_seat") val pricePerSeat: String? = null,
-    @SerialName("allow_full_vehicle") val allowFullVehicle: Boolean? = null,
+    @SerialName("source") val source: String,
+    @SerialName("destination") val destination: String,
+    @SerialName("start_time") val startTime: String,
+    @SerialName("end_time") val endTime: String,
+    @SerialName("total_offer_seats") val totalOfferSeats: Int,
+    @SerialName("price_per_seat") val pricePerSeat: String,
+    @SerialName("allow_full_vehicle") val allowFullVehicle: Boolean = false,
     @SerialName("whole_car_price") val wholeCarPrice: String? = null,
-    @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean? = null,
-    @SerialName("pickup_latitude") val pickupLatitude: String? = null,
-    @SerialName("pickup_longitude") val pickupLongitude: String? = null,
-    @SerialName("destination_latitude") val destinationLatitude: String? = null,
-    @SerialName("destination_longitude") val destinationLongitude: String? = null,
-    @SerialName("status") val status: Int? = null,
-    @SerialName("seat_options") val seatOptions: List<UpdateRideSeatOptionInputDto>? = null,
-    @SerialName("stops") val stops: List<UpdateRideStopInputDto>? = null,
-    @SerialName("has_roof_rack") val hasRoofRack: Boolean? = null
+    @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false,
+    @SerialName("pickup_latitude") val pickupLatitude: String,
+    @SerialName("pickup_longitude") val pickupLongitude: String,
+    @SerialName("destination_latitude") val destinationLatitude: String,
+    @SerialName("destination_longitude") val destinationLongitude: String,
+    @SerialName("status") val status: Int? = null
 )
 
