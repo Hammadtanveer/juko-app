@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.domain.repository
+package com.juko.app.core.domain.repository
 
 import com.juko.app.core.model.BookingRequestModel
 import com.juko.app.core.model.CustomerBookingModel
@@ -53,7 +53,14 @@ interface BookingRepository {
         seats: Int,
         isFrontSeat: Boolean = false,
         isWindowSeat: Boolean = false,
-        passengerName: String = "Alex Rivera"
+        passengerName: String = "Alex Rivera",
+        source: String? = null,
+        destination: String? = null,
+        pickupLatitude: Double? = null,
+        pickupLongitude: Double? = null,
+        destinationLatitude: Double? = null,
+        destinationLongitude: Double? = null,
+        bookingType: Int = 1
     ): Result<CustomerBookingModel>
 
     /**

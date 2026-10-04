@@ -362,5 +362,66 @@ class DtoSerializationTest {
         assertEquals("4.5", parsed.data[0].averageRating)
         assertEquals(150, parsed.data[0].toSearchRideItem().price)
     }
+
+    @Test
+    fun createBookingInputAndResponseSerialization() {
+        val input = CreateBookingInputDto(
+            ride = 10,
+            seatsBooked = 2,
+            bookingType = 1,
+            seatType = 2,
+            source = "Islamabad",
+            destination = "Lahore",
+            pickupLatitude = "33.6844",
+            pickupLongitude = "73.0479",
+            destinationLatitude = "31.5204",
+            destinationLongitude = "74.3587"
+        )
+        val encoded = json.encodeToString(input)
+        assertTrue(encoded.contains("\"ride\":10"))
+        assertTrue(encoded.contains("\"seats_booked\":2"))
+        assertTrue(encoded.contains("\"seat_type\":2"))
+
+        val responseJson = """
+            {
+              "data": {
+                "id": 12,
+                "uuid": "8b51d454-94ec-4f81-9b16-9289299487c6",
+                "seats_booked": 2,
+                "booking_type": 1,
+                "seat_type": 2,
+                "source": "Islamabad",
+                "destination": "Lahore",
+                "source_point": { "latitude": 33.6844, "longitude": 73.0479 },
+                "destination_point": { "latitude": 31.5204, "longitude": 74.3587 },
+                "total_amount": "1400.00",
+                "booking_status": 1,
+                "reason": null,
+                "payment_mode": 1,
+                "ride": 10,
+                "customer": 5
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsedResponse = json.decodeFromString<CreateBookingApiResponseDto>(responseJson)
+        val data = parsedResponse.data
+        assertNotNull(data)
+        assertEquals(12, data.id)
+        assertEquals(10, data.ride)
+        assertEquals(5, data.customer)
+        assertEquals("1400.00", data.totalAmount)
+        assertEquals(1, data.bookingStatus)
+
+        val domain = data.toDomain()
+        assertEquals("12", domain.id)
+        assertEquals("10", domain.rideId)
+        assertEquals("Islamabad", domain.origin)
+        assertEquals("Lahore", domain.destination)
+        assertEquals(1400, domain.totalFare)
+        assertEquals("Pending", domain.status)
+        assertEquals("87C6", domain.boardingPin)
+    }
 }
 

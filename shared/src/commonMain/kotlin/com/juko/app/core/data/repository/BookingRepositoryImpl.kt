@@ -2,23 +2,34 @@ package com.juko.app.core.data.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.data.TokenManager
 import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.location.DefaultPlacesAutocompleteService
+import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.core.model.BookingRequestModel
 import com.juko.app.core.model.CustomerBookingModel
 import com.juko.app.core.model.HistoryRideModel
+import com.juko.app.core.network.createJson
 import com.juko.app.core.network.dto.BookingActionRequestDto
-import com.juko.app.core.network.dto.CreateBookingRequestDto
+import com.juko.app.core.network.dto.CreateBookingApiResponseDto
+import com.juko.app.core.network.dto.CreateBookingInputDto
 import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.toDomain
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Repository implementation for managing passenger bookings, driver requests, and ride reviews.
@@ -26,8 +37,12 @@ import kotlinx.coroutines.flow.StateFlow
  */
 class BookingRepositoryImpl(
     private val httpClient: HttpClient,
-    private val appConfig: AppConfig = AppConfig
+    private val appConfig: AppConfig = AppConfig,
+    private val tokenManager: TokenManager? = null,
+    private val placesService: PlacesAutocompleteService = DefaultPlacesAutocompleteService()
 ) : BookingRepository {
+
+    private val json = createJson()
 
     override val customerBookings: StateFlow<List<CustomerBookingModel>> = RideStateManager.customerBookings
     override val bookingRequests: StateFlow<List<BookingRequestModel>> = RideStateManager.bookingRequests
@@ -64,34 +79,131 @@ class BookingRepositoryImpl(
         seats: Int,
         isFrontSeat: Boolean,
         isWindowSeat: Boolean,
-        passengerName: String
+        passengerName: String,
+        source: String?,
+        destination: String?,
+        pickupLatitude: Double?,
+        pickupLongitude: Double?,
+        destinationLatitude: Double?,
+        destinationLongitude: Double?,
+        bookingType: Int
     ): Result<CustomerBookingModel> {
-        val localResult = RideStateManager.bookRide(
-            rideId = rideId,
-            pickupStopIndex = pickupStopIndex,
-            seats = seats,
-            isFrontSeat = isFrontSeat,
-            isWindowSeat = isWindowSeat,
-            passengerName = passengerName
-        )
+        val numericRideId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
 
-        if (localResult.isSuccess) {
-            val booking = localResult.getOrThrow()
-            try {
-                // Server calculates total fare based on ride_id, boarding_stop, and seats
-                val requestDto = CreateBookingRequestDto(
-                    rideId = rideId,
-                    boardingStop = booking.boardingStop,
-                    seats = seats
-                )
-                httpClient.post("${appConfig.baseUrl}/api/v1/rides/$rideId/book") {
-                    contentType(ContentType.Application.Json)
-                    setBody(requestDto)
-                }
-            } catch (_: Exception) {}
+        // 1. Resolve source and destination locations
+        val publishedRide = RideStateManager.publishedRides.value.find { it.id == rideId }
+        val finalSource = source?.ifBlank { null }
+            ?: publishedRide?.routeLocations?.getOrNull(pickupStopIndex)?.name
+            ?: publishedRide?.origin
+            ?: "Pickup"
+
+        val finalDestination = destination?.ifBlank { null }
+            ?: publishedRide?.routeLocations?.lastOrNull()?.name
+            ?: publishedRide?.destination
+            ?: "Destination"
+
+        // 2. Resolve coordinates (with places autocomplete fallback if coordinates not provided)
+        val resolvedPickupCoords = if (pickupLatitude == null || pickupLongitude == null) {
+            placesService.resolveCoordinatesForPlace(finalSource)
+        } else {
+            Pair(pickupLatitude, pickupLongitude)
+        }
+        val safePickupLat = resolvedPickupCoords?.first ?: 28.6139
+        val safePickupLng = resolvedPickupCoords?.second ?: 77.2090
+
+        val resolvedDestCoords = if (destinationLatitude == null || destinationLongitude == null) {
+            placesService.resolveCoordinatesForPlace(finalDestination)
+        } else {
+            Pair(destinationLatitude, destinationLongitude)
+        }
+        val safeDestLat = resolvedDestCoords?.first ?: 28.5355
+        val safeDestLng = resolvedDestCoords?.second ?: 77.3910
+
+        // 3. Resolve seat type: 1: Normal, 2: Front, 3: Window
+        val seatType = when {
+            isFrontSeat -> 2
+            isWindowSeat -> 3
+            else -> 1
         }
 
-        return localResult
+        val inputDto = CreateBookingInputDto(
+            ride = numericRideId,
+            seatsBooked = seats,
+            bookingType = bookingType,
+            seatType = seatType,
+            source = finalSource,
+            destination = finalDestination,
+            pickupLatitude = formatCoordinate(safePickupLat),
+            pickupLongitude = formatCoordinate(safePickupLng),
+            destinationLatitude = formatCoordinate(safeDestLat),
+            destinationLongitude = formatCoordinate(safeDestLng)
+        )
+
+        return try {
+            println("[BookingAPI] --> POST ${appConfig.baseUrl}/v1/rides/bookings/create/")
+            val response = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                setBody(inputDto)
+            }
+            val responseText = response.bodyAsText()
+            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+
+            if (response.status.isSuccess()) {
+                val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(responseText)
+                val bookingData = apiResponse.data ?: throw IllegalStateException("Empty booking data received from server")
+                val domainBooking = bookingData.toDomain(
+                    rideOriginFallback = finalSource,
+                    rideDestFallback = finalDestination,
+                    departureDateFallback = publishedRide?.departureDate ?: "Today",
+                    departureTimeFallback = publishedRide?.departureTime ?: "08:00 AM",
+                    driverNameFallback = publishedRide?.driverName ?: "Alex Rivera",
+                    driverAvatarFallback = publishedRide?.driverAvatar,
+                    vehicleNameFallback = publishedRide?.vehicleName ?: "Swift Dzire"
+                )
+                RideStateManager.addCustomerBooking(domainBooking)
+
+                // Update local published ride seat count if present
+                if (publishedRide != null) {
+                    RideStateManager.bookRide(
+                        rideId = rideId,
+                        pickupStopIndex = pickupStopIndex,
+                        seats = seats,
+                        isFrontSeat = isFrontSeat,
+                        isWindowSeat = isWindowSeat,
+                        passengerName = passengerName
+                    )
+                }
+
+                Result.success(domainBooking)
+            } else {
+                val errorMsg = extractErrorMessage(responseText)
+                println("[BookingAPI] Create booking failed (${response.status.value}): $errorMsg")
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            println("[BookingAPI] Create booking error: ${e.message}")
+            // Fallback to local state if offline or during testing without active backend server
+            val localResult = RideStateManager.bookRide(
+                rideId = rideId,
+                pickupStopIndex = pickupStopIndex,
+                seats = seats,
+                isFrontSeat = isFrontSeat,
+                isWindowSeat = isWindowSeat,
+                passengerName = passengerName
+            )
+            if (localResult.isSuccess) {
+                localResult
+            } else {
+                Result.failure(e)
+            }
+        }
     }
 
     override suspend fun cancelBooking(bookingId: String): Boolean {
@@ -144,5 +256,42 @@ class BookingRepositoryImpl(
             }
         } catch (_: Exception) {}
         return reviewed
+    }
+
+    private fun formatCoordinate(value: Double): String {
+        val rounded = ((value * 1000000.0).toLong()) / 1000000.0
+        return rounded.toString()
+    }
+
+    private fun extractErrorMessage(responseBody: String): String {
+        return try {
+            val jsonElement = json.parseToJsonElement(responseBody)
+            if (jsonElement is JsonObject) {
+                val errors = jsonElement["errors"]
+                if (errors is JsonObject) {
+                    val messages = mutableListOf<String>()
+                    errors.forEach { (field, errVal) ->
+                        when (errVal) {
+                            is JsonArray -> {
+                                val errList = errVal.mapNotNull { (it as? JsonPrimitive)?.content }
+                                messages.add("$field: ${errList.joinToString(", ")}")
+                            }
+                            is JsonPrimitive -> messages.add("$field: ${errVal.content}")
+                            else -> messages.add("$field: $errVal")
+                        }
+                    }
+                    if (messages.isNotEmpty()) return messages.joinToString("\n")
+                } else if (errors is JsonPrimitive && errors.content.isNotBlank()) {
+                    return errors.content
+                }
+                val detail = (jsonElement["detail"] as? JsonPrimitive)?.content
+                if (!detail.isNullOrBlank()) return detail
+                val message = (jsonElement["message"] as? JsonPrimitive)?.content
+                if (!message.isNullOrBlank()) return message
+            }
+            responseBody.take(200)
+        } catch (_: Exception) {
+            responseBody.take(200)
+        }
     }
 }

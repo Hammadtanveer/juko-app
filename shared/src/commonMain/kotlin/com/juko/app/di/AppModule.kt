@@ -39,7 +39,7 @@ val coreModule = module {
 val repositoryModule = module {
     single<SearchRepository> { SearchRepositoryImpl(httpClient = get(), appConfig = get(), placesService = get()) }
     single<RideRepository> { RideRepositoryImpl(httpClient = get(), appConfig = get(), tokenManager = get(), placesService = get()) }
-    single<BookingRepository> { BookingRepositoryImpl(httpClient = get(), appConfig = get()) }
+    single<BookingRepository> { BookingRepositoryImpl(httpClient = get(), appConfig = get(), tokenManager = get(), placesService = get()) }
     single<ProfileRepository> { ProfileRepositoryImpl(httpClient = get(), tokenManager = get(), appConfig = get()) }
     factory { GetProfileUseCase(get()) }
     factory { UpdateProfileUseCase(get()) }

@@ -186,7 +186,14 @@ data class RideDetailsScreen(
                                         isFrontSeat = isFrontSeatSelected,
                                         isWindowSeat = isWindowSeatSelected,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
-                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" }
+                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
+                                        source = selectedPickupLocation.name,
+                                        destination = destinationLocation.name,
+                                        pickupLatitude = selectedPickupLocation.latitude,
+                                        pickupLongitude = selectedPickupLocation.longitude,
+                                        destinationLatitude = destinationLocation.latitude,
+                                        destinationLongitude = destinationLocation.longitude,
+                                        bookingType = 1
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking

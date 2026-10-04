@@ -271,6 +271,15 @@ object RideStateManager {
     }
 
     /**
+     * Add or update a confirmed customer booking in state.
+     */
+    fun addCustomerBooking(booking: CustomerBookingModel) {
+        _customerBookings.update { list ->
+            listOf(booking) + list.filter { it.id != booking.id }
+        }
+    }
+
+    /**
      * Cancel an active passenger booking.
      */
     fun cancelBooking(bookingId: String): Boolean {
