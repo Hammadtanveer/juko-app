@@ -45,6 +45,11 @@ interface BookingRepository {
     suspend fun getBookingById(bookingId: String): CustomerBookingModel?
 
     /**
+     * Get passenger bookings placed on a ride published by the logged-in driver (GET /v1/rides/{id}/driver/bookings/).
+     */
+    suspend fun getDriverRideBookings(rideId: String, bookingStatus: List<Int>? = null): List<CustomerBookingModel>
+
+    /**
      * Book seats on a published ride.
      */
     suspend fun bookRide(

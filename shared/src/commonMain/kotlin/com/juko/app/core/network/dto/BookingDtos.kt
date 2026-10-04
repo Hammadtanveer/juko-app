@@ -1,6 +1,7 @@
 package com.juko.app.core.network.dto
 
 import com.juko.app.core.model.CustomerBookingModel
+import com.juko.app.core.model.PassengerEntry
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -154,6 +155,42 @@ data class RetrieveBookingApiResponseDto(
     @SerialName("errors") val errors: JsonElement? = null
 )
 
+// --- Driver Ride Bookings Response Models (GET /v1/rides/{id}/driver/bookings/) ---
+
+@Serializable
+data class BookingCustomerDto(
+    @SerialName("id") val id: Int = 0,
+    @SerialName("name") val name: String = "",
+    @SerialName("email") val email: String? = null,
+    @SerialName("profile_image") val profileImage: String? = null
+)
+
+@Serializable
+data class DriverRideBookingItemDto(
+    @SerialName("id") val id: Int = 0,
+    @SerialName("source_point") val sourcePoint: BookingPointDto? = null,
+    @SerialName("destination_point") val destinationPoint: BookingPointDto? = null,
+    @SerialName("customer") val customer: BookingCustomerDto? = null,
+    @SerialName("uuid") val uuid: String = "",
+    @SerialName("seats_booked") val seatsBooked: Int = 1,
+    @SerialName("booking_type") val bookingType: Int? = 1,
+    @SerialName("seat_type") val seatType: Int? = 1,
+    @SerialName("source") val source: String = "",
+    @SerialName("destination") val destination: String = "",
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("total_amount") val totalAmount: String? = null,
+    @SerialName("booking_status") val bookingStatus: Int? = 1,
+    @SerialName("reason") val reason: String? = null,
+    @SerialName("payment_mode") val paymentMode: Int? = 1,
+    @SerialName("ride") val ride: Int? = null
+)
+
+@Serializable
+data class DriverRideBookingsApiResponseDto(
+    @SerialName("data") val data: List<DriverRideBookingItemDto> = emptyList(),
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
 fun Int?.toBookingStatusString(): String = when (this) {
     1 -> "Pending"
     2 -> "Confirmed"
@@ -219,6 +256,44 @@ fun RetrieveBookingDetailOutputDto.toDomain(): CustomerBookingModel {
         totalFare = fareInt,
         boardingPin = pin,
         status = bookingStatus.toBookingStatusString()
+    )
+}
+
+fun DriverRideBookingItemDto.toCustomerBookingModel(rideIdFallback: String = ""): CustomerBookingModel {
+    val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
+        ?: totalAmount?.toIntOrNull()
+        ?: 0
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else "1234"
+    return CustomerBookingModel(
+        id = id.toString(),
+        rideId = (ride?.toString()) ?: rideIdFallback,
+        origin = source,
+        boardingStop = source,
+        destination = destination,
+        departureDate = "Today",
+        departureTime = "08:00 AM",
+        driverName = "You",
+        driverAvatar = null,
+        vehicleName = "Car",
+        seatsBooked = seatsBooked,
+        totalFare = fareInt,
+        boardingPin = pin,
+        status = bookingStatus.toBookingStatusString()
+    )
+}
+
+fun DriverRideBookingItemDto.toPassengerEntry(): PassengerEntry {
+    val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
+        ?: totalAmount?.toIntOrNull()
+        ?: 0
+    return PassengerEntry(
+        id = id.toString(),
+        name = customer?.name?.ifBlank { "Passenger" } ?: "Passenger",
+        boardingStop = source.ifBlank { "Pickup Stop" },
+        seats = seatsBooked,
+        totalFare = fareInt,
+        phone = customer?.email ?: "",
+        avatar = customer?.profileImage
     )
 }
 

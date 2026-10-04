@@ -634,4 +634,62 @@ class RepositoryIntegrationTest {
         assertEquals("Confirmed", retrieved.status)
         assertEquals("AF99", retrieved.boardingPin)
     }
+
+    @Test
+    fun bookingRepositoryFetchesDriverRideBookings() = runTest {
+        var remoteDriverBookingsCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/105/driver/bookings/") {
+                remoteDriverBookingsCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 99,
+                              "customer": {
+                                "id": 5,
+                                "name": "Pooja Hegde",
+                                "email": "pooja@example.com",
+                                "profile_image": null
+                              },
+                              "uuid": "9fa85f64-5717-4562-b3fc-2c963f66af11",
+                              "seats_booked": 2,
+                              "booking_type": 1,
+                              "seat_type": 1,
+                              "source": "Delhi ISBT",
+                              "destination": "Agra Fort",
+                              "total_amount": "800.00",
+                              "booking_status": 2,
+                              "reason": null,
+                              "payment_mode": 1,
+                              "ride": 105
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val bookings = bookingRepo.getDriverRideBookings("105")
+
+        assertTrue(remoteDriverBookingsCalled, "Must call /v1/rides/105/driver/bookings/")
+        assertEquals(1, bookings.size)
+        assertEquals("99", bookings[0].id)
+        assertEquals("Delhi ISBT", bookings[0].origin)
+        assertEquals(2, bookings[0].seatsBooked)
+        assertEquals(800, bookings[0].totalFare)
+    }
 }

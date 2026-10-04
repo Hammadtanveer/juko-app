@@ -516,5 +516,55 @@ class DtoSerializationTest {
         assertTrue(rejectJson.contains("\"booking_status\":3"))
         assertTrue(rejectJson.contains("\"reason\":\"Vehicle full\""))
     }
+
+    @Test
+    fun driverRideBookingsApiResponseSerialization() {
+        val jsonString = """
+            {
+              "data": [
+                {
+                  "id": 99,
+                  "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                  "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                  "customer": {
+                    "id": 5,
+                    "name": "Pooja Hegde",
+                    "email": "pooja@example.com",
+                    "profile_image": null
+                  },
+                  "uuid": "9fa85f64-5717-4562-b3fc-2c963f66af11",
+                  "seats_booked": 2,
+                  "booking_type": 1,
+                  "seat_type": 1,
+                  "source": "Delhi ISBT",
+                  "destination": "Agra Fort",
+                  "total_amount": "800.00",
+                  "booking_status": 2,
+                  "reason": null,
+                  "payment_mode": 1,
+                  "ride": 105
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<DriverRideBookingsApiResponseDto>(jsonString)
+        assertEquals(1, parsed.data.size)
+        val item = parsed.data[0]
+        assertEquals(99, item.id)
+        assertEquals("Pooja Hegde", item.customer?.name)
+        assertEquals("Delhi ISBT", item.source)
+        assertEquals("Agra Fort", item.destination)
+        assertEquals(2, item.seatsBooked)
+        assertEquals(2, item.bookingStatus)
+
+        val passenger = item.toPassengerEntry()
+        assertEquals("99", passenger.id)
+        assertEquals("Pooja Hegde", passenger.name)
+        assertEquals("Delhi ISBT", passenger.boardingStop)
+        assertEquals(2, passenger.seats)
+        assertEquals(800, passenger.totalFare)
+    }
 }
 

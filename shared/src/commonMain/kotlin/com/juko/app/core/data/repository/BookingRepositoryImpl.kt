@@ -16,9 +16,12 @@ import com.juko.app.core.network.dto.CreateBookingInputDto
 import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
+import com.juko.app.core.network.dto.DriverRideBookingsApiResponseDto
 import com.juko.app.core.network.dto.DriverUpdateBookingInputDto
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
+import com.juko.app.core.network.dto.toCustomerBookingModel
 import com.juko.app.core.network.dto.toDomain
+import com.juko.app.core.network.dto.toPassengerEntry
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -102,6 +105,70 @@ class BookingRepositoryImpl(
         } catch (e: Exception) {
             println("[BookingAPI] getBookingById error: ${e.message}")
             RideStateManager.getBookingById(bookingId)
+        }
+    }
+
+    override suspend fun getDriverRideBookings(rideId: String, bookingStatus: List<Int>?): List<CustomerBookingModel> {
+        val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
+        if (numericId == null) {
+            val pub = RideStateManager.publishedRides.value.find { it.id == rideId }
+            return pub?.passengersList?.map { p ->
+                CustomerBookingModel(
+                    id = p.id,
+                    rideId = rideId,
+                    origin = pub.origin,
+                    boardingStop = p.boardingStop,
+                    destination = pub.destination,
+                    departureDate = pub.departureDate,
+                    departureTime = pub.departureTime,
+                    driverName = "You",
+                    driverAvatar = null,
+                    vehicleName = pub.vehicleName,
+                    seatsBooked = p.seats,
+                    totalFare = p.totalFare,
+                    status = "Confirmed"
+                )
+            } ?: emptyList()
+        }
+
+        return try {
+            val urlBuilder = StringBuilder("${appConfig.baseUrl}/v1/rides/$numericId/driver/bookings/")
+            if (!bookingStatus.isNullOrEmpty()) {
+                val queryParams = bookingStatus.joinToString("&") { "booking_status=$it" }
+                urlBuilder.append("?$queryParams")
+            }
+            val requestUrl = urlBuilder.toString()
+            println("[BookingAPI] --> GET $requestUrl")
+            val response = httpClient.get(requestUrl) {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+            val responseText = response.bodyAsText()
+            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+
+            if (response.status.isSuccess()) {
+                val apiResponse = json.decodeFromString<DriverRideBookingsApiResponseDto>(responseText)
+                val bookingDtos = apiResponse.data
+                val domainBookings = bookingDtos.map { it.toCustomerBookingModel(rideId) }
+                val passengerEntries = bookingDtos
+                    .filter { it.bookingStatus == 2 } // 2: Confirmed passengers
+                    .map { it.toPassengerEntry() }
+
+                RideStateManager.updateRidePassengers(rideId, passengerEntries)
+                domainBookings
+            } else {
+                val errorMsg = extractErrorMessage(responseText)
+                println("[BookingAPI] getDriverRideBookings failed (${response.status.value}): $errorMsg")
+                emptyList()
+            }
+        } catch (e: Exception) {
+            println("[BookingAPI] getDriverRideBookings error: ${e.message}")
+            emptyList()
         }
     }
 

@@ -280,6 +280,20 @@ object RideStateManager {
     }
 
     /**
+     * Update passenger list and filled seats on a driver's published ride.
+     */
+    fun updateRidePassengers(rideId: String, passengers: List<PassengerEntry>) {
+        _publishedRides.update { list ->
+            list.map { pub ->
+                if (pub.id == rideId) {
+                    val filled = passengers.sumOf { it.seats }.coerceAtMost(pub.totalSeats)
+                    pub.copy(passengersList = passengers, filledSeats = filled)
+                } else pub
+            }
+        }
+    }
+
+    /**
      * Cancel an active passenger booking.
      */
     fun cancelBooking(bookingId: String): Boolean {
