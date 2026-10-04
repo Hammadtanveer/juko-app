@@ -429,6 +429,32 @@ class RepositoryIntegrationTest {
                     status = HttpStatusCode.Created,
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
+            } else if (request.url.encodedPath.startsWith("/v1/rides/customer/bookings/") && request.method == HttpMethod.Put) {
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 501,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "ride": 105,
+                            "customer": 1,
+                            "seats_booked": 2,
+                            "booking_type": 1,
+                            "seat_type": 1,
+                            "source": "Gurugram Cyber Hub",
+                            "destination": "Agra",
+                            "total_amount": "800.00",
+                            "booking_status": 4,
+                            "reason": null,
+                            "payment_mode": 1
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
             } else {
                 respond(
                     content = """{"status": "confirmed"}""",

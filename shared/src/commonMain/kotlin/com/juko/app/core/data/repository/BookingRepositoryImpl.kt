@@ -15,6 +15,7 @@ import com.juko.app.core.network.dto.CreateBookingApiResponseDto
 import com.juko.app.core.network.dto.CreateBookingInputDto
 import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
+import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 import com.juko.app.core.network.dto.toDomain
 import io.ktor.client.HttpClient
@@ -22,6 +23,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -235,16 +237,51 @@ class BookingRepositoryImpl(
         }
     }
 
-    override suspend fun cancelBooking(bookingId: String): Boolean {
-        val cancelled = RideStateManager.cancelBooking(bookingId)
-        try {
-            val requestDto = BookingActionRequestDto(action = "CANCEL")
-            httpClient.post("${appConfig.baseUrl}/api/v1/bookings/$bookingId/cancel") {
+    override suspend fun cancelBooking(bookingId: String, reason: String?): Boolean {
+        val numericId = bookingId.toIntOrNull() ?: bookingId.filter { it.isDigit() }.toIntOrNull()
+        val localSuccess = RideStateManager.cancelBooking(bookingId)
+
+        if (numericId == null) {
+            return localSuccess
+        }
+
+        return try {
+            val inputDto = CustomerUpdateBookingInputDto(
+                bookingStatus = 4, // 4: CANCELLED
+                reason = reason
+            )
+            println("[BookingAPI] --> PUT ${appConfig.baseUrl}/v1/rides/customer/bookings/$numericId/update/")
+            val response = httpClient.put("${appConfig.baseUrl}/v1/rides/customer/bookings/$numericId/update/") {
                 contentType(ContentType.Application.Json)
-                setBody(requestDto)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                setBody(inputDto)
             }
-        } catch (_: Exception) {}
-        return cancelled
+            val responseText = response.bodyAsText()
+            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+
+            if (response.status.isSuccess()) {
+                val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(responseText)
+                val bookingData = apiResponse.data
+                if (bookingData != null) {
+                    val domainBooking = bookingData.toDomain()
+                    RideStateManager.addCustomerBooking(domainBooking)
+                }
+                true
+            } else {
+                val errorMsg = extractErrorMessage(responseText)
+                println("[BookingAPI] cancelBooking failed (${response.status.value}): $errorMsg")
+                localSuccess
+            }
+        } catch (e: Exception) {
+            println("[BookingAPI] cancelBooking error: ${e.message}")
+            localSuccess
+        }
     }
 
     override suspend fun acceptRequest(requestId: String): Boolean {

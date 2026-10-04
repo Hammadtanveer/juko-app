@@ -29,6 +29,16 @@ data class CreateBookingInputDto(
 )
 
 /**
+ * Request payload for PUT /v1/rides/customer/bookings/{id}/update/
+ * Customer cancels a booking by sending booking_status = 4 (CANCELLED).
+ */
+@Serializable
+data class CustomerUpdateBookingInputDto(
+    @SerialName("booking_status") val bookingStatus: Int = 4,
+    @SerialName("reason") val reason: String? = null
+)
+
+/**
  * Detailed booking payload returned by backend for Create / Update.
  */
 @Serializable

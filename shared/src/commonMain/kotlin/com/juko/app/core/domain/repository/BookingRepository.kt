@@ -66,7 +66,7 @@ interface BookingRepository {
     /**
      * Cancel an existing customer booking.
      */
-    suspend fun cancelBooking(bookingId: String): Boolean
+    suspend fun cancelBooking(bookingId: String, reason: String? = null): Boolean
 
     /**
      * Accept a pending booking request.

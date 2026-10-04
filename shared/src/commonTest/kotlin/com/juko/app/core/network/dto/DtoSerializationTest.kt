@@ -496,5 +496,13 @@ class DtoSerializationTest {
         assertEquals(900, domain.totalFare)
         assertEquals("Honda City • DL 01 AB 1234", domain.vehicleName)
     }
+
+    @Test
+    fun customerUpdateBookingInputSerialization() {
+        val input = CustomerUpdateBookingInputDto(bookingStatus = 4, reason = "Plans changed")
+        val jsonStr = json.encodeToString(input)
+        assertTrue(jsonStr.contains("\"booking_status\":4"))
+        assertTrue(jsonStr.contains("\"reason\":\"Plans changed\""))
+    }
 }
 
