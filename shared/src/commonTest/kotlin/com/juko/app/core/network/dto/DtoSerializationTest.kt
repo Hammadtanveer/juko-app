@@ -423,5 +423,78 @@ class DtoSerializationTest {
         assertEquals("Pending", domain.status)
         assertEquals("87C6", domain.boardingPin)
     }
+
+    @Test
+    fun retrieveBookingApiResponseSerialization() {
+        val jsonString = """
+            {
+              "data": {
+                "id": 88,
+                "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                "ride": {
+                  "id": 105,
+                  "driver": {
+                    "id": 2,
+                    "name": "Rajesh Kumar",
+                    "email": "rajesh@example.com",
+                    "profile_image": "https://example.com/avatar.jpg"
+                  },
+                  "vehicle": {
+                    "id": 3,
+                    "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    "plate_number": "DL 01 AB 1234",
+                    "seats_capacity": 4,
+                    "name": "Honda City",
+                    "has_roof_rack": true,
+                    "driver": 2
+                  },
+                  "source": "Delhi",
+                  "destination": "Agra",
+                  "start_time": "2026-10-04T08:00:00Z",
+                  "end_time": "2026-10-04T11:00:00Z",
+                  "price_per_seat": "450",
+                  "available_seats": 2,
+                  "allow_full_vehicle": true,
+                  "whole_car_price": "1800",
+                  "auto_accept_booking": true
+                },
+                "uuid": "4fa85f64-5717-4562-b3fc-2c963f66af99",
+                "seats_booked": 2,
+                "booking_type": 1,
+                "seat_type": 1,
+                "source": "Delhi",
+                "destination": "Agra",
+                "total_amount": "900.00",
+                "booking_status": 2,
+                "reason": null,
+                "payment_mode": 1,
+                "customer": 10
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<RetrieveBookingApiResponseDto>(jsonString)
+        val data = parsed.data
+        assertNotNull(data)
+        assertEquals(88, data.id)
+        val ride = data.ride
+        assertNotNull(ride)
+        assertEquals("Rajesh Kumar", ride.driver?.name)
+        assertEquals("Honda City", ride.vehicle?.name)
+        assertEquals(2, data.bookingStatus)
+
+        val domain = data.toDomain()
+        assertEquals("88", domain.id)
+        assertEquals("105", domain.rideId)
+        assertEquals("Delhi", domain.origin)
+        assertEquals("Agra", domain.destination)
+        assertEquals("Rajesh Kumar", domain.driverName)
+        assertEquals("Confirmed", domain.status)
+        assertEquals("AF99", domain.boardingPin)
+        assertEquals(900, domain.totalFare)
+        assertEquals("Honda City • DL 01 AB 1234", domain.vehicleName)
+    }
 }
 

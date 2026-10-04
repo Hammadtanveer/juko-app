@@ -15,6 +15,7 @@ import com.juko.app.core.network.dto.CreateBookingApiResponseDto
 import com.juko.app.core.network.dto.CreateBookingInputDto
 import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
+import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 import com.juko.app.core.network.dto.toDomain
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -64,11 +65,39 @@ class BookingRepositoryImpl(
     }
 
     override suspend fun getBookingById(bookingId: String): CustomerBookingModel? {
+        val numericId = bookingId.toIntOrNull() ?: bookingId.filter { it.isDigit() }.toIntOrNull()
+        if (numericId == null) {
+            return RideStateManager.getBookingById(bookingId)
+        }
         return try {
-            val response = httpClient.get("${appConfig.baseUrl}/api/v1/bookings/$bookingId")
-            val dto: CustomerBookingDto = response.body()
-            dto.toDomain()
+            println("[BookingAPI] --> GET ${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve")
+            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve") {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+            val responseText = response.bodyAsText()
+            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+
+            if (response.status.isSuccess()) {
+                val apiResponse = json.decodeFromString<RetrieveBookingApiResponseDto>(responseText)
+                val bookingData = apiResponse.data
+                if (bookingData != null) {
+                    val domainBooking = bookingData.toDomain()
+                    RideStateManager.addCustomerBooking(domainBooking)
+                    domainBooking
+                } else {
+                    RideStateManager.getBookingById(bookingId)
+                }
+            } else {
+                RideStateManager.getBookingById(bookingId)
+            }
         } catch (e: Exception) {
+            println("[BookingAPI] getBookingById error: ${e.message}")
             RideStateManager.getBookingById(bookingId)
         }
     }
