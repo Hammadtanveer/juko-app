@@ -504,5 +504,17 @@ class DtoSerializationTest {
         assertTrue(jsonStr.contains("\"booking_status\":4"))
         assertTrue(jsonStr.contains("\"reason\":\"Plans changed\""))
     }
+
+    @Test
+    fun driverUpdateBookingInputSerialization() {
+        val acceptInput = DriverUpdateBookingInputDto(bookingStatus = 2)
+        val acceptJson = json.encodeToString(acceptInput)
+        assertTrue(acceptJson.contains("\"booking_status\":2"))
+
+        val rejectInput = DriverUpdateBookingInputDto(bookingStatus = 3, reason = "Vehicle full")
+        val rejectJson = json.encodeToString(rejectInput)
+        assertTrue(rejectJson.contains("\"booking_status\":3"))
+        assertTrue(rejectJson.contains("\"reason\":\"Vehicle full\""))
+    }
 }
 

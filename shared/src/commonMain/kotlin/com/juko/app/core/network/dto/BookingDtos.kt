@@ -39,6 +39,16 @@ data class CustomerUpdateBookingInputDto(
 )
 
 /**
+ * Request payload for PUT /v1/rides/driver/bookings/{id}/update/
+ * Driver updates a booking: 2 = CONFIRMED, 3 = REJECTED, 4 = CANCELLED.
+ */
+@Serializable
+data class DriverUpdateBookingInputDto(
+    @SerialName("booking_status") val bookingStatus: Int,
+    @SerialName("reason") val reason: String? = null
+)
+
+/**
  * Detailed booking payload returned by backend for Create / Update.
  */
 @Serializable

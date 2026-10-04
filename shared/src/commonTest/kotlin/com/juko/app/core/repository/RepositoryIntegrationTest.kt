@@ -507,22 +507,44 @@ class RepositoryIntegrationTest {
 
     @Test
     fun bookingRepositoryHandlesAcceptRejectAndReview() = runTest {
-        val mockClient = createMockHttpClient {
-            respond(
-                content = """{"status": "ok"}""",
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, "application/json")
-            )
+        var remotePutDriverCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath.startsWith("/v1/rides/driver/bookings/") && request.method == HttpMethod.Put) {
+                remotePutDriverCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 1,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "ride": 101,
+                            "customer": 1,
+                            "seats_booked": 1,
+                            "booking_status": 2
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"status": "ok"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
         }
 
         val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
-        val initialRequests = bookingRepo.bookingRequests.first()
+        val accepted = bookingRepo.acceptRequest("1")
+        assertTrue(accepted)
+        assertTrue(remotePutDriverCalled, "Must call PUT /v1/rides/driver/bookings/1/update/")
 
-        if (initialRequests.isNotEmpty()) {
-            val targetRequest = initialRequests.first()
-            val accepted = bookingRepo.acceptRequest(targetRequest.id)
-            assertTrue(accepted)
-        }
+        val rejected = bookingRepo.rejectRequest("1", reason = "Seat full")
+        assertTrue(rejected)
 
         // Submit review
         val reviewSuccess = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")

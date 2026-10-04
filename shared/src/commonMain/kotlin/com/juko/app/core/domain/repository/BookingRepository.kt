@@ -76,7 +76,7 @@ interface BookingRepository {
     /**
      * Reject a pending booking request.
      */
-    suspend fun rejectRequest(requestId: String): Boolean
+    suspend fun rejectRequest(requestId: String, reason: String? = null): Boolean
 
     /**
      * Submit a rating and review for a completed ride.

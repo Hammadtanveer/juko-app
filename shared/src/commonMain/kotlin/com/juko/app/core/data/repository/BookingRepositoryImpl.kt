@@ -16,6 +16,7 @@ import com.juko.app.core.network.dto.CreateBookingInputDto
 import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
+import com.juko.app.core.network.dto.DriverUpdateBookingInputDto
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 import com.juko.app.core.network.dto.toDomain
 import io.ktor.client.HttpClient
@@ -285,27 +286,84 @@ class BookingRepositoryImpl(
     }
 
     override suspend fun acceptRequest(requestId: String): Boolean {
-        val accepted = RideStateManager.acceptRequest(requestId)
-        try {
-            val requestDto = BookingActionRequestDto(action = "ACCEPT")
-            httpClient.post("${appConfig.baseUrl}/api/v1/bookings/requests/$requestId/action") {
+        val numericId = requestId.toIntOrNull() ?: requestId.filter { it.isDigit() }.toIntOrNull()
+        val localAccepted = RideStateManager.acceptRequest(requestId)
+
+        if (numericId == null) {
+            return localAccepted
+        }
+
+        return try {
+            val inputDto = DriverUpdateBookingInputDto(
+                bookingStatus = 2 // 2: CONFIRMED
+            )
+            println("[BookingAPI] --> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
+            val response = httpClient.put("${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/") {
                 contentType(ContentType.Application.Json)
-                setBody(requestDto)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                setBody(inputDto)
             }
-        } catch (_: Exception) {}
-        return accepted
+            val responseText = response.bodyAsText()
+            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+
+            if (response.status.isSuccess()) {
+                true
+            } else {
+                val errorMsg = extractErrorMessage(responseText)
+                println("[BookingAPI] acceptRequest failed (${response.status.value}): $errorMsg")
+                localAccepted
+            }
+        } catch (e: Exception) {
+            println("[BookingAPI] acceptRequest error: ${e.message}")
+            localAccepted
+        }
     }
 
-    override suspend fun rejectRequest(requestId: String): Boolean {
-        val rejected = RideStateManager.rejectRequest(requestId)
-        try {
-            val requestDto = BookingActionRequestDto(action = "REJECT")
-            httpClient.post("${appConfig.baseUrl}/api/v1/bookings/requests/$requestId/action") {
+    override suspend fun rejectRequest(requestId: String, reason: String?): Boolean {
+        val numericId = requestId.toIntOrNull() ?: requestId.filter { it.isDigit() }.toIntOrNull()
+        val localRejected = RideStateManager.rejectRequest(requestId)
+
+        if (numericId == null) {
+            return localRejected
+        }
+
+        return try {
+            val inputDto = DriverUpdateBookingInputDto(
+                bookingStatus = 3, // 3: REJECTED
+                reason = reason
+            )
+            println("[BookingAPI] --> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
+            val response = httpClient.put("${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/") {
                 contentType(ContentType.Application.Json)
-                setBody(requestDto)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                val token = tokenManager?.getAccessToken()
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                setBody(inputDto)
             }
-        } catch (_: Exception) {}
-        return rejected
+            val responseText = response.bodyAsText()
+            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+
+            if (response.status.isSuccess()) {
+                true
+            } else {
+                val errorMsg = extractErrorMessage(responseText)
+                println("[BookingAPI] rejectRequest failed (${response.status.value}): $errorMsg")
+                localRejected
+            }
+        } catch (e: Exception) {
+            println("[BookingAPI] rejectRequest error: ${e.message}")
+            localRejected
+        }
     }
 
     override suspend fun submitReview(rideId: String, rating: Int, comment: String): Boolean {
