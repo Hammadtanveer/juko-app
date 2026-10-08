@@ -135,3 +135,20 @@ data class ResetPasswordRequestDto(
     @SerialName("new_password") val newPassword: String,
     @SerialName("confirm_password") val confirmPassword: String
 )
+
+@Serializable
+data class TokenRefreshRequestDto(
+    @SerialName("refresh") val refresh: String
+)
+
+@Serializable
+data class TokenRefreshResponseDto(
+    @SerialName("access") val access: String? = null,
+    @SerialName("access_token") val accessTokenLegacy: String? = null,
+    @SerialName("refresh") val refresh: String? = null,
+    @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
+    @SerialName("data") val data: AuthTokensDto? = null
+) {
+    val effectiveAccess: String? get() = access ?: accessTokenLegacy ?: data?.accessToken
+    val effectiveRefresh: String? get() = refresh ?: refreshTokenLegacy ?: data?.refreshToken
+}

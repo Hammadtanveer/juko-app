@@ -362,5 +362,209 @@ class DtoSerializationTest {
         assertEquals("4.5", parsed.data[0].averageRating)
         assertEquals(150, parsed.data[0].toSearchRideItem().price)
     }
+
+    @Test
+    fun createBookingInputAndResponseSerialization() {
+        val input = CreateBookingInputDto(
+            ride = 10,
+            seatsBooked = 2,
+            bookingType = 1,
+            seatType = 2,
+            source = "Islamabad",
+            destination = "Lahore",
+            pickupLatitude = "33.6844",
+            pickupLongitude = "73.0479",
+            destinationLatitude = "31.5204",
+            destinationLongitude = "74.3587"
+        )
+        val encoded = json.encodeToString(input)
+        assertTrue(encoded.contains("\"ride\":10"))
+        assertTrue(encoded.contains("\"seats_booked\":2"))
+        assertTrue(encoded.contains("\"seat_type\":2"))
+
+        val responseJson = """
+            {
+              "data": {
+                "id": 12,
+                "uuid": "8b51d454-94ec-4f81-9b16-9289299487c6",
+                "seats_booked": 2,
+                "booking_type": 1,
+                "seat_type": 2,
+                "source": "Islamabad",
+                "destination": "Lahore",
+                "source_point": { "latitude": 33.6844, "longitude": 73.0479 },
+                "destination_point": { "latitude": 31.5204, "longitude": 74.3587 },
+                "total_amount": "1400.00",
+                "booking_status": 1,
+                "reason": null,
+                "payment_mode": 1,
+                "ride": 10,
+                "customer": 5
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsedResponse = json.decodeFromString<CreateBookingApiResponseDto>(responseJson)
+        val data = parsedResponse.data
+        assertNotNull(data)
+        assertEquals(12, data.id)
+        assertEquals(10, data.ride)
+        assertEquals(5, data.customer)
+        assertEquals("1400.00", data.totalAmount)
+        assertEquals(1, data.bookingStatus)
+
+        val domain = data.toDomain()
+        assertEquals("12", domain.id)
+        assertEquals("10", domain.rideId)
+        assertEquals("Islamabad", domain.origin)
+        assertEquals("Lahore", domain.destination)
+        assertEquals(1400, domain.totalFare)
+        assertEquals("Pending", domain.status)
+        assertEquals("87C6", domain.boardingPin)
+    }
+
+    @Test
+    fun retrieveBookingApiResponseSerialization() {
+        val jsonString = """
+            {
+              "data": {
+                "id": 88,
+                "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                "ride": {
+                  "id": 105,
+                  "driver": {
+                    "id": 2,
+                    "name": "Rajesh Kumar",
+                    "email": "rajesh@example.com",
+                    "profile_image": "https://example.com/avatar.jpg"
+                  },
+                  "vehicle": {
+                    "id": 3,
+                    "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                    "plate_number": "DL 01 AB 1234",
+                    "seats_capacity": 4,
+                    "name": "Honda City",
+                    "has_roof_rack": true,
+                    "driver": 2
+                  },
+                  "source": "Delhi",
+                  "destination": "Agra",
+                  "start_time": "2026-10-04T08:00:00Z",
+                  "end_time": "2026-10-04T11:00:00Z",
+                  "price_per_seat": "450",
+                  "available_seats": 2,
+                  "allow_full_vehicle": true,
+                  "whole_car_price": "1800",
+                  "auto_accept_booking": true
+                },
+                "uuid": "4fa85f64-5717-4562-b3fc-2c963f66af99",
+                "seats_booked": 2,
+                "booking_type": 1,
+                "seat_type": 1,
+                "source": "Delhi",
+                "destination": "Agra",
+                "total_amount": "900.00",
+                "booking_status": 2,
+                "reason": null,
+                "payment_mode": 1,
+                "customer": 10
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<RetrieveBookingApiResponseDto>(jsonString)
+        val data = parsed.data
+        assertNotNull(data)
+        assertEquals(88, data.id)
+        val ride = data.ride
+        assertNotNull(ride)
+        assertEquals("Rajesh Kumar", ride.driver?.name)
+        assertEquals("Honda City", ride.vehicle?.name)
+        assertEquals(2, data.bookingStatus)
+
+        val domain = data.toDomain()
+        assertEquals("88", domain.id)
+        assertEquals("105", domain.rideId)
+        assertEquals("Delhi", domain.origin)
+        assertEquals("Agra", domain.destination)
+        assertEquals("Rajesh Kumar", domain.driverName)
+        assertEquals("Confirmed", domain.status)
+        assertEquals("AF99", domain.boardingPin)
+        assertEquals(900, domain.totalFare)
+        assertEquals("Honda City • DL 01 AB 1234", domain.vehicleName)
+    }
+
+    @Test
+    fun customerUpdateBookingInputSerialization() {
+        val input = CustomerUpdateBookingInputDto(bookingStatus = 4, reason = "Plans changed")
+        val jsonStr = json.encodeToString(input)
+        assertTrue(jsonStr.contains("\"booking_status\":4"))
+        assertTrue(jsonStr.contains("\"reason\":\"Plans changed\""))
+    }
+
+    @Test
+    fun driverUpdateBookingInputSerialization() {
+        val acceptInput = DriverUpdateBookingInputDto(bookingStatus = 2)
+        val acceptJson = json.encodeToString(acceptInput)
+        assertTrue(acceptJson.contains("\"booking_status\":2"))
+
+        val rejectInput = DriverUpdateBookingInputDto(bookingStatus = 3, reason = "Vehicle full")
+        val rejectJson = json.encodeToString(rejectInput)
+        assertTrue(rejectJson.contains("\"booking_status\":3"))
+        assertTrue(rejectJson.contains("\"reason\":\"Vehicle full\""))
+    }
+
+    @Test
+    fun driverRideBookingsApiResponseSerialization() {
+        val jsonString = """
+            {
+              "data": [
+                {
+                  "id": 99,
+                  "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                  "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                  "customer": {
+                    "id": 5,
+                    "name": "Pooja Hegde",
+                    "email": "pooja@example.com",
+                    "profile_image": null
+                  },
+                  "uuid": "9fa85f64-5717-4562-b3fc-2c963f66af11",
+                  "seats_booked": 2,
+                  "booking_type": 1,
+                  "seat_type": 1,
+                  "source": "Delhi ISBT",
+                  "destination": "Agra Fort",
+                  "total_amount": "800.00",
+                  "booking_status": 2,
+                  "reason": null,
+                  "payment_mode": 1,
+                  "ride": 105
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<DriverRideBookingsApiResponseDto>(jsonString)
+        assertEquals(1, parsed.data.size)
+        val item = parsed.data[0]
+        assertEquals(99, item.id)
+        assertEquals("Pooja Hegde", item.customer?.name)
+        assertEquals("Delhi ISBT", item.source)
+        assertEquals("Agra Fort", item.destination)
+        assertEquals(2, item.seatsBooked)
+        assertEquals(2, item.bookingStatus)
+
+        val passenger = item.toPassengerEntry()
+        assertEquals("99", passenger.id)
+        assertEquals("Pooja Hegde", passenger.name)
+        assertEquals("Delhi ISBT", passenger.boardingStop)
+        assertEquals(2, passenger.seats)
+        assertEquals(800, passenger.totalFare)
+    }
 }
 

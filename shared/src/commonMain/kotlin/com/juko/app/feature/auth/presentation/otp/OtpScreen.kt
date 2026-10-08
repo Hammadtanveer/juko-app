@@ -53,8 +53,9 @@ class OtpScreen(
                                 navigator.push(ResetPasswordScreen(email = state.email))
                             }
                             else -> {
-                                if (navigator.canPop) {
-                                    navigator.popUntilRoot()
+                                val hasMain = navigator.items.any { it is MainContainerScreen }
+                                if (hasMain) {
+                                    navigator.popUntil { it is MainContainerScreen }
                                 } else {
                                     navigator.replaceAll(MainContainerScreen())
                                 }

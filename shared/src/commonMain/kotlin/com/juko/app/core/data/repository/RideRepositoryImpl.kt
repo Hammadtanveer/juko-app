@@ -36,6 +36,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.juko.app.core.util.JukoLogger
 
 /**
  * Repository implementation for managing driver's published rides.
@@ -54,7 +55,7 @@ class RideRepositoryImpl(
 
     override suspend fun getPublishedRides(): List<PublishedRideModel> {
         return try {
-            println("[RideAPI] --> GET ${appConfig.baseUrl}/v1/rides/list/")
+            JukoLogger.d("RideAPI", "--> GET ${appConfig.baseUrl}/v1/rides/list/")
             val response = httpClient.get("${appConfig.baseUrl}/v1/rides/list/") {
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
@@ -64,7 +65,7 @@ class RideRepositoryImpl(
                 }
             }
             val responseText = response.bodyAsText()
-            println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("RideAPI", response.status.value, responseText)
             if (response.status.isSuccess()) {
                 val apiResponse = try {
                     json.decodeFromString<RideListApiResponseDto>(responseText)
@@ -84,7 +85,7 @@ class RideRepositoryImpl(
                 RideStateManager.publishedRides.value
             }
         } catch (e: Exception) {
-            println("[RideAPI] getPublishedRides error: ${e.message}")
+            JukoLogger.e("RideAPI", "getPublishedRides error: ${e.message}")
             RideStateManager.publishedRides.value
         }
     }
@@ -95,7 +96,7 @@ class RideRepositoryImpl(
             return RideStateManager.publishedRides.value.find { it.id == rideId }
         }
         return try {
-            println("[RideAPI] --> GET ${appConfig.baseUrl}/v1/rides/$numericId/retrieve/")
+            JukoLogger.d("RideAPI", "--> GET ${appConfig.baseUrl}/v1/rides/$numericId/retrieve/")
             val response = httpClient.get("${appConfig.baseUrl}/v1/rides/$numericId/retrieve/") {
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
@@ -105,7 +106,7 @@ class RideRepositoryImpl(
                 }
             }
             val responseText = response.bodyAsText()
-            println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("RideAPI", response.status.value, responseText)
             if (response.status.isSuccess()) {
                 val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
                 val output = apiResponse.data
@@ -120,7 +121,7 @@ class RideRepositoryImpl(
                 RideStateManager.publishedRides.value.find { it.id == rideId }
             }
         } catch (e: Exception) {
-            println("[RideAPI] getRideById error: ${e.message}")
+            JukoLogger.e("RideAPI", "getRideById error: ${e.message}")
             RideStateManager.publishedRides.value.find { it.id == rideId }
         }
     }
@@ -252,8 +253,8 @@ class RideRepositoryImpl(
             hasRoofRack = hasRoofRack
         )
 
-        println("[RideAPI] --> POST ${appConfig.baseUrl}/v1/rides/create/")
-        println("[RideAPI] Request: $requestDto")
+        JukoLogger.d("RideAPI", "--> POST ${appConfig.baseUrl}/v1/rides/create/")
+        JukoLogger.d("RideAPI", "Request: $requestDto")
 
         val response = httpClient.post("${appConfig.baseUrl}/v1/rides/create/") {
             contentType(ContentType.Application.Json)
@@ -267,7 +268,7 @@ class RideRepositoryImpl(
         }
 
         val responseText = response.bodyAsText()
-        println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+        JukoLogger.response("RideAPI", response.status.value, responseText)
 
         if (response.status.isSuccess()) {
             val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
@@ -462,8 +463,8 @@ class RideRepositoryImpl(
             destinationLongitude = formatCoordinate(dLng ?: 77.3910)
         )
 
-        println("[RideAPI] --> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
-        println("[RideAPI] Request: $requestDto")
+        JukoLogger.d("RideAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
+        JukoLogger.d("RideAPI", "Request: $requestDto")
 
         val response = httpClient.put("${appConfig.baseUrl}/v1/rides/$numericId/update/") {
             contentType(ContentType.Application.Json)
@@ -477,7 +478,7 @@ class RideRepositoryImpl(
         }
 
         val responseText = response.bodyAsText()
-        println("[RideAPI] <-- HTTP ${response.status.value}: $responseText")
+        JukoLogger.response("RideAPI", response.status.value, responseText)
 
         if (response.status.isSuccess()) {
             val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
@@ -498,9 +499,49 @@ class RideRepositoryImpl(
 
     override suspend fun deletePublishedRide(rideId: String): Boolean {
         val deleted = RideStateManager.deletePublishedRide(rideId)
-        try {
-            httpClient.delete("${appConfig.baseUrl}/api/v1/rides/$rideId")
-        } catch (_: Exception) {}
+        val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
+        if (numericId != null) {
+            try {
+                val token = tokenManager?.getAccessToken()
+                val primaryUrl = "${appConfig.baseUrl}/v1/rides/$numericId/delete/"
+                JukoLogger.d("RideAPI", "--> DELETE $primaryUrl")
+
+                var response = httpClient.delete(primaryUrl) {
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                }
+                var statusCode = response.status.value
+                var responseText = response.bodyAsText()
+                JukoLogger.response("RideAPI", statusCode, responseText)
+
+                // Fallback to standard REST /v1/rides/$numericId/ if /delete/ returns 404
+                if (statusCode == 404) {
+                    val fallbackUrl = "${appConfig.baseUrl}/v1/rides/$numericId/"
+                    JukoLogger.d("RideAPI", "--> Fallback DELETE $fallbackUrl")
+                    response = httpClient.delete(fallbackUrl) {
+                        header("Product", "ride_sharing")
+                        header("X-Product", "ride_sharing")
+                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                        if (!token.isNullOrBlank()) {
+                            header("Authorization", "Bearer $token")
+                        }
+                    }
+                    statusCode = response.status.value
+                    responseText = response.bodyAsText()
+                    JukoLogger.response("RideAPI", statusCode, responseText)
+                }
+
+                if (response.status.isSuccess() || statusCode in 200..204) {
+                    return true
+                }
+            } catch (e: Exception) {
+                JukoLogger.e("RideAPI", "deletePublishedRide error: ${e.message}")
+            }
+        }
         return deleted
     }
 }

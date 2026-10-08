@@ -32,6 +32,7 @@ import com.juko.app.core.network.dto.LoginResponseDto
 import com.juko.app.core.network.dto.OtpResponseDto
 import com.juko.app.core.network.dto.RegistrationApiResponseDto
 import com.juko.app.core.network.dto.ResendOtpRequestDto
+import com.juko.app.core.util.JukoLogger
 
 class AuthRepositoryImpl(
     private val httpClient: HttpClient,
@@ -41,8 +42,8 @@ class AuthRepositoryImpl(
 
     override suspend fun login(email: String, password: String): Result<User> {
         return try {
-            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/login/")
-            println("[AuthAPI] Body: email=$email")
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/login/")
+            JukoLogger.d("AuthAPI", "Body: email=$email")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/login/") {
                 contentType(ContentType.Application.Json)
@@ -54,14 +55,14 @@ class AuthRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("AuthAPI", statusCode, responseText)
 
             if (response.status.isSuccess()) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
                 val loginResponse = try {
                     json.decodeFromString<LoginResponseDto>(responseText)
                 } catch (e: Exception) {
-                    println("[AuthAPI] Login parse warning: ${e.message}")
+                    JukoLogger.d("AuthAPI", "Login parse warning: ${e.message}")
                     null
                 }
 
@@ -106,7 +107,7 @@ class AuthRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[AuthAPI] Login exception: ${e.message}")
+            JukoLogger.e("AuthAPI", "Login exception", e)
             Result.failure(Exception(e.message ?: "Failed to connect to authentication server"))
         }
     }
@@ -122,8 +123,8 @@ class AuthRepositoryImpl(
         return try {
             val formattedPhone = if (phone.startsWith("+")) phone else "+91$phone"
 
-            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/register/")
-            println("[AuthAPI] Body: name=${name.trim()}, email=${email.trim()}, phone_number=$formattedPhone, hasImage=${profileImage != null}")
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/register/")
+            JukoLogger.d("AuthAPI", "Body: name=${name.trim()}, email=${email.trim()}, phone_number=$formattedPhone, hasImage=${profileImage != null}")
 
             val response = if (profileImage != null && profileImage.bytes.isNotEmpty()) {
                 httpClient.submitFormWithBinaryData(
@@ -168,14 +169,14 @@ class AuthRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("AuthAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode == 201) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
                 val regResponse = try {
                     json.decodeFromString<RegistrationApiResponseDto>(responseText)
                 } catch (e: Exception) {
-                    println("[AuthAPI] Parse warning: ${e.message}")
+                    JukoLogger.d("AuthAPI", "Parse warning: ${e.message}")
                     null
                 }
                 val userData = regResponse?.data
@@ -193,7 +194,7 @@ class AuthRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[AuthAPI] Signup exception: ${e.message}")
+            JukoLogger.e("AuthAPI", "Signup exception", e)
             Result.failure(Exception(e.message ?: "Failed to connect to registration server"))
         }
     }
@@ -205,8 +206,8 @@ class AuthRepositoryImpl(
         type: Int
     ): Result<User> {
         return try {
-            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/otp/verify/")
-            println("[AuthAPI] Body: email=$email, otp=$otp, purpose=$purpose, type=$type")
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/otp/verify/")
+            JukoLogger.d("AuthAPI", "Body: email=$email, otp=[REDACTED], purpose=$purpose, type=$type")
 
             val requestDto = VerifyOtpRequestDto(
                 email = email.trim(),
@@ -225,14 +226,14 @@ class AuthRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("AuthAPI", statusCode, responseText)
 
             if (response.status.isSuccess()) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
                 val otpResponse = try {
                     json.decodeFromString<OtpResponseDto>(responseText)
                 } catch (e: Exception) {
-                    println("[AuthAPI] OTP parse warning: ${e.message}")
+                    JukoLogger.d("AuthAPI", "OTP parse warning: ${e.message}")
                     null
                 }
 
@@ -273,7 +274,7 @@ class AuthRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[AuthAPI] Verify OTP exception: ${e.message}")
+            JukoLogger.e("AuthAPI", "Verify OTP exception", e)
             Result.failure(Exception(e.message ?: "Failed to verify OTP"))
         }
     }
@@ -284,8 +285,8 @@ class AuthRepositoryImpl(
         type: Int
     ): Result<Unit> {
         return try {
-            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/otp/resend/")
-            println("[AuthAPI] Body: email=$email, purpose=$purpose, type=$type")
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/otp/resend/")
+            JukoLogger.d("AuthAPI", "Body: email=$email, purpose=$purpose, type=$type")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/otp/resend/") {
                 contentType(ContentType.Application.Json)
@@ -297,7 +298,7 @@ class AuthRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("AuthAPI", statusCode, responseText)
 
             if (response.status.isSuccess()) {
                 Result.success(Unit)
@@ -306,15 +307,15 @@ class AuthRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[AuthAPI] Resend OTP exception: ${e.message}")
+            JukoLogger.e("AuthAPI", "Resend OTP exception", e)
             Result.failure(Exception(e.message ?: "Failed to resend OTP"))
         }
     }
 
     override suspend fun forgotPassword(email: String): Result<Unit> {
         return try {
-            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/forgot-password/")
-            println("[AuthAPI] Body: email=$email")
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/forgot-password/")
+            JukoLogger.d("AuthAPI", "Body: email=$email")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/forgot-password/") {
                 contentType(ContentType.Application.Json)
@@ -326,7 +327,7 @@ class AuthRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("AuthAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode == 204) {
                 Result.success(Unit)
@@ -335,15 +336,15 @@ class AuthRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[AuthAPI] Forgot password exception: ${e.message}")
+            JukoLogger.e("AuthAPI", "Forgot password exception", e)
             Result.failure(Exception(e.message ?: "Failed to send reset OTP"))
         }
     }
 
     override suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
         return try {
-            println("[AuthAPI] --> POST ${appConfig.baseUrl}/v1/users/reset-password/")
-            println("[AuthAPI] Body: email=$email")
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/reset-password/")
+            JukoLogger.d("AuthAPI", "Body: email=$email")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/reset-password/") {
                 contentType(ContentType.Application.Json)
@@ -359,7 +360,7 @@ class AuthRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[AuthAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("AuthAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode == 204) {
                 Result.success(Unit)
@@ -368,7 +369,7 @@ class AuthRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[AuthAPI] Reset password exception: ${e.message}")
+            JukoLogger.e("AuthAPI", "Reset password exception", e)
             Result.failure(Exception(e.message ?: "Failed to reset password"))
         }
     }

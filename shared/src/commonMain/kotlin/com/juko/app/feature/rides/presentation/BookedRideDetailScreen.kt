@@ -60,6 +60,10 @@ data class BookedRideDetailScreen(
         val publishedRides by rideRepository.publishedRides.collectAsState()
         val booking = bookingsList.find { it.id == bookingId }
 
+        LaunchedEffect(bookingId) {
+            bookingRepository.getBookingById(bookingId)
+        }
+
         var showCancelDialog by remember { mutableStateOf(false) }
 
         val primaryBlue = Color(0xFF0052CC)

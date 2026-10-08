@@ -1,4 +1,4 @@
-﻿package com.juko.app.core.domain.repository
+package com.juko.app.core.domain.repository
 
 import com.juko.app.core.model.BookingRequestModel
 import com.juko.app.core.model.CustomerBookingModel
@@ -45,6 +45,11 @@ interface BookingRepository {
     suspend fun getBookingById(bookingId: String): CustomerBookingModel?
 
     /**
+     * Get passenger bookings placed on a ride published by the logged-in driver (GET /v1/rides/{id}/driver/bookings/).
+     */
+    suspend fun getDriverRideBookings(rideId: String, bookingStatus: List<Int>? = null): List<CustomerBookingModel>
+
+    /**
      * Book seats on a published ride.
      */
     suspend fun bookRide(
@@ -53,13 +58,20 @@ interface BookingRepository {
         seats: Int,
         isFrontSeat: Boolean = false,
         isWindowSeat: Boolean = false,
-        passengerName: String = "Alex Rivera"
+        passengerName: String = "Alex Rivera",
+        source: String? = null,
+        destination: String? = null,
+        pickupLatitude: Double? = null,
+        pickupLongitude: Double? = null,
+        destinationLatitude: Double? = null,
+        destinationLongitude: Double? = null,
+        bookingType: Int = 1
     ): Result<CustomerBookingModel>
 
     /**
      * Cancel an existing customer booking.
      */
-    suspend fun cancelBooking(bookingId: String): Boolean
+    suspend fun cancelBooking(bookingId: String, reason: String? = null): Boolean
 
     /**
      * Accept a pending booking request.
@@ -69,7 +81,7 @@ interface BookingRepository {
     /**
      * Reject a pending booking request.
      */
-    suspend fun rejectRequest(requestId: String): Boolean
+    suspend fun rejectRequest(requestId: String, reason: String? = null): Boolean
 
     /**
      * Submit a rating and review for a completed ride.

@@ -34,6 +34,18 @@ object RideStateManager {
     }
 
     /**
+     * Completely clears in-memory rides, bookings, requests, and history.
+     * Called upon user logout to prevent session cross-contamination and data leakage.
+     */
+    fun reset() {
+        _publishedRides.value = emptyList()
+        _customerBookings.value = emptyList()
+        _bookingRequests.value = emptyList()
+        _rideHistory.value = emptyList()
+        _selectedRidesTab.value = 0
+    }
+
+    /**
      * Search active published rides matching origin/stop and destination.
      * Supports boarding at intermediate stops along the route.
      */
@@ -268,6 +280,29 @@ object RideStateManager {
      */
     fun getBookingById(bookingId: String): CustomerBookingModel? {
         return _customerBookings.value.find { it.id == bookingId }
+    }
+
+    /**
+     * Add or update a confirmed customer booking in state.
+     */
+    fun addCustomerBooking(booking: CustomerBookingModel) {
+        _customerBookings.update { list ->
+            listOf(booking) + list.filter { it.id != booking.id }
+        }
+    }
+
+    /**
+     * Update passenger list and filled seats on a driver's published ride.
+     */
+    fun updateRidePassengers(rideId: String, passengers: List<PassengerEntry>) {
+        _publishedRides.update { list ->
+            list.map { pub ->
+                if (pub.id == rideId) {
+                    val filled = passengers.sumOf { it.seats }.coerceAtMost(pub.totalSeats)
+                    pub.copy(passengersList = passengers, filledSeats = filled)
+                } else pub
+            }
+        }
     }
 
     /**

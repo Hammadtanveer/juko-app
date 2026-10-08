@@ -55,6 +55,7 @@ class PublishedRideDetailScreen(
 
         LaunchedEffect(rideId) {
             rideRepository.getRideById(rideId)
+            bookingRepository.getDriverRideBookings(rideId)
         }
 
         val primaryBlue = Color(0xFF0052CC)

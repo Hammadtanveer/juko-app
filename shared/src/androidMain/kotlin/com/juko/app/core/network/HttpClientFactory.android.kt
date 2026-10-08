@@ -16,11 +16,13 @@ import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
 import io.ktor.http.ContentType
+import io.ktor.http.Url
 import io.ktor.http.contentType
 import io.ktor.http.encodedPath
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 import java.util.concurrent.TimeUnit
+import com.juko.app.core.util.JukoLogger
 
 actual fun createPlatformHttpClient(
     json: Json,
@@ -51,7 +53,7 @@ actual fun createPlatformHttpClient(
             install(Logging) {
                 logger = object : Logger {
                     override fun log(message: String) {
-                        println("[HTTP] $message")
+                        JukoLogger.d("HTTP", message)
                     }
                 }
                 level = LogLevel.INFO
@@ -69,15 +71,27 @@ actual fun createPlatformHttpClient(
                             null
                         }
                     }
+                    refreshTokens {
+                        // Backend does not provide a token refresh endpoint.
+                        // On 401 Unauthorized, invalidate local tokens and session.
+                        tokenManager.clear()
+                        com.juko.app.core.data.AuthStateManager.clearSessionAsync()
+                        null
+                    }
                     sendWithoutRequest { request ->
-                        val host = request.url.host
-                        val isThirdParty = host.contains("googleapis.com") || host.contains("google.com")
+                        val backendHost = try {
+                            Url(AppConfig.baseUrl).host
+                        } catch (_: Throwable) {
+                            ""
+                        }
+                        val isBackendRequest = request.url.host.equals(backendHost, ignoreCase = true)
                         val path = request.url.encodedPath
-                        !isThirdParty &&
+                        isBackendRequest &&
                         !path.contains("/auth/login") &&
                         !path.contains("/auth/signup") &&
                         !path.contains("/auth/otp") &&
-                        !path.contains("/auth/password")
+                        !path.contains("/auth/password") &&
+                        !path.contains("/token/refresh")
                     }
                 }
             }

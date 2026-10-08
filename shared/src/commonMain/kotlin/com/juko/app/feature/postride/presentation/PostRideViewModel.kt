@@ -322,8 +322,8 @@ class PostRideViewModel(
             is PostRideEvent.SaveDraft -> {
                 screenModelScope.launch {
                     val published = rideRepository.publishRide(
-                        origin = _state.value.origin,
-                        destination = _state.value.destination,
+                        origin = _state.value.origin.ifBlank { "Draft Route" },
+                        destination = _state.value.destination.ifBlank { "Destination Pending" },
                         stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
                         departureDate = _state.value.departureDate,
                         departureTime = _state.value.departureTime,

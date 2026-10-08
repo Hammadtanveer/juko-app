@@ -401,6 +401,60 @@ class RepositoryIntegrationTest {
                     status = HttpStatusCode.Created,
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
+            } else if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 501,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "ride": 105,
+                            "customer": 1,
+                            "seats_booked": 2,
+                            "booking_type": 1,
+                            "seat_type": 1,
+                            "source": "Gurugram Cyber Hub",
+                            "destination": "Agra",
+                            "source_point": { "latitude": 28.4595, "longitude": 77.0266 },
+                            "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                            "total_amount": "800.00",
+                            "booking_status": 1,
+                            "reason": null,
+                            "payment_mode": 1
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else if (request.url.encodedPath.startsWith("/v1/rides/customer/bookings/") && request.method == HttpMethod.Put) {
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 501,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "ride": 105,
+                            "customer": 1,
+                            "seats_booked": 2,
+                            "booking_type": 1,
+                            "seat_type": 1,
+                            "source": "Gurugram Cyber Hub",
+                            "destination": "Agra",
+                            "total_amount": "800.00",
+                            "booking_status": 4,
+                            "reason": null,
+                            "payment_mode": 1
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
             } else {
                 respond(
                     content = """{"status": "confirmed"}""",
@@ -453,25 +507,189 @@ class RepositoryIntegrationTest {
 
     @Test
     fun bookingRepositoryHandlesAcceptRejectAndReview() = runTest {
-        val mockClient = createMockHttpClient {
-            respond(
-                content = """{"status": "ok"}""",
-                status = HttpStatusCode.OK,
-                headers = headersOf(HttpHeaders.ContentType, "application/json")
-            )
+        var remotePutDriverCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath.startsWith("/v1/rides/driver/bookings/") && request.method == HttpMethod.Put) {
+                remotePutDriverCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 1,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "ride": 101,
+                            "customer": 1,
+                            "seats_booked": 1,
+                            "booking_status": 2
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"status": "ok"}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
         }
 
         val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
-        val initialRequests = bookingRepo.bookingRequests.first()
+        val accepted = bookingRepo.acceptRequest("1")
+        assertTrue(accepted)
+        assertTrue(remotePutDriverCalled, "Must call PUT /v1/rides/driver/bookings/1/update/")
 
-        if (initialRequests.isNotEmpty()) {
-            val targetRequest = initialRequests.first()
-            val accepted = bookingRepo.acceptRequest(targetRequest.id)
-            assertTrue(accepted)
-        }
+        val rejected = bookingRepo.rejectRequest("1", reason = "Seat full")
+        assertTrue(rejected)
 
         // Submit review
         val reviewSuccess = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
         assertTrue(reviewSuccess)
+    }
+
+    @Test
+    fun bookingRepositoryRetrievesBookingByIdFromRemote() = runTest {
+        var remoteRetrieveCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/bookings/501/retrieve") {
+                remoteRetrieveCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 501,
+                            "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                            "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                            "ride": {
+                              "id": 105,
+                              "driver": {
+                                "id": 2,
+                                "name": "Rajesh Kumar",
+                                "email": "rajesh@example.com",
+                                "profile_image": null
+                              },
+                              "vehicle": {
+                                "id": 3,
+                                "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                                "plate_number": "DL 01 AB 1234",
+                                "seats_capacity": 4,
+                                "name": "Honda City",
+                                "has_roof_rack": true,
+                                "driver": 2
+                              },
+                              "source": "Delhi",
+                              "destination": "Agra",
+                              "start_time": "2026-10-04T08:00:00Z",
+                              "end_time": "2026-10-04T11:00:00Z",
+                              "price_per_seat": "450",
+                              "available_seats": 2,
+                              "allow_full_vehicle": true,
+                              "whole_car_price": "1800",
+                              "auto_accept_booking": true
+                            },
+                            "uuid": "4fa85f64-5717-4562-b3fc-2c963f66af99",
+                            "seats_booked": 2,
+                            "booking_type": 1,
+                            "seat_type": 1,
+                            "source": "Delhi",
+                            "destination": "Agra",
+                            "total_amount": "900.00",
+                            "booking_status": 2,
+                            "reason": null,
+                            "payment_mode": 1,
+                            "customer": 10
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val retrieved = bookingRepo.getBookingById("501")
+
+        assertTrue(remoteRetrieveCalled, "Must call /v1/rides/bookings/501/retrieve")
+        assertNotNull(retrieved)
+        assertEquals("501", retrieved.id)
+        assertEquals("Delhi", retrieved.origin)
+        assertEquals("Agra", retrieved.destination)
+        assertEquals("Rajesh Kumar", retrieved.driverName)
+        assertEquals("Honda City • DL 01 AB 1234", retrieved.vehicleName)
+        assertEquals(2, retrieved.seatsBooked)
+        assertEquals(900, retrieved.totalFare)
+        assertEquals("Confirmed", retrieved.status)
+        assertEquals("AF99", retrieved.boardingPin)
+    }
+
+    @Test
+    fun bookingRepositoryFetchesDriverRideBookings() = runTest {
+        var remoteDriverBookingsCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/105/driver/bookings/") {
+                remoteDriverBookingsCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 99,
+                              "customer": {
+                                "id": 5,
+                                "name": "Pooja Hegde",
+                                "email": "pooja@example.com",
+                                "profile_image": null
+                              },
+                              "uuid": "9fa85f64-5717-4562-b3fc-2c963f66af11",
+                              "seats_booked": 2,
+                              "booking_type": 1,
+                              "seat_type": 1,
+                              "source": "Delhi ISBT",
+                              "destination": "Agra Fort",
+                              "total_amount": "800.00",
+                              "booking_status": 2,
+                              "reason": null,
+                              "payment_mode": 1,
+                              "ride": 105
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val bookings = bookingRepo.getDriverRideBookings("105")
+
+        assertTrue(remoteDriverBookingsCalled, "Must call /v1/rides/105/driver/bookings/")
+        assertEquals(1, bookings.size)
+        assertEquals("99", bookings[0].id)
+        assertEquals("Delhi ISBT", bookings[0].origin)
+        assertEquals(2, bookings[0].seatsBooked)
+        assertEquals(800, bookings[0].totalFare)
     }
 }
