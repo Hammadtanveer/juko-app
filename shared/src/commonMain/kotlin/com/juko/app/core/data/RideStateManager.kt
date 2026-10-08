@@ -34,6 +34,18 @@ object RideStateManager {
     }
 
     /**
+     * Completely clears in-memory rides, bookings, requests, and history.
+     * Called upon user logout to prevent session cross-contamination and data leakage.
+     */
+    fun reset() {
+        _publishedRides.value = emptyList()
+        _customerBookings.value = emptyList()
+        _bookingRequests.value = emptyList()
+        _rideHistory.value = emptyList()
+        _selectedRidesTab.value = 0
+    }
+
+    /**
      * Search active published rides matching origin/stop and destination.
      * Supports boarding at intermediate stops along the route.
      */

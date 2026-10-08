@@ -24,6 +24,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import com.juko.app.core.util.JukoLogger
 import com.juko.app.core.util.ProfileImageData
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
@@ -71,11 +72,11 @@ class ProfileRepositoryImpl(
             }
 
             if (!forceRefresh && cachedProfile != null) {
-                println("[ProfileAPI] Returning cached profile for fast display")
+                JukoLogger.d("ProfileAPI", "Returning cached profile for fast display")
                 return Result.success(cachedProfile!!)
             }
 
-            println("[ProfileAPI] --> GET ${appConfig.baseUrl}/v1/users/retrieve/")
+            JukoLogger.d("ProfileAPI", "--> GET ${appConfig.baseUrl}/v1/users/retrieve/")
 
             val response = httpClient.get("${appConfig.baseUrl}/v1/users/retrieve/") {
                 contentType(ContentType.Application.Json)
@@ -89,7 +90,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess()) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -165,7 +166,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Profile exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Profile exception", e)
             Result.failure(Exception(e.message ?: "Failed to retrieve profile"))
         }
     }
@@ -181,8 +182,8 @@ class ProfileRepositoryImpl(
             val token = tokenManager.getAccessToken()
 
             val response = if (profileImage != null && profileImage.bytes.isNotEmpty()) {
-                println("[ProfileAPI] --> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/users/update/")
-                println("[ProfileAPI] Multipart: name=${name.trim()}, phone=${phoneNumber.trim()}, imageSize=${profileImage.bytes.size} bytes, mime=${profileImage.mimeType}, filename=${profileImage.fileName}")
+                JukoLogger.d("ProfileAPI", "--> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/users/update/")
+                JukoLogger.d("ProfileAPI", "Multipart: name=${name.trim()}, phone=${phoneNumber.trim()}, imageSize=${profileImage.bytes.size} bytes, mime=${profileImage.mimeType}, filename=${profileImage.fileName}")
 
                 httpClient.submitFormWithBinaryData(
                     url = "${appConfig.baseUrl}/v1/users/update/",
@@ -214,7 +215,7 @@ class ProfileRepositoryImpl(
                     }
                 }
             } else {
-                println("[ProfileAPI] --> PUT (application/json) ${appConfig.baseUrl}/v1/users/update/")
+                JukoLogger.d("ProfileAPI", "--> PUT (application/json) ${appConfig.baseUrl}/v1/users/update/")
                 val jsonBody = buildJsonObject {
                     put("name", name.trim())
                     put("phone_number", phoneNumber.trim())
@@ -225,7 +226,7 @@ class ProfileRepositoryImpl(
                         put("gender", gender)
                     }
                 }
-                println("[ProfileAPI] Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
 
                 httpClient.put("${appConfig.baseUrl}/v1/users/update/") {
                     contentType(ContentType.Application.Json)
@@ -241,7 +242,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess()) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -291,7 +292,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Update profile exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Update profile exception", e)
             Result.failure(Exception(e.message ?: "Failed to update profile"))
         }
     }
@@ -309,7 +310,7 @@ class ProfileRepositoryImpl(
                     (backImage != null && backImage.bytes.isNotEmpty())
 
             val response = if (hasBinaryImages) {
-                println("[ProfileAPI] --> POST (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/driver-details/create/")
+                JukoLogger.d("ProfileAPI", "--> POST (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/driver-details/create/")
                 httpClient.submitFormWithBinaryData(
                     url = "${appConfig.baseUrl}/v1/drivers/driver-details/create/",
                     formData = formData {
@@ -348,13 +349,13 @@ class ProfileRepositoryImpl(
                     }
                 }
             } else {
-                println("[ProfileAPI] --> POST (application/json) ${appConfig.baseUrl}/v1/drivers/driver-details/create/")
+                JukoLogger.d("ProfileAPI", "--> POST (application/json) ${appConfig.baseUrl}/v1/drivers/driver-details/create/")
                 val jsonBody = buildJsonObject {
                     if (drivingLicenseNumber.isNotBlank()) {
                         put("driving_license_number", drivingLicenseNumber.trim())
                     }
                 }
-                println("[ProfileAPI] Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
 
                 httpClient.post("${appConfig.baseUrl}/v1/drivers/driver-details/create/") {
                     contentType(ContentType.Application.Json)
@@ -370,7 +371,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode == 201) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -413,7 +414,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Create driver details exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Create driver details exception", e)
             Result.failure(Exception(e.message ?: "Failed to create driver details"))
         }
     }
@@ -432,7 +433,7 @@ class ProfileRepositoryImpl(
                     (backImage != null && backImage.bytes.isNotEmpty())
 
             val response = if (hasBinaryImages) {
-                println("[ProfileAPI] --> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/")
+                JukoLogger.d("ProfileAPI", "--> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/")
                 httpClient.submitFormWithBinaryData(
                     url = "${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/",
                     formData = formData {
@@ -471,13 +472,13 @@ class ProfileRepositoryImpl(
                     }
                 }
             } else {
-                println("[ProfileAPI] --> PUT (application/json) ${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/")
+                JukoLogger.d("ProfileAPI", "--> PUT (application/json) ${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/")
                 val jsonBody = buildJsonObject {
                     if (drivingLicenseNumber.isNotBlank()) {
                         put("driving_license_number", drivingLicenseNumber.trim())
                     }
                 }
-                println("[ProfileAPI] Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
 
                 httpClient.put("${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/") {
                     contentType(ContentType.Application.Json)
@@ -493,7 +494,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode == 200) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -536,7 +537,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Update driver details exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Update driver details exception", e)
             Result.failure(Exception(e.message ?: "Failed to update driver details"))
         }
     }
@@ -554,7 +555,7 @@ class ProfileRepositoryImpl(
             val hasBinaryImages = imageFiles.any { it.bytes.isNotEmpty() }
 
             val response = if (hasBinaryImages) {
-                println("[ProfileAPI] --> POST (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
+                JukoLogger.d("ProfileAPI", "--> POST (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
                 httpClient.submitFormWithBinaryData(
                     url = "${appConfig.baseUrl}/v1/drivers/vehicle-details/create/",
                     formData = formData {
@@ -585,14 +586,14 @@ class ProfileRepositoryImpl(
                     }
                 }
             } else {
-                println("[ProfileAPI] --> POST (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
+                JukoLogger.d("ProfileAPI", "--> POST (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/create/")
                 val jsonBody = buildJsonObject {
                     put("plate_number", plateNumber.trim())
                     put("seats_capacity", seatsCapacity)
                     put("name", name.trim())
                     put("has_roof_rack", hasRoofRack)
                 }
-                println("[ProfileAPI] Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
 
                 httpClient.post("${appConfig.baseUrl}/v1/drivers/vehicle-details/create/") {
                     contentType(ContentType.Application.Json)
@@ -608,7 +609,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode == 201) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -653,7 +654,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Create driver vehicle exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Create driver vehicle exception", e)
             Result.failure(Exception(e.message ?: "Failed to create vehicle"))
         }
     }
@@ -661,7 +662,7 @@ class ProfileRepositoryImpl(
     override suspend fun getDriverVehicle(vehicleId: Int): Result<DriverVehicleDto> {
         return try {
             val token = tokenManager.getAccessToken()
-            println("[ProfileAPI] --> GET ${appConfig.baseUrl}/v1/drivers/vehicle-details/retrieve/$vehicleId/")
+            JukoLogger.d("ProfileAPI", "--> GET ${appConfig.baseUrl}/v1/drivers/vehicle-details/retrieve/$vehicleId/")
 
             val response = httpClient.get("${appConfig.baseUrl}/v1/drivers/vehicle-details/retrieve/$vehicleId/") {
                 contentType(ContentType.Application.Json)
@@ -675,7 +676,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess()) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -691,7 +692,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Retrieve vehicle exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Retrieve vehicle exception", e)
             Result.failure(Exception(e.message ?: "Failed to retrieve vehicle details"))
         }
     }
@@ -710,7 +711,7 @@ class ProfileRepositoryImpl(
             val hasBinaryImages = imageFiles.any { it.bytes.isNotEmpty() }
 
             val response = if (hasBinaryImages) {
-                println("[ProfileAPI] --> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/")
+                JukoLogger.d("ProfileAPI", "--> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/")
                 httpClient.submitFormWithBinaryData(
                     url = "${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/",
                     formData = formData {
@@ -741,14 +742,14 @@ class ProfileRepositoryImpl(
                     }
                 }
             } else {
-                println("[ProfileAPI] --> PUT (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/")
+                JukoLogger.d("ProfileAPI", "--> PUT (application/json) ${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/")
                 val jsonBody = buildJsonObject {
                     put("plate_number", plateNumber.trim())
                     put("seats_capacity", seatsCapacity)
                     put("name", name.trim())
                     put("has_roof_rack", hasRoofRack)
                 }
-                println("[ProfileAPI] Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
 
                 httpClient.put("${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/") {
                     contentType(ContentType.Application.Json)
@@ -764,7 +765,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode in 200..201) {
                 val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -809,7 +810,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Update driver vehicle exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Update driver vehicle exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to update vehicle"))
         }
     }
@@ -817,7 +818,7 @@ class ProfileRepositoryImpl(
     override suspend fun deleteDriverVehicle(vehicleId: Int): Result<Unit> {
         return try {
             val token = tokenManager.getAccessToken()
-            println("[ProfileAPI] --> DELETE ${appConfig.baseUrl}/v1/drivers/vehicle-details/delete/$vehicleId/")
+            JukoLogger.d("ProfileAPI", "--> DELETE ${appConfig.baseUrl}/v1/drivers/vehicle-details/delete/$vehicleId/")
 
             val response = httpClient.delete("${appConfig.baseUrl}/v1/drivers/vehicle-details/delete/$vehicleId/") {
                 header("Product", "ride_sharing")
@@ -830,7 +831,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (response.status.isSuccess() || statusCode in 200..204) {
                 // Remove from DriverProfileManager.vehicles
@@ -851,7 +852,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Delete driver vehicle exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Delete driver vehicle exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to delete vehicle"))
         }
     }
@@ -859,7 +860,7 @@ class ProfileRepositoryImpl(
     override suspend fun deleteAccount(): Result<Unit> {
         return try {
             val token = tokenManager.getAccessToken()
-            println("[ProfileAPI] --> DELETE ${appConfig.baseUrl}/v1/users/delete/")
+            JukoLogger.d("ProfileAPI", "--> DELETE ${appConfig.baseUrl}/v1/users/delete/")
 
             val response = httpClient.delete("${appConfig.baseUrl}/v1/users/delete/") {
                 header("Product", "ride_sharing")
@@ -872,7 +873,7 @@ class ProfileRepositoryImpl(
 
             val statusCode = response.status.value
             val responseText = response.bodyAsText()
-            println("[ProfileAPI] <-- HTTP $statusCode: $responseText")
+            JukoLogger.response("ProfileAPI", statusCode, responseText)
 
             if (statusCode in 200..204 || response.status.isSuccess()) {
                 clearCache()
@@ -884,7 +885,7 @@ class ProfileRepositoryImpl(
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[ProfileAPI] Delete account exception: ${e.message}")
+            JukoLogger.e("ProfileAPI", "Delete account exception: ${e.message}")
             Result.failure(Exception(e.message ?: "Failed to delete account"))
         }
     }

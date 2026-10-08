@@ -30,10 +30,13 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.auth.domain.usecase.ResetPasswordUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 class ChangePasswordScreen : Screen {
 
@@ -44,6 +47,8 @@ class ChangePasswordScreen : Screen {
         val focusManager = LocalFocusManager.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
+        val resetPasswordUseCase = koinInject<ResetPasswordUseCase>()
+        val currentUserEmail by AuthStateManager.currentUserEmail.collectAsState()
         val primaryBlue = Color(0xFF0052CC)
 
         var currentPassword by remember { mutableStateOf("") }
@@ -204,19 +209,40 @@ class ChangePasswordScreen : Screen {
                             newPasswordError = "Password must be at least 8 characters long"
                             hasError = true
                         }
+                        if (newPassword == currentPassword && currentPassword.isNotBlank()) {
+                            newPasswordError = "New password must differ from current password"
+                            hasError = true
+                        }
                         if (newPassword != confirmPassword) {
                             confirmPasswordError = "Passwords do not match"
                             hasError = true
                         }
 
                         if (!hasError) {
+                            val email = currentUserEmail?.trim().orEmpty()
+                            if (email.isBlank()) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Unable to identify active user. Please sign in again.")
+                                }
+                                return@JukoButton
+                            }
+
                             coroutineScope.launch {
                                 isLoading = true
-                                delay(600)
+                                val result = resetPasswordUseCase(email, newPassword, confirmPassword)
                                 isLoading = false
-                                snackbarHostState.showSnackbar("Password updated successfully!")
-                                delay(400)
-                                navigator.pop()
+                                result.fold(
+                                    onSuccess = {
+                                        snackbarHostState.showSnackbar("Password updated successfully!")
+                                        delay(500)
+                                        navigator.pop()
+                                    },
+                                    onFailure = { error ->
+                                        snackbarHostState.showSnackbar(
+                                            error.message ?: "Failed to update password. Please try again."
+                                        )
+                                    }
+                                )
                             }
                         }
                     },

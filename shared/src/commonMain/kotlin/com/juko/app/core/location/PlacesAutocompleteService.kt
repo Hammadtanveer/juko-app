@@ -2,6 +2,7 @@ package com.juko.app.core.location
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.RecentSearchesManager
+import com.juko.app.core.util.JukoLogger
 import kotlinx.datetime.Clock
 
 /**
@@ -101,17 +102,17 @@ class DefaultPlacesAutocompleteService(
         val cacheKey = trimmed.lowercase()
         val cached = predictionsCache[cacheKey]
         if (cached != null && (now - cached.timestamp) < PREDICTIONS_CACHE_TTL_MS) {
-            println("[PlacesAPI] ⚡ In-memory cache hit for query: '$trimmed' (0ms, 0 billable calls)")
+            JukoLogger.d("PlacesAPI", "⚡ In-memory cache hit for query: '$trimmed' (0ms, 0 billable calls)")
             return (recentMatches + cached.suggestions).distinctBy { it.primaryText.trim().lowercase() }
         }
 
         // 1. If Google Places API is configured and query length >= 3, call Google Places Autocomplete
         if (trimmed.length >= 3 && AppConfig.isGooglePlacesConfigured) {
             if (isRateLimited(now)) {
-                println("[PlacesAPI] ⚠️ Rate limit active (max $MAX_REQUESTS_PER_WINDOW calls / 30s). Serving local recent searches.")
+                JukoLogger.w("PlacesAPI", "⚠️ Rate limit active (max $MAX_REQUESTS_PER_WINDOW calls / 30s). Serving local recent searches.")
                 return recentMatches
             } else {
-                println("[PlacesAPI] --> Requesting Google Places predictions for: '$trimmed'")
+                JukoLogger.d("PlacesAPI", "--> Requesting Google Places predictions for: '$trimmed'")
                 val remoteResults = dataSource.fetchPredictions(
                     query = trimmed,
                     apiKey = AppConfig.googlePlacesApiKey,
@@ -119,7 +120,7 @@ class DefaultPlacesAutocompleteService(
                 )
                 if (remoteResults.isNotEmpty()) {
                     predictionsCache[cacheKey] = CachedPredictions(now, remoteResults)
-                    println("[PlacesAPI] <-- Received ${remoteResults.size} live Google Place suggestions")
+                    JukoLogger.d("PlacesAPI", "<-- Received ${remoteResults.size} live Google Place suggestions")
                     return (recentMatches + remoteResults).distinctBy { it.primaryText.trim().lowercase() }
                 }
             }
@@ -152,7 +153,7 @@ class DefaultPlacesAutocompleteService(
 
         // 1. If Google Places API is configured and placeId is from Google, fetch place details
         if (AppConfig.isGooglePlacesConfigured && placeId.isNotBlank()) {
-            println("[PlacesAPI] --> Fetching details for placeId: $placeId")
+            JukoLogger.d("PlacesAPI", "--> Fetching details for placeId: $placeId")
             val remoteDetails = dataSource.fetchPlaceDetails(
                 placeId = placeId,
                 apiKey = AppConfig.googlePlacesApiKey,
@@ -162,7 +163,7 @@ class DefaultPlacesAutocompleteService(
                 detailsCache[placeId] = remoteDetails
                 // Refresh session token for subsequent searches
                 currentSessionToken = generateSessionToken()
-                println("[PlacesAPI] <-- Resolved coordinates: ${remoteDetails.latitude}, ${remoteDetails.longitude}")
+                JukoLogger.d("PlacesAPI", "<-- Resolved coordinates: ${remoteDetails.latitude}, ${remoteDetails.longitude}")
                 return remoteDetails
             }
         }
@@ -263,7 +264,7 @@ class DefaultPlacesAutocompleteService(
         // 2. Check local recent searches (saved in local storage with coordinates)
         val recentMatch = RecentSearchesManager.findMatchingPlace(trimmed)
         if (recentMatch != null) {
-            println("[PlacesAPI] ⚡ Instant Cache HIT from Recent Searches for '$trimmed' -> (${recentMatch.second.first}, ${recentMatch.second.second})")
+            JukoLogger.d("PlacesAPI", "⚡ Instant Cache HIT from Recent Searches for '$trimmed' -> (${recentMatch.second.first}, ${recentMatch.second.second})")
             return recentMatch.second
         }
 

@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.juko.app.core.util.JukoLogger
 
 /**
  * Repository implementation for managing passenger bookings, driver requests, and ride reviews.
@@ -62,9 +63,21 @@ class BookingRepositoryImpl(
 
     override suspend fun getCustomerBookings(): List<CustomerBookingModel> {
         return try {
-            val response = httpClient.get("${appConfig.baseUrl}/api/v1/bookings")
-            val dtos: List<CustomerBookingDto> = response.body()
-            dtos.map { it.toDomain() }
+            val token = tokenManager?.getAccessToken()
+            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/bookings/") {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+            if (response.status.isSuccess()) {
+                val dtos: List<CustomerBookingDto> = response.body()
+                dtos.map { it.toDomain() }
+            } else {
+                RideStateManager.customerBookings.value
+            }
         } catch (e: Exception) {
             RideStateManager.customerBookings.value
         }
@@ -76,7 +89,7 @@ class BookingRepositoryImpl(
             return RideStateManager.getBookingById(bookingId)
         }
         return try {
-            println("[BookingAPI] --> GET ${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve")
+            JukoLogger.d("BookingAPI", "--> GET ${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve")
             val response = httpClient.get("${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve") {
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
@@ -87,7 +100,7 @@ class BookingRepositoryImpl(
                 }
             }
             val responseText = response.bodyAsText()
-            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
                 val apiResponse = json.decodeFromString<RetrieveBookingApiResponseDto>(responseText)
@@ -103,7 +116,7 @@ class BookingRepositoryImpl(
                 RideStateManager.getBookingById(bookingId)
             }
         } catch (e: Exception) {
-            println("[BookingAPI] getBookingById error: ${e.message}")
+            JukoLogger.e("BookingAPI", "getBookingById error: ${e.message}")
             RideStateManager.getBookingById(bookingId)
         }
     }
@@ -138,7 +151,7 @@ class BookingRepositoryImpl(
                 urlBuilder.append("?$queryParams")
             }
             val requestUrl = urlBuilder.toString()
-            println("[BookingAPI] --> GET $requestUrl")
+            JukoLogger.d("BookingAPI", "--> GET $requestUrl")
             val response = httpClient.get(requestUrl) {
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
@@ -149,7 +162,7 @@ class BookingRepositoryImpl(
                 }
             }
             val responseText = response.bodyAsText()
-            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
                 val apiResponse = json.decodeFromString<DriverRideBookingsApiResponseDto>(responseText)
@@ -163,11 +176,11 @@ class BookingRepositoryImpl(
                 domainBookings
             } else {
                 val errorMsg = extractErrorMessage(responseText)
-                println("[BookingAPI] getDriverRideBookings failed (${response.status.value}): $errorMsg")
+                JukoLogger.e("BookingAPI", "getDriverRideBookings failed (${response.status.value}): $errorMsg")
                 emptyList()
             }
         } catch (e: Exception) {
-            println("[BookingAPI] getDriverRideBookings error: ${e.message}")
+            JukoLogger.e("BookingAPI", "getDriverRideBookings error: ${e.message}")
             emptyList()
         }
     }
@@ -239,7 +252,7 @@ class BookingRepositoryImpl(
         )
 
         return try {
-            println("[BookingAPI] --> POST ${appConfig.baseUrl}/v1/rides/bookings/create/")
+            JukoLogger.d("BookingAPI", "--> POST ${appConfig.baseUrl}/v1/rides/bookings/create/")
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
@@ -252,7 +265,7 @@ class BookingRepositoryImpl(
                 setBody(inputDto)
             }
             val responseText = response.bodyAsText()
-            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
                 val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(responseText)
@@ -283,11 +296,11 @@ class BookingRepositoryImpl(
                 Result.success(domainBooking)
             } else {
                 val errorMsg = extractErrorMessage(responseText)
-                println("[BookingAPI] Create booking failed (${response.status.value}): $errorMsg")
+                JukoLogger.e("BookingAPI", "Create booking failed (${response.status.value}): $errorMsg")
                 Result.failure(Exception(errorMsg))
             }
         } catch (e: Exception) {
-            println("[BookingAPI] Create booking error: ${e.message}")
+            JukoLogger.e("BookingAPI", "Create booking error: ${e.message}")
             // Fallback to local state if offline or during testing without active backend server
             val localResult = RideStateManager.bookRide(
                 rideId = rideId,
@@ -318,7 +331,7 @@ class BookingRepositoryImpl(
                 bookingStatus = 4, // 4: CANCELLED
                 reason = reason
             )
-            println("[BookingAPI] --> PUT ${appConfig.baseUrl}/v1/rides/customer/bookings/$numericId/update/")
+            JukoLogger.d("BookingAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/customer/bookings/$numericId/update/")
             val response = httpClient.put("${appConfig.baseUrl}/v1/rides/customer/bookings/$numericId/update/") {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
@@ -331,7 +344,7 @@ class BookingRepositoryImpl(
                 setBody(inputDto)
             }
             val responseText = response.bodyAsText()
-            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
                 val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(responseText)
@@ -343,11 +356,11 @@ class BookingRepositoryImpl(
                 true
             } else {
                 val errorMsg = extractErrorMessage(responseText)
-                println("[BookingAPI] cancelBooking failed (${response.status.value}): $errorMsg")
+                JukoLogger.e("BookingAPI", "cancelBooking failed (${response.status.value}): $errorMsg")
                 localSuccess
             }
         } catch (e: Exception) {
-            println("[BookingAPI] cancelBooking error: ${e.message}")
+            JukoLogger.e("BookingAPI", "cancelBooking error: ${e.message}")
             localSuccess
         }
     }
@@ -364,7 +377,7 @@ class BookingRepositoryImpl(
             val inputDto = DriverUpdateBookingInputDto(
                 bookingStatus = 2 // 2: CONFIRMED
             )
-            println("[BookingAPI] --> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
+            JukoLogger.d("BookingAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
             val response = httpClient.put("${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/") {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
@@ -377,17 +390,17 @@ class BookingRepositoryImpl(
                 setBody(inputDto)
             }
             val responseText = response.bodyAsText()
-            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
                 true
             } else {
                 val errorMsg = extractErrorMessage(responseText)
-                println("[BookingAPI] acceptRequest failed (${response.status.value}): $errorMsg")
+                JukoLogger.e("BookingAPI", "acceptRequest failed (${response.status.value}): $errorMsg")
                 localAccepted
             }
         } catch (e: Exception) {
-            println("[BookingAPI] acceptRequest error: ${e.message}")
+            JukoLogger.e("BookingAPI", "acceptRequest error: ${e.message}")
             localAccepted
         }
     }
@@ -405,7 +418,7 @@ class BookingRepositoryImpl(
                 bookingStatus = 3, // 3: REJECTED
                 reason = reason
             )
-            println("[BookingAPI] --> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
+            JukoLogger.d("BookingAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
             val response = httpClient.put("${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/") {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
@@ -418,34 +431,47 @@ class BookingRepositoryImpl(
                 setBody(inputDto)
             }
             val responseText = response.bodyAsText()
-            println("[BookingAPI] <-- HTTP ${response.status.value}: $responseText")
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
                 true
             } else {
                 val errorMsg = extractErrorMessage(responseText)
-                println("[BookingAPI] rejectRequest failed (${response.status.value}): $errorMsg")
+                JukoLogger.e("BookingAPI", "rejectRequest failed (${response.status.value}): $errorMsg")
                 localRejected
             }
         } catch (e: Exception) {
-            println("[BookingAPI] rejectRequest error: ${e.message}")
+            JukoLogger.e("BookingAPI", "rejectRequest error: ${e.message}")
             localRejected
         }
     }
 
     override suspend fun submitReview(rideId: String, rating: Int, comment: String): Boolean {
         val reviewed = RideStateManager.submitReview(rideId, rating, comment)
+        val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
         try {
+            val token = tokenManager?.getAccessToken()
             val requestDto = CreateReviewRequestDto(
                 rideId = rideId,
                 rating = rating,
                 comment = comment
             )
-            httpClient.post("${appConfig.baseUrl}/api/v1/reviews") {
+            val url = if (numericId != null) "${appConfig.baseUrl}/v1/rides/$numericId/reviews/" else "${appConfig.baseUrl}/v1/rides/reviews/"
+            JukoLogger.d("BookingAPI", "--> POST $url")
+            val response = httpClient.post(url) {
                 contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
                 setBody(requestDto)
             }
-        } catch (_: Exception) {}
+            JukoLogger.response("BookingAPI", response.status.value, response.bodyAsText())
+        } catch (e: Exception) {
+            JukoLogger.e("BookingAPI", "submitReview error: ${e.message}")
+        }
         return reviewed
     }
 

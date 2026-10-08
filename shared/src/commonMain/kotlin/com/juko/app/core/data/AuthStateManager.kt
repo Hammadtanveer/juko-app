@@ -59,6 +59,7 @@ object AuthStateManager {
         _currentUserAvatar.value = null
         DriverProfileManager.reset()
         RecentSearchesManager.clearAll()
+        RideStateManager.reset()
         onLogoutListeners.forEach {
             try { it() } catch (_: Throwable) {}
         }
@@ -74,6 +75,7 @@ object AuthStateManager {
         _currentUserAvatar.value = null
         DriverProfileManager.reset()
         RecentSearchesManager.clearAll()
+        RideStateManager.reset()
         onLogoutListeners.forEach {
             try { it() } catch (_: Throwable) {}
         }

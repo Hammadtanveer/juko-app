@@ -27,6 +27,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
+import com.juko.app.core.util.JukoLogger
 
 /**
  * Repository implementation for ride searching.
@@ -99,7 +100,7 @@ class SearchRepositoryImpl(
                 if (resolved != null) {
                     pickupLat = resolved.first
                     pickupLng = resolved.second
-                    println("[SearchAPI] 📍 Dynamically resolved origin '$origin' -> ($pickupLat, $pickupLng)")
+                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved origin '$origin' -> ($pickupLat, $pickupLng)")
                 }
             }
 
@@ -110,7 +111,7 @@ class SearchRepositoryImpl(
                 if (resolved != null) {
                     destinationLat = resolved.first
                     destinationLng = resolved.second
-                    println("[SearchAPI] 📍 Dynamically resolved destination '$destination' -> ($destinationLat, $destinationLng)")
+                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved destination '$destination' -> ($destinationLat, $destinationLng)")
                 }
             }
 
@@ -127,8 +128,8 @@ class SearchRepositoryImpl(
             // Payload with 100% dynamic coordinates, date & seats (formatted to max 7 decimals to satisfy backend max 10 digits constraint):
             val requestBodyString = """{"pickup_latitude":$formattedPickupLat,"pickup_longitude":$formattedPickupLng,"destination_latitude":$formattedDestLat,"destination_longitude":$formattedDestLng,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
 
-            println("[SearchAPI] --> POST ${appConfig.baseUrl}/v1/rides/search/")
-            println("[SearchAPI] --> Dynamic Payload: $requestBodyString")
+            JukoLogger.d("SearchAPI", "--> POST ${appConfig.baseUrl}/v1/rides/search/")
+            JukoLogger.d("SearchAPI", "--> Dynamic Payload: $requestBodyString")
 
             val timeMark = TimeSource.Monotonic.markNow()
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/search/") {
@@ -142,25 +143,21 @@ class SearchRepositoryImpl(
 
             val statusCode = response.status.value
             val statusDesc = response.status.description
-            println("[SearchAPI] <-- HTTP $statusCode $statusDesc (${durationMs}ms)")
+            JukoLogger.d("SearchAPI", "<-- HTTP $statusCode $statusDesc (${durationMs}ms)")
 
             if (response.status.isSuccess()) {
                 val responseText = response.bodyAsText()
-                println("[SearchAPI] <-- Response Body: $responseText")
+                JukoLogger.response("SearchAPI", statusCode, responseText)
                 val rides = parseSearchRidesResponse(responseText, json)
-                println("[SearchAPI] Successfully parsed ${rides.size} ride(s).")
-                rides.forEachIndexed { i, r ->
-                    println("[SearchAPI] Ride #$i: id=${r.id}, from=${r.departureLocation}, to=${r.arrivalLocation}, price=${r.price}, driver=${r.driverName}, time=${r.departureTime}")
-                }
+                JukoLogger.d("SearchAPI", "Successfully parsed ${rides.size} ride(s).")
                 rides
             } else {
                 val errorBody = response.bodyAsText()
-                println("[SearchAPI] Backend request failed with HTTP $statusCode: $errorBody")
+                JukoLogger.e("SearchAPI", "Backend request failed with HTTP $statusCode: $errorBody")
                 emptyList()
             }
         } catch (e: Exception) {
-            println("[SearchAPI] Error during search request: ${e.message}")
-            e.printStackTrace()
+            JukoLogger.e("SearchAPI", "Error during search request: ${e.message}")
             emptyList()
         }
     }
@@ -169,11 +166,9 @@ class SearchRepositoryImpl(
         // 1. Try standard typed envelope deserialization
         try {
             val typedEnvelope = json.decodeFromString<SearchRidesApiResponseDto>(responseText)
-            if (typedEnvelope.data.isNotEmpty()) {
-                return typedEnvelope.data.map { it.toSearchRideItem() }
-            }
+            return typedEnvelope.data.map { it.toSearchRideItem() }
         } catch (ex1: Exception) {
-            println("[SearchAPI] Typed envelope parse note: ${ex1.message}")
+            JukoLogger.d("SearchAPI", "Typed envelope parse note: ${ex1.message}")
         }
 
         // 2. Try direct list deserialization
@@ -183,7 +178,7 @@ class SearchRepositoryImpl(
                 return directList.map { it.toSearchRideItem() }
             }
         } catch (ex2: Exception) {
-            println("[SearchAPI] Direct list parse note: ${ex2.message}")
+            JukoLogger.d("SearchAPI", "Direct list parse note: ${ex2.message}")
         }
 
         // 3. Ultra-resilient dynamic JsonElement parsing for any schema differences
@@ -203,7 +198,7 @@ class SearchRepositoryImpl(
             }
 
             if (array == null) {
-                println("[SearchAPI] No JSON array found in response body")
+                JukoLogger.d("SearchAPI", "No JSON array found in response body")
                 return emptyList()
             }
 
@@ -329,11 +324,11 @@ class SearchRepositoryImpl(
                         )
                     )
                 } catch (itemEx: Exception) {
-                    println("[SearchAPI] Error parsing ride item #$index: ${itemEx.message}")
+                    JukoLogger.e("SearchAPI", "Error parsing ride item #$index: ${itemEx.message}")
                 }
             }
         } catch (e: Exception) {
-            println("[SearchAPI] Exception in dynamic parseSearchRidesResponse: ${e.message}")
+            JukoLogger.e("SearchAPI", "Exception in dynamic parseSearchRidesResponse: ${e.message}")
         }
         return results
     }

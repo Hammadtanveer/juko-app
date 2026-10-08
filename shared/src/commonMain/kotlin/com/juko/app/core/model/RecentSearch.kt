@@ -1,8 +1,11 @@
 package com.juko.app.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Model representing a user's recent ride search stored in local memory/storage.
  */
+@Serializable
 data class RecentSearch(
     val from: String,
     val to: String,
