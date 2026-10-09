@@ -23,6 +23,9 @@ import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateDriverDetailsUseCase
+import com.juko.app.feature.inbox.data.repository.ChatRepositoryImpl
+import com.juko.app.feature.inbox.domain.repository.ChatRepository
+import com.juko.app.feature.inbox.domain.usecase.GetInboxUseCase
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
 import com.juko.app.feature.profile.domain.usecase.UpdateProfileUseCase
@@ -41,6 +44,8 @@ val repositoryModule = module {
     single<RideRepository> { RideRepositoryImpl(httpClient = get(), appConfig = get(), tokenManager = get(), placesService = get()) }
     single<BookingRepository> { BookingRepositoryImpl(httpClient = get(), appConfig = get(), tokenManager = get(), placesService = get()) }
     single<ProfileRepository> { ProfileRepositoryImpl(httpClient = get(), tokenManager = get(), appConfig = get()) }
+    single<ChatRepository> { ChatRepositoryImpl(httpClient = get(), appConfig = get(), tokenManager = get()) }
+    factory { GetInboxUseCase(get()) }
     factory { GetProfileUseCase(get()) }
     factory { UpdateProfileUseCase(get()) }
     factory { CreateDriverDetailsUseCase(get()) }

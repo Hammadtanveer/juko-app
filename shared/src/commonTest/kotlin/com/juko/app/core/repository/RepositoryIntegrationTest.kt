@@ -7,6 +7,7 @@ import com.juko.app.core.data.repository.BookingRepositoryImpl
 import com.juko.app.core.data.repository.RideRepositoryImpl
 import com.juko.app.core.data.repository.SearchRepositoryImpl
 import com.juko.app.core.network.createJson
+import com.juko.app.feature.inbox.data.repository.ChatRepositoryImpl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -825,5 +826,77 @@ class RepositoryIntegrationTest {
         assertEquals("Driver", firstRating.role)
         assertEquals("Ride #105", firstRating.route)
         assertEquals("Great co-passenger! Highly recommend.", firstRating.comment)
+    }
+
+    @Test
+    fun chatRepositoryFetchesInboxSuccessfully() = runTest {
+        var remoteGetInboxCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/inbox/") {
+                remoteGetInboxCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.url.parameters["page"])
+                assertEquals("20", request.url.parameters["page_size"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 10,
+                              "text": "Hello, see you at the pickup point!",
+                              "date_created": "2026-10-09T04:34:25.280Z",
+                              "is_read": false,
+                              "user": {
+                                "id": 42,
+                                "name": "Vikram Singh",
+                                "profile_image": null
+                              },
+                              "ride": {
+                                "id": 88,
+                                "source": "Delhi",
+                                "destination": "Jaipur",
+                                "start_time": "2026-10-09T06:00:00Z"
+                              }
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.getInbox(page = 1, pageSize = 20)
+
+        assertTrue(remoteGetInboxCalled, "Must call GET /v1/messaging/inbox/")
+        assertTrue(result.isSuccess)
+        val conversations = result.getOrThrow()
+        assertEquals(1, conversations.size)
+        val firstConv = conversations[0]
+        assertEquals("10", firstConv.id)
+        assertEquals("Vikram Singh", firstConv.participantName)
+        assertEquals("Delhi → Jaipur", firstConv.route)
+        assertEquals("Hello, see you at the pickup point!", firstConv.lastMessage)
+        assertTrue(firstConv.isUnread)
+        assertEquals(88, firstConv.rideId)
+        assertEquals(42, firstConv.userId)
     }
 }

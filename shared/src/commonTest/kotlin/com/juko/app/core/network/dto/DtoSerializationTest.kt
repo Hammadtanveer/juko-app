@@ -566,5 +566,56 @@ class DtoSerializationTest {
         assertEquals(2, passenger.seats)
         assertEquals(800, passenger.totalFare)
     }
+
+    @Test
+    fun inboxResponseDtoSerializationAndMapping() {
+        val jsonString = """
+            {
+              "data": [
+                {
+                  "id": 12,
+                  "text": "Hey, I will be waiting at the metro station",
+                  "date_created": "2026-10-09T04:34:25.280Z",
+                  "is_read": false,
+                  "user": {
+                    "id": 101,
+                    "name": "Aman Sharma",
+                    "profile_image": "https://example.com/avatar.jpg"
+                  },
+                  "ride": {
+                    "id": 55,
+                    "source": "Delhi",
+                    "destination": "Noida",
+                    "start_time": "2026-10-09T08:00:00Z"
+                  }
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<InboxResponseDto>(jsonString)
+        assertNotNull(parsed.data)
+        assertEquals(1, parsed.data.size)
+        val item = parsed.data[0]
+        assertEquals(12, item.id)
+        assertEquals("Hey, I will be waiting at the metro station", item.text)
+        assertEquals(false, item.isRead)
+        assertEquals(101, item.user?.id)
+        assertEquals("Aman Sharma", item.user?.name)
+        assertEquals(55, item.ride?.id)
+        assertEquals("Delhi", item.ride?.source)
+        assertEquals("Noida", item.ride?.destination)
+
+        val conv = item.toConversationItem()
+        assertEquals("12", conv.id)
+        assertEquals("Aman Sharma", conv.participantName)
+        assertEquals("https://example.com/avatar.jpg", conv.avatarUrl)
+        assertEquals("Delhi → Noida", conv.route)
+        assertEquals("Hey, I will be waiting at the metro station", conv.lastMessage)
+        assertTrue(conv.isUnread)
+        assertEquals(55, conv.rideId)
+        assertEquals(101, conv.userId)
+    }
 }
 
