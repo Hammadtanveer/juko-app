@@ -1,5 +1,6 @@
 package com.juko.app.core.network.dto
 
+import com.juko.app.feature.inbox.presentation.ChatMessage
 import com.juko.app.feature.inbox.presentation.ConversationItem
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
@@ -138,5 +139,51 @@ fun InboxOutputDto.toConversationItem(): ConversationItem {
         isOnline = false,
         rideId = ride?.id,
         userId = user?.id
+    )
+}
+
+/**
+ * Request payload for POST /v1/messaging/messages/
+ */
+@Serializable
+data class CreateMessageInputDto(
+    @SerialName("receiver") val receiver: Int,
+    @SerialName("ride") val ride: Int,
+    @SerialName("text") val text: String
+)
+
+/**
+ * Output data model for CreateMessageResponse (POST /v1/messaging/messages/)
+ */
+@Serializable
+data class CreateMessageOutputDto(
+    @SerialName("id") val id: Int = 0,
+    @SerialName("ride") val ride: Int = 0,
+    @SerialName("sender") val sender: Int = 0,
+    @SerialName("receiver") val receiver: Int = 0,
+    @SerialName("text") val text: String = "",
+    @SerialName("is_read") val isRead: Boolean = false,
+    @SerialName("date_created") val dateCreated: String? = null
+)
+
+/**
+ * Response envelope for POST /v1/messaging/messages/
+ */
+@Serializable
+data class CreateMessageResponseDto(
+    @SerialName("data") val data: CreateMessageOutputDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+/**
+ * Convert CreateMessageOutputDto to domain ChatMessage
+ */
+fun CreateMessageOutputDto.toChatMessage(isFromMe: Boolean = true): ChatMessage {
+    val timeDisplay = formatIsoDisplayTime(dateCreated).ifBlank { "Just now" }
+    return ChatMessage(
+        id = id.toString(),
+        text = text,
+        timestamp = timeDisplay,
+        isFromMe = isFromMe
     )
 }

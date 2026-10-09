@@ -27,9 +27,11 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.inbox.domain.usecase.SendMessageUseCase
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
 data class ChatMessage(
     val id: String,
@@ -43,7 +45,9 @@ data class ChatScreen(
     val participantName: String,
     val participantAvatar: String? = null,
     val routeInfo: String = "Delhi → Seohara • Today 08:00 AM",
-    val participantRole: ProfileRole = ProfileRole.PASSENGER
+    val participantRole: ProfileRole = ProfileRole.PASSENGER,
+    val rideId: Int = 0,
+    val receiverId: Int = 0
 ) : Screen {
 
     @Composable
@@ -52,6 +56,7 @@ data class ChatScreen(
         val spacing = LocalSpacing.current
         val coroutineScope = rememberCoroutineScope()
         val listState = rememberLazyListState()
+        val sendMessageUseCase = koinInject<SendMessageUseCase>()
 
         var messageText by remember { mutableStateOf("") }
         var messages by remember {
@@ -190,16 +195,29 @@ data class ChatScreen(
                         IconButton(
                             onClick = {
                                 if (messageText.isNotBlank()) {
-                                    val newMsg = ChatMessage(
+                                    val textToSend = messageText.trim()
+                                    val tempMsg = ChatMessage(
                                         id = (messages.size + 1).toString(),
-                                        text = messageText.trim(),
+                                        text = textToSend,
                                         timestamp = "Just now",
                                         isFromMe = true
                                     )
-                                    messages = messages + newMsg
+                                    messages = messages + tempMsg
                                     messageText = ""
                                     coroutineScope.launch {
                                         listState.animateScrollToItem(messages.size - 1)
+                                        val targetRideId = if (rideId > 0) rideId else conversationId.toIntOrNull() ?: 0
+                                        val targetReceiverId = if (receiverId > 0) receiverId else 0
+                                        if (targetRideId > 0 && targetReceiverId > 0) {
+                                            val result = sendMessageUseCase(
+                                                rideId = targetRideId,
+                                                receiverId = targetReceiverId,
+                                                text = textToSend
+                                            )
+                                            result.onSuccess { remoteMsg ->
+                                                messages = messages.map { if (it.id == tempMsg.id) remoteMsg else it }
+                                            }
+                                        }
                                     }
                                 }
                             },

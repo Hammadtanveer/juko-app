@@ -204,7 +204,9 @@ class InboxScreen : Screen {
                                     conversationId = item.id,
                                     participantName = item.participantName,
                                     participantAvatar = item.avatarUrl,
-                                    routeInfo = item.route
+                                    routeInfo = item.route,
+                                    rideId = item.rideId ?: 0,
+                                    receiverId = item.userId ?: 0
                                 )
                             )
                         },

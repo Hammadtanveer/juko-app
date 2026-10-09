@@ -617,5 +617,47 @@ class DtoSerializationTest {
         assertEquals(55, conv.rideId)
         assertEquals(101, conv.userId)
     }
+
+    @Test
+    fun createMessageDtoSerializationAndMapping() {
+        val inputDto = CreateMessageInputDto(
+            receiver = 42,
+            ride = 88,
+            text = "Are you reaching on time?"
+        )
+        val encodedJson = json.encodeToString(inputDto)
+        assertTrue(encodedJson.contains("\"receiver\":42"))
+        assertTrue(encodedJson.contains("\"ride\":88"))
+        assertTrue(encodedJson.contains("\"text\":\"Are you reaching on time?\""))
+
+        val responseJson = """
+            {
+              "data": {
+                "id": 999,
+                "ride": 88,
+                "sender": 10,
+                "receiver": 42,
+                "text": "Are you reaching on time?",
+                "is_read": false,
+                "date_created": "2026-10-09T05:08:29.122Z"
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<CreateMessageResponseDto>(responseJson)
+        assertNotNull(parsed.data)
+        val data = parsed.data
+        assertEquals(999, data.id)
+        assertEquals(88, data.ride)
+        assertEquals(10, data.sender)
+        assertEquals(42, data.receiver)
+        assertEquals("Are you reaching on time?", data.text)
+
+        val chatMsg = data.toChatMessage(isFromMe = true)
+        assertEquals("999", chatMsg.id)
+        assertEquals("Are you reaching on time?", chatMsg.text)
+        assertTrue(chatMsg.isFromMe)
+    }
 }
 

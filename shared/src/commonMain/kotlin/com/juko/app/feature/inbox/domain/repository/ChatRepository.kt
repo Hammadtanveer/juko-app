@@ -1,5 +1,6 @@
 package com.juko.app.feature.inbox.domain.repository
 
+import com.juko.app.feature.inbox.presentation.ChatMessage
 import com.juko.app.feature.inbox.presentation.ConversationItem
 
 /**
@@ -11,4 +12,14 @@ interface ChatRepository {
      * GET /v1/messaging/inbox/
      */
     suspend fun getInbox(page: Int = 1, pageSize: Int = 20): Result<List<ConversationItem>>
+
+    /**
+     * Send a chat message to a user for a specific ride.
+     * POST /v1/messaging/messages/
+     */
+    suspend fun sendMessage(
+        rideId: Int,
+        receiverId: Int,
+        text: String
+    ): Result<ChatMessage>
 }

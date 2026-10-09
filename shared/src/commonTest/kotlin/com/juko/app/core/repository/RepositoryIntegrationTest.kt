@@ -899,4 +899,62 @@ class RepositoryIntegrationTest {
         assertEquals(88, firstConv.rideId)
         assertEquals(42, firstConv.userId)
     }
+
+    @Test
+    fun chatRepositorySendsMessageSuccessfully() = runTest {
+        var remoteSendMessageCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/messages/" && request.method == HttpMethod.Post) {
+                remoteSendMessageCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                val body = (request.body as? TextContent)?.text ?: ""
+                assertTrue(body.contains("\"receiver\":42"))
+                assertTrue(body.contains("\"ride\":88"))
+                assertTrue(body.contains("\"text\":\"On my way\""))
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 105,
+                            "ride": 88,
+                            "sender": 10,
+                            "receiver": 42,
+                            "text": "On my way",
+                            "is_read": false,
+                            "date_created": "2026-10-09T05:08:29.122Z"
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.sendMessage(rideId = 88, receiverId = 42, text = "On my way")
+
+        assertTrue(remoteSendMessageCalled, "Must call POST /v1/messaging/messages/")
+        assertTrue(result.isSuccess)
+        val message = result.getOrThrow()
+        assertEquals("105", message.id)
+        assertEquals("On my way", message.text)
+        assertTrue(message.isFromMe)
+    }
 }
