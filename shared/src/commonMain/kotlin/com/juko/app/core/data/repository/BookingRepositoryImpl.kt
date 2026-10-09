@@ -19,11 +19,15 @@ import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
 import com.juko.app.core.network.dto.DriverRideBookingsApiResponseDto
 import com.juko.app.core.network.dto.DriverUpdateBookingInputDto
+import com.juko.app.core.network.dto.ListRatingResponseDto
 import com.juko.app.core.network.dto.RatingActionBy
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 import com.juko.app.core.network.dto.toCustomerBookingModel
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.network.dto.toPassengerEntry
+import com.juko.app.core.network.dto.toUserReviewItem
+import com.juko.app.feature.sidebar.presentation.UserReviewItem
+import io.ktor.client.request.parameter
 import com.juko.app.feature.profile.domain.DriverProfileManager
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
@@ -493,6 +497,47 @@ class BookingRepositoryImpl(
             JukoLogger.e("FeedbackAPI", "submitReview error: ${e.message}")
         }
         return reviewed
+    }
+
+    override suspend fun getRatings(
+        page: Int,
+        pageSize: Int,
+        rideId: Int?,
+        ratingToId: Int?
+    ): List<UserReviewItem> {
+        return try {
+            val token = tokenManager?.getAccessToken()
+            val url = "${appConfig.baseUrl}/v1/feedbacks/ratings/list/"
+            JukoLogger.d("FeedbackAPI", "--> GET $url (page=$page, pageSize=$pageSize, rideId=$rideId, ratingToId=$ratingToId)")
+
+            val response = httpClient.get(url) {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                parameter("page", page)
+                parameter("page_size", pageSize)
+                rideId?.let { parameter("ride_id", it) }
+                ratingToId?.let { parameter("rating_to_id", it) }
+            }
+
+            val responseText = response.bodyAsText()
+            JukoLogger.response("FeedbackAPI", response.status.value, responseText)
+
+            if (response.status.isSuccess()) {
+                val listResponse = json.decodeFromString<ListRatingResponseDto>(responseText)
+                listResponse.data?.map { it.toUserReviewItem() } ?: emptyList()
+            } else {
+                JukoLogger.e("FeedbackAPI", "getRatings failed (${response.status.value}): $responseText")
+                emptyList()
+            }
+        } catch (e: Exception) {
+            JukoLogger.e("FeedbackAPI", "getRatings error: ${e.message}")
+            emptyList()
+        }
     }
 
     private fun formatCoordinate(value: Double): String {

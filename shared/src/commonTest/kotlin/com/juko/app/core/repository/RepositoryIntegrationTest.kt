@@ -756,4 +756,74 @@ class RepositoryIntegrationTest {
         assertEquals(2, bookings[0].seatsBooked)
         assertEquals(800, bookings[0].totalFare)
     }
+
+    @Test
+    fun bookingRepositoryFetchesRatingsListSuccessfully() = runTest {
+        var remoteGetRatingsCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/feedbacks/ratings/list/") {
+                remoteGetRatingsCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.url.parameters["page"])
+                assertEquals("20", request.url.parameters["page_size"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 1,
+                              "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                              "action_by": 1,
+                              "rating": "5.0",
+                              "comment": "Great co-passenger! Highly recommend.",
+                              "ride": 105,
+                              "rating_by": 10,
+                              "rating_to": 20
+                            }
+                          ],
+                          "errors": null,
+                          "message": null,
+                          "pagination": {
+                            "page": 1,
+                            "page_size": 20,
+                            "total": 1,
+                            "total_pages": 1,
+                            "next": null,
+                            "previous": null
+                          }
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val bookingRepo = BookingRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val ratings = bookingRepo.getRatings(page = 1, pageSize = 20)
+
+        assertTrue(remoteGetRatingsCalled, "Must call GET /v1/feedbacks/ratings/list/")
+        assertEquals(1, ratings.size)
+        val firstRating = ratings[0]
+        assertEquals("3fa85f64-5717-4562-b3fc-2c963f66afa6", firstRating.id)
+        assertEquals(5, firstRating.rating)
+        assertEquals("Driver", firstRating.role)
+        assertEquals("Ride #105", firstRating.route)
+        assertEquals("Great co-passenger! Highly recommend.", firstRating.comment)
+    }
 }

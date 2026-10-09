@@ -94,4 +94,14 @@ interface BookingRepository {
         ratingToId: Int? = null,
         actionBy: Int? = null
     ): Boolean
+
+    /**
+     * Fetch user ratings & reviews from GET /v1/feedbacks/ratings/list/.
+     */
+    suspend fun getRatings(
+        page: Int = 1,
+        pageSize: Int = 20,
+        rideId: Int? = null,
+        ratingToId: Int? = null
+    ): List<com.juko.app.feature.sidebar.presentation.UserReviewItem>
 }
