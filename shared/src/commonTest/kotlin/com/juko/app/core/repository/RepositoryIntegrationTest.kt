@@ -2,6 +2,7 @@ package com.juko.app.core.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.config.AppEnvironment
+import com.juko.app.core.data.InMemoryTokenManager
 import com.juko.app.core.data.repository.BookingRepositoryImpl
 import com.juko.app.core.data.repository.RideRepositoryImpl
 import com.juko.app.core.data.repository.SearchRepositoryImpl
@@ -16,6 +17,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.first
@@ -549,6 +551,68 @@ class RepositoryIntegrationTest {
         // Submit review
         val reviewSuccess = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
         assertTrue(reviewSuccess)
+    }
+
+    @Test
+    fun bookingRepositorySubmitsRatingToRemoteFeedbackEndpoint() = runTest {
+        var remoteRatingCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/feedbacks/ratings/create/") {
+                remoteRatingCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                val body = (request.body as? TextContent)?.text ?: ""
+                assertTrue(body.contains("\"ride_id\":101"))
+                assertTrue(body.contains("\"rating_to_id\":202"))
+                assertTrue(body.contains("\"action_by\":2"))
+                assertTrue(body.contains("\"rating\":\"5.0\""))
+                assertTrue(body.contains("\"comment\":\"Super ride!\""))
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 1,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "action_by": 2,
+                            "rating": "5.0",
+                            "comment": "Super ride!",
+                            "ride": 101,
+                            "rating_by": 303,
+                            "rating_to": 202
+                          },
+                          "errors": null,
+                          "message": "Rating created successfully"
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val bookingRepo = BookingRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val success = bookingRepo.submitReview(
+            rideId = "101",
+            rating = 5,
+            comment = "Super ride!",
+            ratingToId = 202,
+            actionBy = 2
+        )
+        assertTrue(success)
+        assertTrue(remoteRatingCalled)
     }
 
     @Test

@@ -13,15 +13,18 @@ import com.juko.app.core.network.createJson
 import com.juko.app.core.network.dto.BookingActionRequestDto
 import com.juko.app.core.network.dto.CreateBookingApiResponseDto
 import com.juko.app.core.network.dto.CreateBookingInputDto
+import com.juko.app.core.network.dto.CreateRatingRequestDto
 import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
 import com.juko.app.core.network.dto.DriverRideBookingsApiResponseDto
 import com.juko.app.core.network.dto.DriverUpdateBookingInputDto
+import com.juko.app.core.network.dto.RatingActionBy
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 import com.juko.app.core.network.dto.toCustomerBookingModel
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.network.dto.toPassengerEntry
+import com.juko.app.feature.profile.domain.DriverProfileManager
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
@@ -446,18 +449,32 @@ class BookingRepositoryImpl(
         }
     }
 
-    override suspend fun submitReview(rideId: String, rating: Int, comment: String): Boolean {
+    override suspend fun submitReview(
+        rideId: String,
+        rating: Int,
+        comment: String,
+        ratingToId: Int?,
+        actionBy: Int?
+    ): Boolean {
         val reviewed = RideStateManager.submitReview(rideId, rating, comment)
-        val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
+        val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
         try {
             val token = tokenManager?.getAccessToken()
-            val requestDto = CreateReviewRequestDto(
-                rideId = rideId,
-                rating = rating,
-                comment = comment
+            val resolvedActionBy = actionBy ?: if (DriverProfileManager.isDriver) RatingActionBy.DRIVER else RatingActionBy.CUSTOMER
+            val resolvedRatingToId = ratingToId ?: 0
+            val formattedRating = "$rating.0"
+
+            val requestDto = CreateRatingRequestDto(
+                rideId = numericId,
+                ratingToId = resolvedRatingToId,
+                actionBy = resolvedActionBy,
+                rating = formattedRating,
+                comment = comment.takeIf { it.isNotBlank() }
             )
-            val url = if (numericId != null) "${appConfig.baseUrl}/v1/rides/$numericId/reviews/" else "${appConfig.baseUrl}/v1/rides/reviews/"
-            JukoLogger.d("BookingAPI", "--> POST $url")
+            val url = "${appConfig.baseUrl}/v1/feedbacks/ratings/create/"
+            JukoLogger.d("FeedbackAPI", "--> POST $url")
+            JukoLogger.d("FeedbackAPI", "--> Body: $requestDto")
+
             val response = httpClient.post(url) {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
@@ -468,9 +485,12 @@ class BookingRepositoryImpl(
                 }
                 setBody(requestDto)
             }
-            JukoLogger.response("BookingAPI", response.status.value, response.bodyAsText())
+            JukoLogger.response("FeedbackAPI", response.status.value, response.bodyAsText())
+            if (response.status.isSuccess()) {
+                return true
+            }
         } catch (e: Exception) {
-            JukoLogger.e("BookingAPI", "submitReview error: ${e.message}")
+            JukoLogger.e("FeedbackAPI", "submitReview error: ${e.message}")
         }
         return reviewed
     }

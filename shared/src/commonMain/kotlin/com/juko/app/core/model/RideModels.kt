@@ -99,7 +99,9 @@ data class HistoryRideModel(
     val isReviewed: Boolean = false,
     val userSubmittedRating: Int = 0,
     val userRole: String = "PASSENGER", // "PASSENGER" or "DRIVER"
-    val reviewComment: String = ""
+    val reviewComment: String = "",
+    val targetUserId: Int? = null,
+    val numericRideId: Int? = null
 )
 
 /**

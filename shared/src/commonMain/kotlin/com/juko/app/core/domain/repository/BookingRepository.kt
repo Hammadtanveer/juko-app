@@ -85,6 +85,13 @@ interface BookingRepository {
 
     /**
      * Submit a rating and review for a completed ride.
+     * Hits POST /v1/feedbacks/ratings/create/
      */
-    suspend fun submitReview(rideId: String, rating: Int, comment: String): Boolean
+    suspend fun submitReview(
+        rideId: String,
+        rating: Int,
+        comment: String,
+        ratingToId: Int? = null,
+        actionBy: Int? = null
+    ): Boolean
 }
