@@ -163,4 +163,30 @@ class ChatRepositoryImpl(
             Result.failure(e)
         }
     }
+
+    override suspend fun markChatThreadRead(
+        rideId: Int,
+        otherUserId: Int
+    ): Boolean {
+        return try {
+            val token = tokenManager?.getAccessToken()
+            val url = "${appConfig.baseUrl}/v1/messaging/rides/$rideId/chat/$otherUserId/read/"
+            JukoLogger.d("MessagingAPI", "--> POST $url")
+
+            val response = httpClient.post(url) {
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+            }
+
+            JukoLogger.response("MessagingAPI", response.status.value, response.bodyAsText())
+            response.status.isSuccess()
+        } catch (e: Exception) {
+            JukoLogger.e("MessagingAPI", "markChatThreadRead error: ${e.message}")
+            false
+        }
+    }
 }

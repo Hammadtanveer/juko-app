@@ -199,6 +199,9 @@ class InboxScreen : Screen {
                     ConversationRow(
                         item = item,
                         onClick = {
+                            conversations = conversations.map {
+                                if (it.id == item.id) it.copy(isUnread = false) else it
+                            }
                             navigator.push(
                                 ChatScreen(
                                     conversationId = item.id,

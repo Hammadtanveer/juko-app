@@ -33,4 +33,13 @@ interface ChatRepository {
         page: Int = 1,
         pageSize: Int = 50
     ): Result<List<ChatMessage>>
+
+    /**
+     * Mark every message received in a thread as read.
+     * POST /v1/messaging/rides/{ride_id}/chat/{user_id}/read/
+     */
+    suspend fun markChatThreadRead(
+        rideId: Int,
+        otherUserId: Int
+    ): Boolean
 }

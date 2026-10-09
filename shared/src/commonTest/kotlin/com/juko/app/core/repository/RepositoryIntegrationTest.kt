@@ -1017,4 +1017,42 @@ class RepositoryIntegrationTest {
         assertEquals("Where are you waiting?", msg.text)
         assertEquals(false, msg.isFromMe)
     }
+
+    @Test
+    fun chatRepositoryMarksThreadReadSuccessfully() = runTest {
+        var remoteMarkReadCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/rides/88/chat/42/read/" && request.method == HttpMethod.Post) {
+                remoteMarkReadCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+                assertEquals("Bearer valid_token", request.headers["Authorization"])
+                respond(
+                    content = "",
+                    status = HttpStatusCode.NoContent
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.markChatThreadRead(rideId = 88, otherUserId = 42)
+
+        assertTrue(remoteMarkReadCalled, "Must call POST /v1/messaging/rides/88/chat/42/read/")
+        assertTrue(result)
+    }
 }
