@@ -659,5 +659,48 @@ class DtoSerializationTest {
         assertEquals("Are you reaching on time?", chatMsg.text)
         assertTrue(chatMsg.isFromMe)
     }
+
+    @Test
+    fun chatHistoryDtoSerializationAndMapping() {
+        val historyJson = """
+            {
+              "data": [
+                {
+                  "id": 1,
+                  "ride": 88,
+                  "sender": 42,
+                  "receiver": 10,
+                  "text": "Where are you waiting?",
+                  "is_read": true,
+                  "date_created": "2026-10-09T05:20:36.429Z"
+                },
+                {
+                  "id": 2,
+                  "ride": 88,
+                  "sender": 10,
+                  "receiver": 42,
+                  "text": "Near Platform 1",
+                  "is_read": true,
+                  "date_created": "2026-10-09T05:21:00.000Z"
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<ChatHistoryResponseDto>(historyJson)
+        assertNotNull(parsed.data)
+        assertEquals(2, parsed.data.size)
+
+        val msg1 = parsed.data[0].toChatMessage(otherUserId = 42)
+        assertEquals("1", msg1.id)
+        assertEquals("Where are you waiting?", msg1.text)
+        assertEquals(false, msg1.isFromMe) // From the other user (42)
+
+        val msg2 = parsed.data[1].toChatMessage(otherUserId = 42)
+        assertEquals("2", msg2.id)
+        assertEquals("Near Platform 1", msg2.text)
+        assertEquals(true, msg2.isFromMe) // From logged in user (10 != 42)
+    }
 }
 

@@ -187,3 +187,45 @@ fun CreateMessageOutputDto.toChatMessage(isFromMe: Boolean = true): ChatMessage 
         isFromMe = isFromMe
     )
 }
+
+/**
+ * Output data model for ChatHistoryResponse (GET /v1/messaging/rides/{ride_id}/chat/{user_id}/)
+ */
+@Serializable
+data class ChatHistoryOutputDto(
+    @SerialName("id") val id: Int = 0,
+    @SerialName("ride") val ride: Int = 0,
+    @SerialName("sender") val sender: Int = 0,
+    @SerialName("receiver") val receiver: Int = 0,
+    @SerialName("text") val text: String = "",
+    @SerialName("is_read") val isRead: Boolean = false,
+    @SerialName("date_created") val dateCreated: String? = null
+)
+
+/**
+ * Response envelope for GET /v1/messaging/rides/{ride_id}/chat/{user_id}/
+ */
+@Serializable
+data class ChatHistoryResponseDto(
+    @SerialName("data") val data: List<ChatHistoryOutputDto>? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+/**
+ * Convert ChatHistoryOutputDto to domain ChatMessage
+ */
+fun ChatHistoryOutputDto.toChatMessage(currentUserId: Int? = null, otherUserId: Int? = null): ChatMessage {
+    val isFromMe = when {
+        otherUserId != null && otherUserId > 0 -> sender != otherUserId
+        currentUserId != null && currentUserId > 0 -> sender == currentUserId
+        else -> false
+    }
+    val timeDisplay = formatIsoDisplayTime(dateCreated).ifBlank { "Just now" }
+    return ChatMessage(
+        id = id.toString(),
+        text = text,
+        timestamp = timeDisplay,
+        isFromMe = isFromMe
+    )
+}
+

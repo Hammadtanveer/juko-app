@@ -27,6 +27,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.inbox.domain.usecase.GetChatHistoryUseCase
 import com.juko.app.feature.inbox.domain.usecase.SendMessageUseCase
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
@@ -57,6 +58,7 @@ data class ChatScreen(
         val coroutineScope = rememberCoroutineScope()
         val listState = rememberLazyListState()
         val sendMessageUseCase = koinInject<SendMessageUseCase>()
+        val getChatHistoryUseCase = koinInject<GetChatHistoryUseCase>()
 
         var messageText by remember { mutableStateOf("") }
         var messages by remember {
@@ -68,6 +70,21 @@ data class ChatScreen(
                     ChatMessage("4", "Swift Dzire, DL 01 AB 1234. See you soon!", "08:20 AM", isFromMe = true)
                 )
             )
+        }
+
+        LaunchedEffect(rideId, receiverId) {
+            val targetRideId = if (rideId > 0) rideId else conversationId.toIntOrNull() ?: 0
+            val targetReceiverId = if (receiverId > 0) receiverId else 0
+            if (targetRideId > 0 && targetReceiverId > 0) {
+                getChatHistoryUseCase(rideId = targetRideId, otherUserId = targetReceiverId).onSuccess { remoteMessages ->
+                    if (remoteMessages.isNotEmpty()) {
+                        messages = remoteMessages
+                        coroutineScope.launch {
+                            listState.scrollToItem((messages.size - 1).coerceAtLeast(0))
+                        }
+                    }
+                }
+            }
         }
 
         val primaryBlue = Color(0xFF0052CC)

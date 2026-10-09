@@ -123,4 +123,44 @@ class ChatRepositoryImpl(
             Result.failure(e)
         }
     }
+
+    override suspend fun getChatHistory(
+        rideId: Int,
+        otherUserId: Int,
+        page: Int,
+        pageSize: Int
+    ): Result<List<ChatMessage>> {
+        return try {
+            val token = tokenManager?.getAccessToken()
+            val url = "${appConfig.baseUrl}/v1/messaging/rides/$rideId/chat/$otherUserId/"
+            JukoLogger.d("MessagingAPI", "--> GET $url (page=$page, pageSize=$pageSize)")
+
+            val response = httpClient.get(url) {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                if (!token.isNullOrBlank()) {
+                    header("Authorization", "Bearer $token")
+                }
+                parameter("page", page)
+                parameter("page_size", pageSize)
+            }
+
+            val responseText = response.bodyAsText()
+            JukoLogger.response("MessagingAPI", response.status.value, responseText)
+
+            if (response.status.isSuccess()) {
+                val historyResponse = json.decodeFromString<com.juko.app.core.network.dto.ChatHistoryResponseDto>(responseText)
+                val items = historyResponse.data?.map { it.toChatMessage(otherUserId = otherUserId) } ?: emptyList()
+                Result.success(items)
+            } else {
+                JukoLogger.e("MessagingAPI", "getChatHistory failed (${response.status.value}): $responseText")
+                Result.failure(Exception("Failed to fetch chat history: HTTP ${response.status.value}"))
+            }
+        } catch (e: Exception) {
+            JukoLogger.e("MessagingAPI", "getChatHistory error: ${e.message}")
+            Result.failure(e)
+        }
+    }
 }

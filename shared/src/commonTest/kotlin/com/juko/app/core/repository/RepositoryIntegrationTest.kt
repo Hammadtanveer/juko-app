@@ -957,4 +957,64 @@ class RepositoryIntegrationTest {
         assertEquals("On my way", message.text)
         assertTrue(message.isFromMe)
     }
+
+    @Test
+    fun chatRepositoryFetchesChatHistorySuccessfully() = runTest {
+        var remoteGetChatHistoryCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/rides/88/chat/42/" && request.method == HttpMethod.Get) {
+                remoteGetChatHistoryCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.url.parameters["page"])
+                assertEquals("50", request.url.parameters["page_size"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 1,
+                              "ride": 88,
+                              "sender": 42,
+                              "receiver": 10,
+                              "text": "Where are you waiting?",
+                              "is_read": true,
+                              "date_created": "2026-10-09T05:20:36.429Z"
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.getChatHistory(rideId = 88, otherUserId = 42, page = 1, pageSize = 50)
+
+        assertTrue(remoteGetChatHistoryCalled, "Must call GET /v1/messaging/rides/88/chat/42/")
+        assertTrue(result.isSuccess)
+        val messages = result.getOrThrow()
+        assertEquals(1, messages.size)
+        val msg = messages[0]
+        assertEquals("1", msg.id)
+        assertEquals("Where are you waiting?", msg.text)
+        assertEquals(false, msg.isFromMe)
+    }
 }

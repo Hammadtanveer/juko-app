@@ -22,4 +22,15 @@ interface ChatRepository {
         receiverId: Int,
         text: String
     ): Result<ChatMessage>
+
+    /**
+     * Fetch paginated chat history between the logged-in user and another user for a specific ride.
+     * GET /v1/messaging/rides/{ride_id}/chat/{user_id}/
+     */
+    suspend fun getChatHistory(
+        rideId: Int,
+        otherUserId: Int,
+        page: Int = 1,
+        pageSize: Int = 50
+    ): Result<List<ChatMessage>>
 }
