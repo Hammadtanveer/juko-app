@@ -2,10 +2,12 @@ package com.juko.app.core.repository
 
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.config.AppEnvironment
+import com.juko.app.core.data.InMemoryTokenManager
 import com.juko.app.core.data.repository.BookingRepositoryImpl
 import com.juko.app.core.data.repository.RideRepositoryImpl
 import com.juko.app.core.data.repository.SearchRepositoryImpl
 import com.juko.app.core.network.createJson
+import com.juko.app.feature.inbox.data.repository.ChatRepositoryImpl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -16,6 +18,7 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.flow.first
@@ -552,6 +555,68 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun bookingRepositorySubmitsRatingToRemoteFeedbackEndpoint() = runTest {
+        var remoteRatingCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/feedbacks/ratings/create/") {
+                remoteRatingCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                val body = (request.body as? TextContent)?.text ?: ""
+                assertTrue(body.contains("\"ride_id\":101"))
+                assertTrue(body.contains("\"rating_to_id\":202"))
+                assertTrue(body.contains("\"action_by\":2"))
+                assertTrue(body.contains("\"rating\":\"5.0\""))
+                assertTrue(body.contains("\"comment\":\"Super ride!\""))
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 1,
+                            "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                            "action_by": 2,
+                            "rating": "5.0",
+                            "comment": "Super ride!",
+                            "ride": 101,
+                            "rating_by": 303,
+                            "rating_to": 202
+                          },
+                          "errors": null,
+                          "message": "Rating created successfully"
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val bookingRepo = BookingRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val success = bookingRepo.submitReview(
+            rideId = "101",
+            rating = 5,
+            comment = "Super ride!",
+            ratingToId = 202,
+            actionBy = 2
+        )
+        assertTrue(success)
+        assertTrue(remoteRatingCalled)
+    }
+
+    @Test
     fun bookingRepositoryRetrievesBookingByIdFromRemote() = runTest {
         var remoteRetrieveCalled = false
         val mockClient = createMockHttpClient { request ->
@@ -691,5 +756,303 @@ class RepositoryIntegrationTest {
         assertEquals("Delhi ISBT", bookings[0].origin)
         assertEquals(2, bookings[0].seatsBooked)
         assertEquals(800, bookings[0].totalFare)
+    }
+
+    @Test
+    fun bookingRepositoryFetchesRatingsListSuccessfully() = runTest {
+        var remoteGetRatingsCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/feedbacks/ratings/list/") {
+                remoteGetRatingsCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.url.parameters["page"])
+                assertEquals("20", request.url.parameters["page_size"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 1,
+                              "uuid": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+                              "action_by": 1,
+                              "rating": "5.0",
+                              "comment": "Great co-passenger! Highly recommend.",
+                              "ride": 105,
+                              "rating_by": 10,
+                              "rating_to": 20
+                            }
+                          ],
+                          "errors": null,
+                          "message": null,
+                          "pagination": {
+                            "page": 1,
+                            "page_size": 20,
+                            "total": 1,
+                            "total_pages": 1,
+                            "next": null,
+                            "previous": null
+                          }
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val bookingRepo = BookingRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val ratings = bookingRepo.getRatings(page = 1, pageSize = 20)
+
+        assertTrue(remoteGetRatingsCalled, "Must call GET /v1/feedbacks/ratings/list/")
+        assertEquals(1, ratings.size)
+        val firstRating = ratings[0]
+        assertEquals("3fa85f64-5717-4562-b3fc-2c963f66afa6", firstRating.id)
+        assertEquals(5, firstRating.rating)
+        assertEquals("Driver", firstRating.role)
+        assertEquals("Ride #105", firstRating.route)
+        assertEquals("Great co-passenger! Highly recommend.", firstRating.comment)
+    }
+
+    @Test
+    fun chatRepositoryFetchesInboxSuccessfully() = runTest {
+        var remoteGetInboxCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/inbox/") {
+                remoteGetInboxCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.url.parameters["page"])
+                assertEquals("20", request.url.parameters["page_size"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 10,
+                              "text": "Hello, see you at the pickup point!",
+                              "date_created": "2026-10-09T04:34:25.280Z",
+                              "is_read": false,
+                              "user": {
+                                "id": 42,
+                                "name": "Vikram Singh",
+                                "profile_image": null
+                              },
+                              "ride": {
+                                "id": 88,
+                                "source": "Delhi",
+                                "destination": "Jaipur",
+                                "start_time": "2026-10-09T06:00:00Z"
+                              }
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.getInbox(page = 1, pageSize = 20)
+
+        assertTrue(remoteGetInboxCalled, "Must call GET /v1/messaging/inbox/")
+        assertTrue(result.isSuccess)
+        val conversations = result.getOrThrow()
+        assertEquals(1, conversations.size)
+        val firstConv = conversations[0]
+        assertEquals("10", firstConv.id)
+        assertEquals("Vikram Singh", firstConv.participantName)
+        assertEquals("Delhi → Jaipur", firstConv.route)
+        assertEquals("Hello, see you at the pickup point!", firstConv.lastMessage)
+        assertTrue(firstConv.isUnread)
+        assertEquals(88, firstConv.rideId)
+        assertEquals(42, firstConv.userId)
+    }
+
+    @Test
+    fun chatRepositorySendsMessageSuccessfully() = runTest {
+        var remoteSendMessageCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/messages/" && request.method == HttpMethod.Post) {
+                remoteSendMessageCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                val body = (request.body as? TextContent)?.text ?: ""
+                assertTrue(body.contains("\"receiver\":42"))
+                assertTrue(body.contains("\"ride\":88"))
+                assertTrue(body.contains("\"text\":\"On my way\""))
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 105,
+                            "ride": 88,
+                            "sender": 10,
+                            "receiver": 42,
+                            "text": "On my way",
+                            "is_read": false,
+                            "date_created": "2026-10-09T05:08:29.122Z"
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.sendMessage(rideId = 88, receiverId = 42, text = "On my way")
+
+        assertTrue(remoteSendMessageCalled, "Must call POST /v1/messaging/messages/")
+        assertTrue(result.isSuccess)
+        val message = result.getOrThrow()
+        assertEquals("105", message.id)
+        assertEquals("On my way", message.text)
+        assertTrue(message.isFromMe)
+    }
+
+    @Test
+    fun chatRepositoryFetchesChatHistorySuccessfully() = runTest {
+        var remoteGetChatHistoryCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/rides/88/chat/42/" && request.method == HttpMethod.Get) {
+                remoteGetChatHistoryCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.url.parameters["page"])
+                assertEquals("50", request.url.parameters["page_size"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 1,
+                              "ride": 88,
+                              "sender": 42,
+                              "receiver": 10,
+                              "text": "Where are you waiting?",
+                              "is_read": true,
+                              "date_created": "2026-10-09T05:20:36.429Z"
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.getChatHistory(rideId = 88, otherUserId = 42, page = 1, pageSize = 50)
+
+        assertTrue(remoteGetChatHistoryCalled, "Must call GET /v1/messaging/rides/88/chat/42/")
+        assertTrue(result.isSuccess)
+        val messages = result.getOrThrow()
+        assertEquals(1, messages.size)
+        val msg = messages[0]
+        assertEquals("1", msg.id)
+        assertEquals("Where are you waiting?", msg.text)
+        assertEquals(false, msg.isFromMe)
+    }
+
+    @Test
+    fun chatRepositoryMarksThreadReadSuccessfully() = runTest {
+        var remoteMarkReadCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/messaging/rides/88/chat/42/read/" && request.method == HttpMethod.Post) {
+                remoteMarkReadCalled = true
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+                assertEquals("Bearer valid_token", request.headers["Authorization"])
+                respond(
+                    content = "",
+                    status = HttpStatusCode.NoContent
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val chatRepo = ChatRepositoryImpl(
+            httpClient = mockClient,
+            appConfig = AppConfig,
+            tokenManager = tokenManager
+        )
+
+        val result = chatRepo.markChatThreadRead(rideId = 88, otherUserId = 42)
+
+        assertTrue(remoteMarkReadCalled, "Must call POST /v1/messaging/rides/88/chat/42/read/")
+        assertTrue(result)
     }
 }

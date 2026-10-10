@@ -29,6 +29,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.*
+import com.juko.app.core.network.dto.RatingActionBy
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.inbox.presentation.ChatScreen
@@ -434,15 +435,24 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
         // Two-Way Review Dialog (Customer <-> Driver)
         if (reviewTargetRide != null) {
+            val isPassenger = reviewTargetRide!!.userRole == "PASSENGER"
             ReviewSubmissionDialog(
                 ride = reviewTargetRide!!,
-                isReviewingDriver = reviewTargetRide!!.userRole == "PASSENGER",
+                isReviewingDriver = isPassenger,
                 onDismiss = { reviewTargetRide = null },
                 onSubmit = { rating, comment ->
                     val targetId = reviewTargetRide!!.id
+                    val ratingToId = reviewTargetRide!!.targetUserId ?: 0
+                    val actionBy = if (isPassenger) RatingActionBy.CUSTOMER else RatingActionBy.DRIVER
                     reviewTargetRide = null
                     coroutineScope.launch {
-                        bookingRepository.submitReview(targetId, rating, comment)
+                        bookingRepository.submitReview(
+                            rideId = targetId,
+                            rating = rating,
+                            comment = comment,
+                            ratingToId = ratingToId,
+                            actionBy = actionBy
+                        )
                         snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
                     }
                 }

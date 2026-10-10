@@ -566,5 +566,141 @@ class DtoSerializationTest {
         assertEquals(2, passenger.seats)
         assertEquals(800, passenger.totalFare)
     }
+
+    @Test
+    fun inboxResponseDtoSerializationAndMapping() {
+        val jsonString = """
+            {
+              "data": [
+                {
+                  "id": 12,
+                  "text": "Hey, I will be waiting at the metro station",
+                  "date_created": "2026-10-09T04:34:25.280Z",
+                  "is_read": false,
+                  "user": {
+                    "id": 101,
+                    "name": "Aman Sharma",
+                    "profile_image": "https://example.com/avatar.jpg"
+                  },
+                  "ride": {
+                    "id": 55,
+                    "source": "Delhi",
+                    "destination": "Noida",
+                    "start_time": "2026-10-09T08:00:00Z"
+                  }
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<InboxResponseDto>(jsonString)
+        assertNotNull(parsed.data)
+        assertEquals(1, parsed.data.size)
+        val item = parsed.data[0]
+        assertEquals(12, item.id)
+        assertEquals("Hey, I will be waiting at the metro station", item.text)
+        assertEquals(false, item.isRead)
+        assertEquals(101, item.user?.id)
+        assertEquals("Aman Sharma", item.user?.name)
+        assertEquals(55, item.ride?.id)
+        assertEquals("Delhi", item.ride?.source)
+        assertEquals("Noida", item.ride?.destination)
+
+        val conv = item.toConversationItem()
+        assertEquals("12", conv.id)
+        assertEquals("Aman Sharma", conv.participantName)
+        assertEquals("https://example.com/avatar.jpg", conv.avatarUrl)
+        assertEquals("Delhi → Noida", conv.route)
+        assertEquals("Hey, I will be waiting at the metro station", conv.lastMessage)
+        assertTrue(conv.isUnread)
+        assertEquals(55, conv.rideId)
+        assertEquals(101, conv.userId)
+    }
+
+    @Test
+    fun createMessageDtoSerializationAndMapping() {
+        val inputDto = CreateMessageInputDto(
+            receiver = 42,
+            ride = 88,
+            text = "Are you reaching on time?"
+        )
+        val encodedJson = json.encodeToString(inputDto)
+        assertTrue(encodedJson.contains("\"receiver\":42"))
+        assertTrue(encodedJson.contains("\"ride\":88"))
+        assertTrue(encodedJson.contains("\"text\":\"Are you reaching on time?\""))
+
+        val responseJson = """
+            {
+              "data": {
+                "id": 999,
+                "ride": 88,
+                "sender": 10,
+                "receiver": 42,
+                "text": "Are you reaching on time?",
+                "is_read": false,
+                "date_created": "2026-10-09T05:08:29.122Z"
+              },
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<CreateMessageResponseDto>(responseJson)
+        assertNotNull(parsed.data)
+        val data = parsed.data
+        assertEquals(999, data.id)
+        assertEquals(88, data.ride)
+        assertEquals(10, data.sender)
+        assertEquals(42, data.receiver)
+        assertEquals("Are you reaching on time?", data.text)
+
+        val chatMsg = data.toChatMessage(isFromMe = true)
+        assertEquals("999", chatMsg.id)
+        assertEquals("Are you reaching on time?", chatMsg.text)
+        assertTrue(chatMsg.isFromMe)
+    }
+
+    @Test
+    fun chatHistoryDtoSerializationAndMapping() {
+        val historyJson = """
+            {
+              "data": [
+                {
+                  "id": 1,
+                  "ride": 88,
+                  "sender": 42,
+                  "receiver": 10,
+                  "text": "Where are you waiting?",
+                  "is_read": true,
+                  "date_created": "2026-10-09T05:20:36.429Z"
+                },
+                {
+                  "id": 2,
+                  "ride": 88,
+                  "sender": 10,
+                  "receiver": 42,
+                  "text": "Near Platform 1",
+                  "is_read": true,
+                  "date_created": "2026-10-09T05:21:00.000Z"
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<ChatHistoryResponseDto>(historyJson)
+        assertNotNull(parsed.data)
+        assertEquals(2, parsed.data.size)
+
+        val msg1 = parsed.data[0].toChatMessage(otherUserId = 42)
+        assertEquals("1", msg1.id)
+        assertEquals("Where are you waiting?", msg1.text)
+        assertEquals(false, msg1.isFromMe) // From the other user (42)
+
+        val msg2 = parsed.data[1].toChatMessage(otherUserId = 42)
+        assertEquals("2", msg2.id)
+        assertEquals("Near Platform 1", msg2.text)
+        assertEquals(true, msg2.isFromMe) // From logged in user (10 != 42)
+    }
 }
 

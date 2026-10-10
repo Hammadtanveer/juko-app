@@ -22,8 +22,11 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
+import org.koin.compose.koinInject
+import kotlin.math.roundToInt
 
 data class UserReviewItem(
     val id: String,
@@ -44,8 +47,29 @@ class RatingsScreen : Screen {
         val spacing = LocalSpacing.current
         val primaryBlue = Color(0xFF0052CC)
 
-        val reviews = remember { getMockReviews() }
-        val averageRating = 4.8
+        val bookingRepository = koinInject<BookingRepository>()
+        var reviews by remember { mutableStateOf(getMockReviews()) }
+        var isLoading by remember { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            try {
+                isLoading = true
+                val remoteReviews = bookingRepository.getRatings()
+                if (remoteReviews.isNotEmpty()) {
+                    reviews = remoteReviews
+                }
+            } catch (_: Exception) {
+            } finally {
+                isLoading = false
+            }
+        }
+
+        val averageRating = remember(reviews) {
+            if (reviews.isNotEmpty()) {
+                val avg = reviews.map { it.rating }.average()
+                ((avg * 10).roundToInt() / 10.0)
+            } else 0.0
+        }
         val totalReviews = reviews.size
 
         Scaffold(
@@ -169,15 +193,22 @@ class RatingsScreen : Screen {
                                     }
 
                                     // Rating Breakdown Bars
+                                    val count5 = remember(reviews) { reviews.count { it.rating == 5 } }
+                                    val count4 = remember(reviews) { reviews.count { it.rating == 4 } }
+                                    val count3 = remember(reviews) { reviews.count { it.rating == 3 } }
+                                    val count2 = remember(reviews) { reviews.count { it.rating == 2 } }
+                                    val count1 = remember(reviews) { reviews.count { it.rating == 1 } }
+                                    val denom = if (totalReviews > 0) totalReviews.toFloat() else 1f
+
                                     Column(
                                         modifier = Modifier.width(160.dp),
                                         verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        RatingBarRow(stars = 5, progress = 0.85f, count = "18")
-                                        RatingBarRow(stars = 4, progress = 0.10f, count = "2")
-                                        RatingBarRow(stars = 3, progress = 0.05f, count = "1")
-                                        RatingBarRow(stars = 2, progress = 0.00f, count = "0")
-                                        RatingBarRow(stars = 1, progress = 0.00f, count = "0")
+                                        RatingBarRow(stars = 5, progress = count5 / denom, count = "$count5")
+                                        RatingBarRow(stars = 4, progress = count4 / denom, count = "$count4")
+                                        RatingBarRow(stars = 3, progress = count3 / denom, count = "$count3")
+                                        RatingBarRow(stars = 2, progress = count2 / denom, count = "$count2")
+                                        RatingBarRow(stars = 1, progress = count1 / denom, count = "$count1")
                                     }
                                 }
                             }

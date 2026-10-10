@@ -28,7 +28,9 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.feature.inbox.domain.usecase.GetInboxUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
+import org.koin.compose.koinInject
 
 data class ConversationItem(
     val id: String,
@@ -38,7 +40,9 @@ data class ConversationItem(
     val lastMessage: String,
     val timeAgo: String,
     val isUnread: Boolean,
-    val isOnline: Boolean = false
+    val isOnline: Boolean = false,
+    val rideId: Int? = null,
+    val userId: Int? = null
 )
 
 class InboxScreen : Screen {
@@ -50,7 +54,23 @@ class InboxScreen : Screen {
         val drawerController = LocalDrawerController.current
         val primaryBlue = Color(0xFF0052CC)
 
-        val conversations = remember { getInitialConversations() }
+        val getInboxUseCase = koinInject<GetInboxUseCase>()
+        var conversations by remember { mutableStateOf(getInitialConversations()) }
+        var isLoading by remember { mutableStateOf(false) }
+
+        LaunchedEffect(Unit) {
+            try {
+                isLoading = true
+                getInboxUseCase().onSuccess { remoteConversations ->
+                    if (remoteConversations.isNotEmpty()) {
+                        conversations = remoteConversations
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                isLoading = false
+            }
+        }
 
         Scaffold(
             topBar = {
@@ -179,12 +199,17 @@ class InboxScreen : Screen {
                     ConversationRow(
                         item = item,
                         onClick = {
+                            conversations = conversations.map {
+                                if (it.id == item.id) it.copy(isUnread = false) else it
+                            }
                             navigator.push(
                                 ChatScreen(
                                     conversationId = item.id,
                                     participantName = item.participantName,
                                     participantAvatar = item.avatarUrl,
-                                    routeInfo = item.route
+                                    routeInfo = item.route,
+                                    rideId = item.rideId ?: 0,
+                                    receiverId = item.userId ?: 0
                                 )
                             )
                         },
