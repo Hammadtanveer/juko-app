@@ -21,8 +21,8 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 
     // Koin for dependency injection
-    implementation("io.insert-koin:koin-android:3.4.0")
-    implementation("io.insert-koin:koin-core:3.4.0")
+    implementation(libs.koin.android)
+    implementation(libs.koin.core)
 }
 
 android {
