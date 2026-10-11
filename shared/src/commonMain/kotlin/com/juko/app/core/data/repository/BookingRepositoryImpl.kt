@@ -10,11 +10,9 @@ import com.juko.app.core.model.BookingRequestModel
 import com.juko.app.core.model.CustomerBookingModel
 import com.juko.app.core.model.HistoryRideModel
 import com.juko.app.core.network.createJson
-import com.juko.app.core.network.dto.BookingActionRequestDto
 import com.juko.app.core.network.dto.CreateBookingApiResponseDto
 import com.juko.app.core.network.dto.CreateBookingInputDto
 import com.juko.app.core.network.dto.CreateRatingRequestDto
-import com.juko.app.core.network.dto.CreateReviewRequestDto
 import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
 import com.juko.app.core.network.dto.DriverRideBookingsApiResponseDto
