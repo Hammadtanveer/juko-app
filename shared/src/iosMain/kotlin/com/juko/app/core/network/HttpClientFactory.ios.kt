@@ -82,10 +82,12 @@ actual fun createPlatformHttpClient(
                         val isBackendRequest = request.url.host.equals(backendHost, ignoreCase = true)
                         val path = request.url.encodedPath
                         isBackendRequest &&
-                        !path.contains("/auth/login") &&
-                        !path.contains("/auth/signup") &&
-                        !path.contains("/auth/otp") &&
-                        !path.contains("/auth/password") &&
+                        !path.contains("/users/login") &&
+                        !path.contains("/users/register") &&
+                        !path.contains("/users/otp") &&
+                        !path.contains("/users/forgot-password") &&
+                        !path.contains("/users/reset-password") &&
+                        !path.contains("/auth/") &&
                         !path.contains("/token/refresh")
                     }
                 }
