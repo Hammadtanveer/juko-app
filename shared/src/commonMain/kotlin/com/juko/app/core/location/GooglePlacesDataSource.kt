@@ -16,11 +16,17 @@ import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
 
 data class RouteDirectionsResult(
     val durationSeconds: Long,
@@ -57,7 +63,13 @@ class GooglePlacesDataSource(
 
             // 2. Modern Google Places API (New)
             val newApiUrl = "https://places.googleapis.com/v1/places:autocomplete"
-            val requestBody = """{"input":"${query.replace("\"", "\\\"")}","includedRegionCodes":["in"],"sessionToken":"$sessionToken"}"""
+            val requestBody = buildJsonObject {
+                put("input", JsonPrimitive(query))
+                put("includedRegionCodes", buildJsonArray {
+                    add(JsonPrimitive("in"))
+                })
+                put("sessionToken", JsonPrimitive(sessionToken))
+            }.toString()
 
             val response = client.post(newApiUrl) {
                 contentType(ContentType.Application.Json)
@@ -193,14 +205,16 @@ class GooglePlacesDataSource(
 
             // 2. Modern Google Routes API (computeRoutes)
             val routesApiUrl = "https://routes.googleapis.com/directions/v2:computeRoutes"
-            val originJson = buildLocationOrAddressJson(origin)
-            val destJson = buildLocationOrAddressJson(destination)
-            val intermediatesStr = if (waypoints.isNotEmpty()) {
-                val items = waypoints.map { buildLocationOrAddressJson(it) }
-                ""","intermediates":[${items.joinToString(",")}]"""
-            } else ""
-
-            val requestBody = """{"origin":$originJson,"destination":$destJson$intermediatesStr,"travelMode":"DRIVE"}"""
+            val requestBody = buildJsonObject {
+                put("origin", buildLocationOrAddressElement(origin))
+                put("destination", buildLocationOrAddressElement(destination))
+                if (waypoints.isNotEmpty()) {
+                    put("intermediates", buildJsonArray {
+                        waypoints.forEach { add(buildLocationOrAddressElement(it)) }
+                    })
+                }
+                put("travelMode", JsonPrimitive("DRIVE"))
+            }.toString()
 
             val response = client.post(routesApiUrl) {
                 contentType(ContentType.Application.Json)
@@ -254,17 +268,26 @@ class GooglePlacesDataSource(
         }
     }
 
-    private fun buildLocationOrAddressJson(input: String): String {
+    private fun buildLocationOrAddressElement(input: String): JsonElement {
         val trimmed = input.trim()
         if (trimmed.contains(",")) {
             val parts = trimmed.split(",")
             val lat = parts.getOrNull(0)?.trim()?.toDoubleOrNull()
             val lon = parts.getOrNull(1)?.trim()?.toDoubleOrNull()
             if (lat != null && lon != null) {
-                return """{"location":{"latLng":{"latitude":$lat,"longitude":$lon}}}"""
+                return buildJsonObject {
+                    put("location", buildJsonObject {
+                        put("latLng", buildJsonObject {
+                            put("latitude", JsonPrimitive(lat))
+                            put("longitude", JsonPrimitive(lon))
+                        })
+                    })
+                }
             }
         }
-        return """{"address":"${trimmed.replace("\"", "\\\"")}"}"""
+        return buildJsonObject {
+            put("address", JsonPrimitive(trimmed))
+        }
     }
 
     private fun parseLegacyPredictions(body: String): List<PlaceSuggestion> {
