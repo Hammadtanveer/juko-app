@@ -52,7 +52,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
         val rideRepository = koinInject<RideRepository>()
 
         val activeTabFromManager by bookingRepository.selectedRidesTab.collectAsState()
-        // 0: PUBLISH, 1: REQUEST / BOOKING, 2: HISTORY (Default is 0: PUBLISH)
+        // 0: PUBLISH, 1: BOOKING, 2: HISTORY (Default is 0: PUBLISH)
         var selectedTab by remember { mutableStateOf(initialTab) }
 
         LaunchedEffect(activeTabFromManager) {
@@ -62,13 +62,14 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
         LaunchedEffect(selectedTab) {
             if (selectedTab == 0) {
                 rideRepository.getPublishedRides()
+            } else if (selectedTab == 1) {
+                bookingRepository.getCustomerBookings()
             }
         }
 
         // Reactive State from Repositories
         val bookingsList by bookingRepository.customerBookings.collectAsState()
         val publishedList by rideRepository.publishedRides.collectAsState()
-        val requestsList by bookingRepository.bookingRequests.collectAsState()
         val historyList by bookingRepository.rideHistory.collectAsState()
 
         // Modals & Dialogs State
@@ -157,7 +158,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                             }
                         }
 
-                        // 3 Sub-Tabs: PUBLISH | REQUEST / BOOKING | HISTORY
+                        // 3 Sub-Tabs: PUBLISH | BOOKING | HISTORY
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -174,14 +175,14 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 modifier = Modifier.weight(1f)
                             )
                             SubTabItem(
-                                title = "REQUEST / BOOKING",
-                                badgeCount = requestsList.size + bookingsList.size,
+                                title = "BOOKING",
+                                badgeCount = bookingsList.size,
                                 selected = selectedTab == 1,
                                 onClick = {
                                     selectedTab = 1
                                     bookingRepository.selectRidesTab(1)
                                 },
-                                modifier = Modifier.weight(1.35f)
+                                modifier = Modifier.weight(1f)
                             )
                             SubTabItem(
                                 title = "HISTORY",
@@ -248,12 +249,12 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                         }
                     }
                     1 -> {
-                        // 1: REQUEST / BOOKING TAB (Incoming Requests & Confirmed Bookings)
-                        if (requestsList.isEmpty() && bookingsList.isEmpty()) {
+                        // 1: BOOKING TAB (User's Bookings)
+                        if (bookingsList.isEmpty()) {
                             EmptyStateCard(
                                 icon = Icons.Outlined.DirectionsCar,
-                                title = "No Requests or Bookings",
-                                subtitle = "You don't have any active booking requests or confirmed rides."
+                                title = "No Bookings",
+                                subtitle = "You don't have any active ride bookings."
                             )
                         } else {
                             LazyColumn(
@@ -263,93 +264,48 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 contentPadding = PaddingValues(top = spacing.md, bottom = 96.dp),
                                 verticalArrangement = Arrangement.spacedBy(spacing.md)
                             ) {
-                                if (requestsList.isNotEmpty()) {
-                                    item {
-                                        Text(
-                                            text = "INCOMING REQUESTS (${requestsList.size})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = primaryBlue,
-                                            modifier = Modifier.padding(top = spacing.xs, bottom = 2.dp)
-                                        )
-                                    }
-                                    items(requestsList) { request ->
-                                        BookingRequestCard(
-                                            request = request,
-                                            onPassengerClick = {
-                                                navigator.push(
-                                                    PublicUserProfileScreen(
-                                                        userName = request.passengerName,
-                                                        userAvatar = request.avatarUrl,
-                                                        role = ProfileRole.PASSENGER,
-                                                        rating = request.rating,
-                                                        ridesCount = request.ridesCount,
-                                                        boardingStop = request.pickupStation,
-                                                        seatsBooked = request.seatsRequested,
-                                                        memberSince = "Member since 2023"
-                                                    )
-                                                )
-                                            },
-                                            onAccept = {
-                                                coroutineScope.launch {
-                                                    bookingRepository.acceptRequest(request.id)
-                                                    snackbarHostState.showSnackbar("Booking accepted for ${request.passengerName}!")
-                                                }
-                                            },
-                                            onReject = {
-                                                coroutineScope.launch {
-                                                    bookingRepository.rejectRequest(request.id)
-                                                    snackbarHostState.showSnackbar("Request declined")
-                                                }
-                                            }
-                                        )
-                                    }
+                                item {
+                                    Text(
+                                        text = "YOUR BOOKINGS (${bookingsList.size})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = primaryBlue,
+                                        modifier = Modifier.padding(top = spacing.xs, bottom = 2.dp)
+                                    )
                                 }
-
-                                if (bookingsList.isNotEmpty()) {
-                                    item {
-                                        Text(
-                                            text = "YOUR CONFIRMED BOOKINGS (${bookingsList.size})",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = primaryBlue,
-                                            modifier = Modifier.padding(top = if (requestsList.isNotEmpty()) spacing.md else spacing.xs, bottom = 2.dp)
-                                        )
-                                    }
-                                    items(bookingsList) { booking ->
-                                        PassengerBookingCard(
-                                            booking = booking,
-                                            onClick = {
-                                                navigator.push(BookedRideDetailScreen(booking.id))
-                                            },
-                                            onChat = {
-                                                navigator.push(
-                                                    ChatScreen(
-                                                        conversationId = "chat_${booking.id}",
-                                                        participantName = booking.driverName,
-                                                        participantAvatar = booking.driverAvatar,
-                                                        routeInfo = "${booking.boardingStop} → ${booking.destination}"
-                                                    )
+                                items(bookingsList) { booking ->
+                                    PassengerBookingCard(
+                                        booking = booking,
+                                        onClick = {
+                                            navigator.push(BookedRideDetailScreen(booking.id))
+                                        },
+                                        onChat = {
+                                            navigator.push(
+                                                ChatScreen(
+                                                    conversationId = "chat_${booking.id}",
+                                                    participantName = booking.driverName,
+                                                    participantAvatar = booking.driverAvatar,
+                                                    routeInfo = "${booking.boardingStop} → ${booking.destination}"
                                                 )
-                                            },
-                                            onCancel = {
-                                                coroutineScope.launch {
-                                                    bookingRepository.cancelBooking(booking.id)
-                                                    snackbarHostState.showSnackbar("Booking cancelled successfully")
-                                                }
-                                            },
-                                            onDriverClick = {
-                                                navigator.push(
-                                                    PublicUserProfileScreen(
-                                                        userName = booking.driverName,
-                                                        userAvatar = booking.driverAvatar,
-                                                        role = ProfileRole.DRIVER,
-                                                        vehicleModel = booking.vehicleName
-                                                    )
-                                                )
+                                            )
+                                        },
+                                        onCancel = {
+                                            coroutineScope.launch {
+                                                bookingRepository.cancelBooking(booking.id)
+                                                snackbarHostState.showSnackbar("Booking cancelled successfully")
                                             }
-                                        )
-                                    }
+                                        },
+                                        onDriverClick = {
+                                            navigator.push(
+                                                PublicUserProfileScreen(
+                                                    userName = booking.driverName,
+                                                    userAvatar = booking.driverAvatar,
+                                                    role = ProfileRole.DRIVER,
+                                                    vehicleModel = booking.vehicleName
+                                                )
+                                            )
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -586,15 +542,30 @@ private fun PassengerBookingCard(
                     )
                 }
 
+                val statusText = booking.status.ifBlank { "Confirmed" }
+                val isConfirmed = statusText.equals("Confirmed", ignoreCase = true) || statusText.equals("Accepted", ignoreCase = true)
+                val isPending = statusText.equals("Pending", ignoreCase = true) || statusText.equals("Requested", ignoreCase = true)
+
+                val statusBg = when {
+                    isConfirmed -> Color(0xFFE3FCEF)
+                    isPending -> Color(0xFFFFF0B3)
+                    else -> Color(0xFFFFEBE6)
+                }
+                val statusFg = when {
+                    isConfirmed -> Color(0xFF006644)
+                    isPending -> Color(0xFF974F0C)
+                    else -> Color(0xFFDE350B)
+                }
+
                 Surface(
-                    color = Color(0xFFE3FCEF),
+                    color = statusBg,
                     shape = RoundedCornerShape(percent = 50)
                 ) {
                     Text(
-                        text = "CONFIRMED",
+                        text = statusText.uppercase(),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = Color(0xFF006644),
+                        color = statusFg,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1026,6 +997,7 @@ private fun HistoryCardItem(
     }
 }
 
+@Suppress("unused")
 @Composable
 private fun BookingRequestCard(
     request: BookingRequestModel,

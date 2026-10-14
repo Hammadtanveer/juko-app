@@ -79,7 +79,9 @@ class BookingRepositoryImpl(
             }
             if (response.status.isSuccess()) {
                 val dtos: List<CustomerBookingDto> = response.body()
-                dtos.map { it.toDomain() }
+                val domainList = dtos.map { it.toDomain() }
+                RideStateManager.setCustomerBookings(domainList)
+                domainList
             } else {
                 RideStateManager.customerBookings.value
             }
