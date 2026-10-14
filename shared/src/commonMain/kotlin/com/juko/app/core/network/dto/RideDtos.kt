@@ -535,8 +535,17 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
 // -------------------------------------------------------------
 
 /**
- * Request payload for PUT /v1/rides/{id}/update/
- * Aligned with UpdateRideDetailInput schema from Swagger
+ * Request payload for PUT /v1/rides/{id}/update/ when updating status only (e.g. cancellation with status=5).
+ * The backend enforces: "You cannot update ride details and status together."
+ */
+@Serializable
+data class UpdateRideStatusInputDto(
+    @SerialName("status") val status: Int
+)
+
+/**
+ * Request payload for PUT /v1/rides/{id}/update/ when updating ride details.
+ * Note: Status is omitted here because backend rejects updating details and status together.
  */
 @Serializable
 data class UpdateRideDetailInputDto(
@@ -553,7 +562,6 @@ data class UpdateRideDetailInputDto(
     @SerialName("pickup_longitude") val pickupLongitude: String,
     @SerialName("destination_latitude") val destinationLatitude: String,
     @SerialName("destination_longitude") val destinationLongitude: String,
-    @SerialName("status") val status: Int? = null,
     @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
     @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList()
 )

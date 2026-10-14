@@ -16,6 +16,7 @@ import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
 import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
+import com.juko.app.core.network.dto.UpdateRideStatusInputDto
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
@@ -508,7 +509,6 @@ class RideRepositoryImpl(
             pickupLongitude = formatCoordinate(pLng ?: 77.2090),
             destinationLatitude = formatCoordinate(dLat ?: 28.5355),
             destinationLongitude = formatCoordinate(dLng ?: 77.3910),
-            status = status,
             seatOptions = emptyList(),
             stops = stopsList
         )
@@ -553,90 +553,15 @@ class RideRepositoryImpl(
     }
 
     override suspend fun cancelPublishedRide(rideId: String): Boolean {
-        // Retrieve existing ride before removing it from local active published rides state
-        val existingRide = RideStateManager.publishedRides.value.find { it.id == rideId }
-            ?: RideStateManager.rideHistory.value.find { it.id == rideId }?.let { null }
-
         val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
         if (numericId != null) {
             try {
-                // 1. Resolve coordinates
-                val currentOriginLoc = existingRide?.routeLocations?.firstOrNull()
-                var pLat = currentOriginLoc?.latitude
-                var pLng = currentOriginLoc?.longitude
-                val safeOrigin = existingRide?.origin.orEmpty().ifBlank { "Origin" }
-                if ((pLat == null || pLng == null) && safeOrigin.isNotBlank()) {
-                    val res = placesService.resolveCoordinatesForPlace(safeOrigin)
-                    pLat = res?.first
-                    pLng = res?.second
-                }
-
-                val currentDestLoc = existingRide?.routeLocations?.lastOrNull()
-                var dLat = currentDestLoc?.latitude
-                var dLng = currentDestLoc?.longitude
-                val safeDestination = existingRide?.destination.orEmpty().ifBlank { "Destination" }
-                if ((dLat == null || dLng == null) && safeDestination.isNotBlank()) {
-                    val res = placesService.resolveCoordinatesForPlace(safeDestination)
-                    dLat = res?.first
-                    dLng = res?.second
-                }
-
-                // 2. Format start & end times
-                val startIso = parseToIsoDateTime(
-                    existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
-                    existingRide?.departureTime ?: "08:00 AM"
-                )
-                val endIso = parseToIsoDateTime(
-                    existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
-                    existingRide?.departureTime ?: "08:00 AM",
-                    fallbackHourOffset = 2
-                )
-
-                val safeTotalSeats = existingRide?.totalSeats ?: 1
-                val safePrice = (existingRide?.pricePerSeat ?: 100).toString()
-
-                val stopsList = existingRide?.intermediateStops?.mapIndexed { index, stopName ->
-                    val loc = existingRide.routeLocations.find { it.name == stopName }
-                    val sLat = loc?.latitude ?: (pLat ?: 28.6139)
-                    val sLng = loc?.longitude ?: (pLng ?: 77.2090)
-                    val stopPrice = existingRide.destinationPrices[stopName] ?: (existingRide.pricePerSeat)
-                    CreateRideStopInputDto(
-                        location = stopName,
-                        latitude = formatCoordinate(sLat),
-                        longitude = formatCoordinate(sLng),
-                        sequence = index,
-                        estimatedPickupTime = parseToIsoDateTime(
-                            existingRide.departureDate.ifBlank { existingRide.dateTime.ifBlank { "Today" } },
-                            existingRide.departureTime.ifBlank { "08:00 AM" },
-                            fallbackHourOffset = index + 1
-                        ),
-                        pricePerSeat = stopPrice
-                    )
-                } ?: emptyList()
-
-                // Cancellation uses Update Ride API (PUT /v1/rides/{id}/update/) with status = 5 (CANCELLED)
-                val requestDto = UpdateRideDetailInputDto(
-                    source = safeOrigin,
-                    destination = safeDestination,
-                    startTime = startIso,
-                    endTime = endIso,
-                    totalOfferSeats = safeTotalSeats,
-                    pricePerSeat = safePrice,
-                    allowFullVehicle = false,
-                    wholeCarPrice = null,
-                    autoAcceptBooking = false,
-                    pickupLatitude = formatCoordinate(pLat ?: 28.6139),
-                    pickupLongitude = formatCoordinate(pLng ?: 77.2090),
-                    destinationLatitude = formatCoordinate(dLat ?: 28.5355),
-                    destinationLongitude = formatCoordinate(dLng ?: 77.3910),
-                    status = 5, // Status 5 = CANCELLED per Swagger / backend contract
-                    seatOptions = emptyList(),
-                    stops = stopsList
-                )
+                // Backend requires status to be updated alone: "You cannot update ride details and status together."
+                val statusDto = UpdateRideStatusInputDto(status = 5) // Status 5 = CANCELLED
 
                 val updateUrl = "${appConfig.baseUrl}/v1/rides/$numericId/update/"
                 JukoLogger.d("RideAPI", "--> PUT $updateUrl (cancel ride via update API with status=5)")
-                JukoLogger.d("RideAPI", "Request: $requestDto")
+                JukoLogger.d("RideAPI", "Request: $statusDto")
 
                 val token = tokenManager?.getAccessToken()
                 val response = httpClient.put(updateUrl) {
@@ -647,7 +572,7 @@ class RideRepositoryImpl(
                     if (!token.isNullOrBlank()) {
                         header("Authorization", "Bearer $token")
                     }
-                    setBody(requestDto)
+                    setBody(statusDto)
                 }
 
                 val responseText = response.bodyAsText()

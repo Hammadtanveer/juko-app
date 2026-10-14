@@ -32,6 +32,7 @@ import kotlin.test.assertTrue
 import com.juko.app.core.data.RideStateManager
 import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
+import com.juko.app.core.network.dto.UpdateRideStatusInputDto
 
 class RepositoryIntegrationTest {
 
@@ -335,7 +336,7 @@ class RepositoryIntegrationTest {
                 assertEquals("ride_sharing", request.headers["Product"])
                 assertEquals("ride_sharing", request.headers["X-Product"])
                 val body = (request.body as? TextContent)?.text ?: ""
-                val parsed = json.decodeFromString<UpdateRideDetailInputDto>(body)
+                val parsed = json.decodeFromString<UpdateRideStatusInputDto>(body)
                 sentStatus = parsed.status
                 respond(
                     content = """
