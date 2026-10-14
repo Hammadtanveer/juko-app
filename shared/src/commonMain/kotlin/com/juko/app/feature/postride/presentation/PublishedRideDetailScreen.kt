@@ -143,7 +143,7 @@ class PublishedRideDetailScreen(
                             onClick = {
                                 if (ride != null) {
                                     coroutineScope.launch {
-                                        rideRepository.deletePublishedRide(ride.id)
+                                        rideRepository.cancelPublishedRide(ride.id)
                                         snackbarHostState.showSnackbar("Ride cancelled")
                                         bookingRepository.selectRidesTab(0)
                                         tabNavigator.current = YourRidesTab

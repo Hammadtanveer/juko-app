@@ -27,7 +27,11 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.juko.app.core.data.RideStateManager
+import com.juko.app.core.model.PublishedRideModel
+import com.juko.app.core.network.dto.UpdateRideDetailInputDto
 
 class RepositoryIntegrationTest {
 
@@ -318,6 +322,81 @@ class RepositoryIntegrationTest {
         assertNotNull(updatedRide)
         assertEquals("Delhi Central", updatedRide.origin)
         assertEquals(650, updatedRide.pricePerSeat)
+    }
+
+    @Test
+    fun rideRepositoryCancelsRideUsingUpdateApi() = runTest {
+        var remotePutCalled = false
+        var sentStatus: Int? = null
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/105/update/") {
+                remotePutCalled = true
+                assertEquals(HttpMethod.Put, request.method)
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                val body = (request.body as? TextContent)?.text ?: ""
+                val parsed = json.decodeFromString<UpdateRideDetailInputDto>(body)
+                sentStatus = parsed.status
+                respond(
+                    content = """
+                        {
+                          "data": {
+                            "id": 105,
+                            "driver": 1,
+                            "vehicle": 1,
+                            "source": "Delhi",
+                            "destination": "Dehradun",
+                            "start_time": "2026-10-03T07:00:00Z",
+                            "end_time": "2026-10-03T12:00:00Z",
+                            "price_per_seat": "500",
+                            "available_seats": 2,
+                            "allow_full_vehicle": false,
+                            "whole_car_price": null,
+                            "auto_accept_booking": false,
+                            "status": 5,
+                            "seat_options": [],
+                            "stops": []
+                          },
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val repository = RideRepositoryImpl(mockClient, AppConfig)
+        RideStateManager.addOrUpdatePublishedRide(
+            PublishedRideModel(
+                id = "105",
+                origin = "Delhi",
+                destination = "Dehradun",
+                dateTime = "2026-10-03T07:00:00Z",
+                departureTime = "07:00 AM",
+                departureDate = "2026-10-03",
+                pricePerSeat = 500,
+                totalSeats = 2,
+                status = "Active"
+            )
+        )
+
+        val success = repository.cancelPublishedRide("105")
+
+        assertTrue(success)
+        assertTrue(remotePutCalled, "Remote endpoint /v1/rides/105/update/ must be called for cancellation")
+        assertEquals(5, sentStatus, "Cancellation must send status = 5 per Swagger PUT /v1/rides/{id}/update/")
+        val remainingRide = repository.publishedRides.first().find { it.id == "105" }
+        assertNull(remainingRide, "Cancelled ride must be removed from active published rides")
+        val historyRide = RideStateManager.rideHistory.value.find { it.origin == "Delhi" && it.destination == "Dehradun" }
+        assertNotNull(historyRide, "Cancelled ride must be placed into ride history")
+        assertEquals("Cancelled", historyRide.status)
     }
 
     @Test

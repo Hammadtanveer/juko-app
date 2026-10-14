@@ -63,11 +63,17 @@ interface RideRepository {
         departureTime: String? = null,
         totalSeats: Int? = null,
         pricePerSeat: Int? = null,
-        destinationPrices: Map<String, Int>? = null
+        destinationPrices: Map<String, Int>? = null,
+        status: Int? = null
     ): Boolean
 
     /**
-     * Delete or cancel a published ride.
+     * Cancel a published ride using Update Ride API (PUT /v1/rides/{id}/update/) with status = 5.
      */
-    suspend fun deletePublishedRide(rideId: String): Boolean
+    suspend fun cancelPublishedRide(rideId: String): Boolean
+
+    /**
+     * Delete or cancel a published ride (delegates to cancelPublishedRide).
+     */
+    suspend fun deletePublishedRide(rideId: String): Boolean = cancelPublishedRide(rideId)
 }
