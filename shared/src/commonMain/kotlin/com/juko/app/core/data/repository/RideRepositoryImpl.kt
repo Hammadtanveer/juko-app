@@ -584,13 +584,10 @@ class RideRepositoryImpl(
                 } else {
                     val errorMsg = extractErrorMessage(responseText)
                     JukoLogger.e("RideAPI", "cancelPublishedRide API error (${response.status.value}): $errorMsg")
-                    // Synchronize local state even if remote fails (e.g. offline/error)
-                    RideStateManager.deletePublishedRide(rideId)
                     return false
                 }
             } catch (e: Exception) {
                 JukoLogger.e("RideAPI", "cancelPublishedRide error: ${e.message}")
-                RideStateManager.deletePublishedRide(rideId)
                 return false
             }
         }
