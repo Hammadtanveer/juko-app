@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,14 +65,7 @@ data class ChatScreen(
 
         var messageText by remember { mutableStateOf("") }
         var messages by remember {
-            mutableStateOf(
-                listOf(
-                    ChatMessage("1", "Hi, I booked a seat for the Delhi to Seohara ride.", "08:15 AM", isFromMe = false),
-                    ChatMessage("2", "Hey! Yes, I got your booking request. Will pick you up from ISBT Gate 2.", "08:17 AM", isFromMe = true),
-                    ChatMessage("3", "Great! What is your vehicle and plate number?", "08:19 AM", isFromMe = false),
-                    ChatMessage("4", "Swift Dzire, DL 01 AB 1234. See you soon!", "08:20 AM", isFromMe = true)
-                )
-            )
+            mutableStateOf<List<ChatMessage>>(emptyList())
         }
 
         LaunchedEffect(rideId, receiverId) {
@@ -80,8 +74,8 @@ data class ChatScreen(
             if (targetRideId > 0 && targetReceiverId > 0) {
                 markChatThreadReadUseCase(rideId = targetRideId, otherUserId = targetReceiverId)
                 getChatHistoryUseCase(rideId = targetRideId, otherUserId = targetReceiverId).onSuccess { remoteMessages ->
+                    messages = remoteMessages
                     if (remoteMessages.isNotEmpty()) {
-                        messages = remoteMessages
                         coroutineScope.launch {
                             listState.scrollToItem((messages.size - 1).coerceAtLeast(0))
                         }
@@ -259,17 +253,50 @@ data class ChatScreen(
             containerColor = Color(0xFFF9F9FF),
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { padding ->
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = spacing.edgeMargin),
-                contentPadding = PaddingValues(vertical = spacing.md),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm)
-            ) {
-                items(messages) { message ->
-                    ChatBubble(message = message)
+            if (messages.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = spacing.edgeMargin),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        Icon(
+                            Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFC3C6D6),
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Text(
+                            text = "No messages yet",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Send a message to start the conversation.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF737685),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = spacing.edgeMargin),
+                    contentPadding = PaddingValues(vertical = spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    items(messages) { message ->
+                        ChatBubble(message = message)
+                    }
                 }
             }
         }

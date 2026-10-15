@@ -55,16 +55,14 @@ class InboxScreen : Screen {
         val primaryBlue = Color(0xFF0052CC)
 
         val getInboxUseCase = koinInject<GetInboxUseCase>()
-        var conversations by remember { mutableStateOf(getInitialConversations()) }
+        var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
         var isLoading by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             try {
                 isLoading = true
                 getInboxUseCase().onSuccess { remoteConversations ->
-                    if (remoteConversations.isNotEmpty()) {
-                        conversations = remoteConversations
-                    }
+                    conversations = remoteConversations
                 }
             } catch (_: Exception) {
             } finally {
@@ -194,65 +192,95 @@ class InboxScreen : Screen {
                     }
                 }
 
-                // Conversation List
-                itemsIndexed(conversations) { index, item ->
-                    ConversationRow(
-                        item = item,
-                        onClick = {
-                            conversations = conversations.map {
-                                if (it.id == item.id) it.copy(isUnread = false) else it
-                            }
-                            navigator.push(
-                                ChatScreen(
-                                    conversationId = item.id,
-                                    participantName = item.participantName,
-                                    participantAvatar = item.avatarUrl,
-                                    routeInfo = item.route,
-                                    rideId = item.rideId ?: 0,
-                                    receiverId = item.userId ?: 0
-                                )
+                if (conversations.isEmpty() && !isLoading) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = spacing.edgeMargin),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Icon(
+                                Icons.Outlined.ChatBubbleOutline,
+                                contentDescription = null,
+                                tint = Color(0xFFC3C6D6),
+                                modifier = Modifier.size(56.dp)
                             )
-                        },
-                        onAvatarClick = {
-                            navigator.push(
-                                com.juko.app.feature.profile.presentation.PublicUserProfileScreen(
-                                    userName = item.participantName,
-                                    userAvatar = item.avatarUrl,
-                                    role = if (item.participantName.contains("Sharma", ignoreCase = true) || item.participantName.contains("Kapoor", ignoreCase = true) || item.participantName.contains("Rivera", ignoreCase = true)) com.juko.app.feature.profile.presentation.ProfileRole.DRIVER else com.juko.app.feature.profile.presentation.ProfileRole.PASSENGER
-                                )
+                            Text(
+                                text = "No messages yet",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Conversations with drivers and passengers will appear here.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFF737685),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         }
-                    )
-                    if (index < conversations.size - 1) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = spacing.edgeMargin),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                            thickness = 0.5.dp
-                        )
                     }
-                }
+                } else {
+                    // Conversation List
+                    itemsIndexed(conversations) { index, item ->
+                        ConversationRow(
+                            item = item,
+                            onClick = {
+                                conversations = conversations.map {
+                                    if (it.id == item.id) it.copy(isUnread = false) else it
+                                }
+                                navigator.push(
+                                    ChatScreen(
+                                        conversationId = item.id,
+                                        participantName = item.participantName,
+                                        participantAvatar = item.avatarUrl,
+                                        routeInfo = item.route,
+                                        rideId = item.rideId ?: 0,
+                                        receiverId = item.userId ?: 0
+                                    )
+                                )
+                            },
+                            onAvatarClick = {
+                                navigator.push(
+                                    com.juko.app.feature.profile.presentation.PublicUserProfileScreen(
+                                        userName = item.participantName,
+                                        userAvatar = item.avatarUrl,
+                                        role = com.juko.app.feature.profile.presentation.ProfileRole.PASSENGER
+                                    )
+                                )
+                            }
+                        )
+                        if (index < conversations.size - 1) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = spacing.edgeMargin),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                                thickness = 0.5.dp
+                            )
+                        }
+                    }
 
-                // End of Messages Footer
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = spacing.xl, bottom = spacing.lg),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs)
-                    ) {
-                        Icon(
-                            Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Text(
-                            text = "END OF MESSAGES",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                            letterSpacing = 1.sp
-                        )
+                    // End of Messages Footer
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = spacing.xl, bottom = spacing.lg),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                        ) {
+                            Icon(
+                                Icons.Outlined.ChatBubbleOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                modifier = Modifier.size(40.dp)
+                            )
+                            Text(
+                                text = "END OF MESSAGES",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                letterSpacing = 1.sp
+                            )
+                        }
                     }
                 }
             }
@@ -277,6 +305,7 @@ class InboxScreen : Screen {
             }
         }
     }
+}
 }
 
 @Composable
@@ -367,60 +396,4 @@ private fun ConversationRow(
             }
         }
     }
-}
-
-private fun getInitialConversations(): List<ConversationItem> {
-    return listOf(
-        ConversationItem(
-            id = "conv_1",
-            participantName = "Aditya Sharma",
-            avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuDP6_tmHefBBp-ZoaeWaF_JuP_q5PUCPJvOi5sgOdTzUQqAtTSxQwr4scrmK2hr3_Xnwfgnd0kRERg_Z2dkhlB9Qp6g8iyp4i1wcL0u75eD9KTDltLW8VPlrtalmnXB-s_xzbOGipNQHWg6LGvmSI8e-azvLxwfyt-iRw0wWw-lyeOfce7ts0i850SAkZAe8_B1eCOF8Zr4UKTOyQqqenQ1dtG6_tO09Ln6HSYWLOZ1VGtjwSW31p5fa9aelVABqOLCWCjxCMM19BA",
-            route = "Mumbai → Pune, Today 14:30",
-            lastMessage = "Can you pick me up at the station?",
-            timeAgo = "2m ago",
-            isUnread = true,
-            isOnline = true
-        ),
-        ConversationItem(
-            id = "conv_2",
-            participantName = "Sneha Gupta",
-            avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAgzO3-re0ayhmU5awNoMtfQ941U2kzXIWCXbxD-kuv9thOeqwxYpZTsAc3ZCyWRLS-plSgM_eKYJKN-ONYODFudsSZ4RyFcrEu8Y9LSLySDbrX9q1gkC_3aG-acuITw9ER580ydJpWzk49UIL_AAZwQxGjNhXg0kSkUZT-RTo5801uFy68w-StWIb-SDs57cUOkQYDh3Xl9DMQeHRAI6o8PUOyyLCUs64_DFDWcWfgyJntlYKFtUrdqSmYDGY8zU_ooGbDcLcxQX0",
-            route = "Seohara → Delhi, Tomorrow 09:00",
-            lastMessage = "Perfect, see you then!",
-            timeAgo = "1h ago",
-            isUnread = false,
-            isOnline = false
-        ),
-        ConversationItem(
-            id = "conv_3",
-            participantName = "Rahul Verma",
-            avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAsI8HdZOOkcdAvSXFJEcxIM7yHeemB8N942_M97aS5JAMdLg--ZS4DfUBK4J28vPuOjjD9cqgCJoWhTKppXn1_RLyIN47D1LJ_t0fPDtjku4_nNhQXT-RtYtk12TXbPmXTA8a3xP1SMRn6VsWOuFPpKlFQPTrCKdWGSBrQdpDJqXqq0Ds2Z2RuxqaLkAdJQ3o9lAC45U5R4Wp6TGDckJX0LVauHbBulx7o4NE0ihQIjn8yWdamTale3K_0I-cFbZ7J0g5nG1ykqn0",
-            route = "Delhi → Jaipur, 24 Oct",
-            lastMessage = "Is there space for one more bag?",
-            timeAgo = "3h ago",
-            isUnread = true,
-            isOnline = false
-        ),
-        ConversationItem(
-            id = "conv_4",
-            participantName = "Priya Das",
-            avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAX1lQok_A_DJCfzqe35rSuIcIRBZzbAzg4S8DAYr3lGuDeb0HGCIyTsnGyaOcs-KJnNQsff1HZnOpZdivAKuYklN60PiG4KwJvAPbMJU8uYe3TUEqmb0klq6A_EVi2mQe6WAa5CyyNWwR-OuLGs7q-DkHc9vCfC_z4krTJLaZutttihDFlHRQRygVU0iYYxEYfu48psuD10I92Wopy0_vTF9Tab99II4EC4m53XkLIVaHof-_evaIlRV8RoKlk9egFqN8BkKVzm_k",
-            route = "Pune → Mumbai, Yesterday",
-            lastMessage = "Thanks for the ride!",
-            timeAgo = "1d ago",
-            isUnread = false,
-            isOnline = false
-        ),
-        ConversationItem(
-            id = "conv_5",
-            participantName = "Karan Singh",
-            avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuCtfhQEoPqnAZPFg3V5uM9qF3xXrkDb91Rs7NHQBgvAZ5AfIwlbvAa1YpYnrh2MVRtA8HPJTx4l0oZAUL8BpfdJj6GIJyeLCHzauCnbbNoQyA9g6X6SG8-uBR8pFS877pLgOsQPBBHCuD5UNFsU3OccIVGL1RJPw7K0_YpQbjKeDFVPTPIhnUbNDeUC6abAUHtX1YdXwOYXudeLv6FYjtMULakYSkGk_wVPBkvITJuYMHOUXnurkMK5qxKC8yMNiOcyKunJ0BIxgBQ",
-            route = "Chandigarh → Delhi, 18 Oct",
-            lastMessage = "Will be at the airport terminal 2.",
-            timeAgo = "2d ago",
-            isUnread = false,
-            isOnline = false
-        )
-    )
-}
 }

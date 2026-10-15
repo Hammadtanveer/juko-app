@@ -524,7 +524,7 @@ data class BookedRideDetailScreen(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
-                                                text = "4.8 • Verified Member",
+                                                text = "Verified Member",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color(0xFF737685)
                                             )
