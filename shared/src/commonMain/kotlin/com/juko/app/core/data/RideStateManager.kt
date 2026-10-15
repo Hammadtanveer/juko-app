@@ -22,10 +22,10 @@ object RideStateManager {
     private val _customerBookings = MutableStateFlow<List<CustomerBookingModel>>(emptyList())
     val customerBookings: StateFlow<List<CustomerBookingModel>> = _customerBookings.asStateFlow()
 
-    private val _bookingRequests = MutableStateFlow(getInitialRequests())
+    private val _bookingRequests = MutableStateFlow<List<BookingRequestModel>>(emptyList())
     val bookingRequests: StateFlow<List<BookingRequestModel>> = _bookingRequests.asStateFlow()
 
-    private val _rideHistory = MutableStateFlow(getInitialHistory())
+    private val _rideHistory = MutableStateFlow<List<HistoryRideModel>>(emptyList())
     val rideHistory: StateFlow<List<HistoryRideModel>> = _rideHistory.asStateFlow()
 
     // Active sub-tab in MyRidesScreen (0: PUBLISH, 1: REQUEST/BOOKING, 2: HISTORY)
@@ -265,9 +265,9 @@ object RideStateManager {
             totalSeats = totalSeats,
             pricePerSeat = pricePerSeat,
             vehicleName = vehicleName,
-            driverName = "Alex Rivera",
-            driverAvatar = null,
-            driverRating = 4.9,
+            driverName = com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "You" },
+            driverAvatar = com.juko.app.feature.profile.domain.DriverProfileManager.profileImage,
+            driverRating = 5.0,
             routeLocations = routeLocations,
             destinationPrices = destinationPrices,
             passengersList = emptyList()
@@ -602,58 +602,6 @@ object RideStateManager {
             arrivalDistanceKm = 0.5,
             durationMinutes = durationMins,
             frontSeatIsAvailable = this.frontSeatIsAvailable
-        )
-    }
-
-    private fun getInitialBookings(): List<CustomerBookingModel> {
-        return listOf(
-            CustomerBookingModel(
-                id = "bk_1",
-                rideId = "pub_1",
-                origin = "Seohara",
-                boardingStop = "Chandpur",
-                destination = "Delhi",
-                departureDate = "Tomorrow",
-                departureTime = "09:15 AM",
-                driverName = "Rahul Sharma",
-                driverAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuCKYEb47azE7KIsX7pIzB9mjz1RKlj_e8gPNrELvoNxr4a4ZbO81La7WXxWwGuBD-2oQWPHrwDuTRXv1G8uEuA-RFEFlIrMbuUqxPqEyND6lnxpPkr390ck8Lk66bqK1ziDQZwg5V9JSommvmFtM0wURjqHnMp9lErkm5-rTMsXV6xmevXkm-vngAc2TmsP1ntYMnk-QMM6UNewnh-dVrA9XA3G7Y1Td4TGZpheU9qWZsJ0O5IwK7ZU",
-                vehicleName = "Swift Dzire",
-                seatsBooked = 2,
-                totalFare = 740,
-                status = "Confirmed"
-            )
-        )
-    }
-
-    private fun getInitialRequests(): List<BookingRequestModel> {
-        return listOf(
-            BookingRequestModel(
-                id = "req_1",
-                rideId = "pub_1",
-                passengerName = "Sarah Jenkins",
-                rating = 4.8,
-                ridesCount = 12,
-                seatsRequested = 2,
-                distanceAway = "0.8 km",
-                pickupStation = "Chandpur Stop",
-                routeStops = listOf("Seohara", "Noorpur", "Chandpur", "Delhi"),
-                date = "Tomorrow",
-                timeSlot = "09:15 AM",
-                isWholeCar = false,
-                seatPreference = "Front Seat",
-                toEarn = 740,
-                fareBreakdown = "₹700 Fare + ₹40 Add-on",
-                timeAgo = "10 min ago",
-                avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuCuDOzLNc6hwnmc3ku7wiUEVxN-jxlnftdYPPrV3wORA0UJGq68VyDCef6aZZA502iroF4IilCFiWoTaB2A4k0n7qziv0ciVr86CcR57yJjxTmoqayhtopywImSelng0h-iBy-R-gI0xBFp5Hc5CAL5HLBo_0wM6lQbpy5D_c62kPYzxRu-QW6JtYOlykVUPZznRwESBNY3dcQlktNzNNo7spqZ2crHGxy3TRCPi-r4bdN9FJ9bcaxq"
-            )
-        )
-    }
-
-    private fun getInitialHistory(): List<HistoryRideModel> {
-        return listOf(
-            HistoryRideModel("h1", "Seohara", "Delhi", "15 Aug, 08:00 AM", 450, "Completed", isReviewed = false, userRole = "PASSENGER"),
-            HistoryRideModel("h2", "Chandpur", "Delhi", "10 Aug, 09:15 AM", 370, "Completed", isReviewed = true, userSubmittedRating = 5, userRole = "PASSENGER", reviewComment = "Very smooth drive and on-time pickup!"),
-            HistoryRideModel("h3", "Delhi", "Agra", "02 Aug, 07:00 AM", 500, "Cancelled", isReviewed = false, userRole = "DRIVER")
         )
     }
 }

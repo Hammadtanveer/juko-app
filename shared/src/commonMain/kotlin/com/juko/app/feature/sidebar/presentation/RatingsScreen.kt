@@ -48,16 +48,14 @@ class RatingsScreen : Screen {
         val primaryBlue = Color(0xFF0052CC)
 
         val bookingRepository = koinInject<BookingRepository>()
-        var reviews by remember { mutableStateOf(getMockReviews()) }
+        var reviews by remember { mutableStateOf<List<UserReviewItem>>(emptyList()) }
         var isLoading by remember { mutableStateOf(false) }
 
         LaunchedEffect(Unit) {
             try {
                 isLoading = true
                 val remoteReviews = bookingRepository.getRatings()
-                if (remoteReviews.isNotEmpty()) {
-                    reviews = remoteReviews
-                }
+                reviews = remoteReviews
             } catch (_: Exception) {
             } finally {
                 isLoading = false
@@ -352,36 +350,3 @@ private fun ReviewCard(review: UserReviewItem) {
         }
     }
 }
-
-private fun getMockReviews() = listOf(
-    UserReviewItem(
-        id = "rev_1",
-        reviewerName = "Rahul Sharma",
-        reviewerAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuCKYEb47azE7KIsX7pIzB9mjz1RKlj_e8gPNrELvoNxr4a4ZbO81La7WXxWwGuBD-2oQWPHrwDuTRXv1G8uEuA-RFEFlIrMbuUqxPqEyND6lnxpPkr390ck8Lk66bqK1ziDQZwg5V9JSommvmFtM0wURjqHnMp9lErkm5-rTMsXV6xmevXkm-vngAc2TmsP1ntYMnk-QMM6UNewnh-dVrA9XA3G7Y1Td4TGZpheU9qWZsJ0O5IwK7ZU",
-        role = "Passenger",
-        route = "Seohara → Delhi",
-        rating = 5,
-        date = "2 days ago",
-        comment = "Great co-passenger! Very polite, on time at the boarding stop, and respected ride rules."
-    ),
-    UserReviewItem(
-        id = "rev_2",
-        reviewerName = "Anita Kumari",
-        reviewerAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuDjCFi6hSeikXO26byFKauht4PmxZK204AR3XCqdXpOuM5L__mJ2cTmXDvEcl_G59mMY5F1ZCFx3mDLA5t_LhbfFRCcVN0OADih56H0naDNOo8O80lHswNiCLVi9_wrMvpla3t4r3yZ9nfpKnmLpJJPO7F1Xqg4V1JoPCrzXjc5--k7En9ONj0L9ibdyah-3MncNX0gjvGcHgaPoTqSHFKGhFOl92QEL9O7jfz4ixs01mRBBK9SaEN0",
-        role = "Driver",
-        route = "Chandpur → Delhi",
-        rating = 5,
-        date = "1 week ago",
-        comment = "Punctual passenger, communicated clearly before boarding at Chandpur stop. Highly recommended!"
-    ),
-    UserReviewItem(
-        id = "rev_3",
-        reviewerName = "Vikram Malik",
-        reviewerAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuAzRflz8ZOhS_ubE7CLsRLWaTuwXxOwkKmx_r9WvvYDeKeKoSu81e41n0dn2HdioLA3eRHuc6VwnblnJi0CnpVfPZ5DZxOmz5jI4RpxKGlELzGrNG2u-G5Bxyuk0VJ4Yo16GPZ4SDli21_imo90sbVbK2XKuJt7TUQeW19Uibm3ugwJupwHgjVaeizjdwVpAxl4f8UXwCAAztao3hRZBLxFL16rd4xuUufYf6aSYTey65FLymTlVpUi",
-        role = "Passenger",
-        route = "Dhampur → Delhi",
-        rating = 4,
-        date = "2 weeks ago",
-        comment = "Pleasant journey together, smooth ride and good conversation."
-    )
-)
