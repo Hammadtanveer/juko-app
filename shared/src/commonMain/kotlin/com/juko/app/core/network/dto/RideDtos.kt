@@ -564,6 +564,30 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         else -> "Active"
     }
 
+    val parsedDriverName = when (val d = driver) {
+        is kotlinx.serialization.json.JsonObject -> (d["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (d["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (d["full_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: driverNameFallback
+        is kotlinx.serialization.json.JsonPrimitive -> if (d.isString && d.content.isNotBlank()) d.content else driverNameFallback
+        else -> driverNameFallback
+    }
+
+    val parsedDriverAvatar = when (val d = driver) {
+        is kotlinx.serialization.json.JsonObject -> (d["profile_image"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (d["avatar"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+        else -> null
+    }
+
+    val parsedVehicleName = when (val v = vehicle) {
+        is kotlinx.serialization.json.JsonObject -> (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (v["plate_number"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: vehicleNameFallback
+        is kotlinx.serialization.json.JsonPrimitive -> if (v.isString && v.content.isNotBlank()) v.content else vehicleNameFallback
+        else -> vehicleNameFallback
+    }
+
     return PublishedRideModel(
         id = id.toString(),
         origin = source,
@@ -576,9 +600,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         filledSeats = bookedSeats,
         totalSeats = if (totalSeatsCalculated > 0) totalSeatsCalculated else availableSeats,
         pricePerSeat = priceInt,
-        vehicleName = vehicleNameFallback,
-        driverName = driverNameFallback,
-        driverAvatar = null,
+        vehicleName = parsedVehicleName,
+        driverName = parsedDriverName,
+        driverAvatar = parsedDriverAvatar,
         driverRating = 5.0,
         routeLocations = routeLocs,
         destinationPrices = stops.associate { (it.location ?: "") to (it.pricePerSeat ?: priceInt) },

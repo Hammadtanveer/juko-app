@@ -206,7 +206,12 @@ data class RideDetailsScreen(
                                         pickupLongitude = selectedPickupLocation.longitude,
                                         destinationLatitude = destinationLocation.latitude,
                                         destinationLongitude = destinationLocation.longitude,
-                                        bookingType = 1
+                                        bookingType = 1,
+                                        driverName = ride.driverName,
+                                        driverAvatar = ride.driverAvatar,
+                                        vehicleName = ride.vehicleName,
+                                        departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
+                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime }
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking

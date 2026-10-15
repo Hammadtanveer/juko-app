@@ -110,14 +110,15 @@ class BookingRepositoryImpl(
             JukoLogger.response("BookingAPI", response.status.value, responseText)
 
             if (response.status.isSuccess()) {
+                val existing = RideStateManager.getBookingById(bookingId)
                 val apiResponse = json.decodeFromString<RetrieveBookingApiResponseDto>(responseText)
                 val bookingData = apiResponse.data
                 if (bookingData != null) {
-                    val domainBooking = bookingData.toDomain()
+                    val domainBooking = bookingData.toDomain(existingBooking = existing)
                     RideStateManager.addCustomerBooking(domainBooking)
                     domainBooking
                 } else {
-                    RideStateManager.getBookingById(bookingId)
+                    existing
                 }
             } else {
                 RideStateManager.getBookingById(bookingId)
@@ -205,7 +206,12 @@ class BookingRepositoryImpl(
         pickupLongitude: Double?,
         destinationLatitude: Double?,
         destinationLongitude: Double?,
-        bookingType: Int
+        bookingType: Int,
+        driverName: String?,
+        driverAvatar: String?,
+        vehicleName: String?,
+        departureDate: String?,
+        departureTime: String?
     ): Result<CustomerBookingModel> {
         val numericRideId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
 
@@ -220,6 +226,20 @@ class BookingRepositoryImpl(
             ?: publishedRide?.routeLocations?.lastOrNull()?.name
             ?: publishedRide?.destination
             ?: "Destination"
+
+        val resolvedDriverName = driverName?.ifBlank { null }
+            ?: publishedRide?.driverName?.ifBlank { null }
+            ?: "Driver"
+        val resolvedDriverAvatar = driverAvatar ?: publishedRide?.driverAvatar
+        val resolvedVehicleName = vehicleName?.ifBlank { null }
+            ?: publishedRide?.vehicleName?.ifBlank { null }
+            ?: "Car"
+        val resolvedDepartureDate = departureDate?.ifBlank { null }
+            ?: publishedRide?.departureDate?.ifBlank { null }
+            ?: "Today"
+        val resolvedDepartureTime = departureTime?.ifBlank { null }
+            ?: publishedRide?.departureTime?.ifBlank { null }
+            ?: "08:00 AM"
 
         // 2. Resolve coordinates (with places autocomplete fallback if coordinates not provided)
         val resolvedPickupCoords = if (pickupLatitude == null || pickupLongitude == null) {
@@ -280,11 +300,11 @@ class BookingRepositoryImpl(
                 val domainBooking = bookingData.toDomain(
                     rideOriginFallback = finalSource,
                     rideDestFallback = finalDestination,
-                    departureDateFallback = publishedRide?.departureDate ?: "Today",
-                    departureTimeFallback = publishedRide?.departureTime ?: "08:00 AM",
-                    driverNameFallback = publishedRide?.driverName ?: "Alex Rivera",
-                    driverAvatarFallback = publishedRide?.driverAvatar,
-                    vehicleNameFallback = publishedRide?.vehicleName ?: "Swift Dzire"
+                    departureDateFallback = resolvedDepartureDate,
+                    departureTimeFallback = resolvedDepartureTime,
+                    driverNameFallback = resolvedDriverName,
+                    driverAvatarFallback = resolvedDriverAvatar,
+                    vehicleNameFallback = resolvedVehicleName
                 )
                 RideStateManager.addCustomerBooking(domainBooking)
 
@@ -296,7 +316,12 @@ class BookingRepositoryImpl(
                         seats = seats,
                         isFrontSeat = isFrontSeat,
                         isWindowSeat = isWindowSeat,
-                        passengerName = passengerName
+                        passengerName = passengerName,
+                        driverName = resolvedDriverName,
+                        driverAvatar = resolvedDriverAvatar,
+                        vehicleName = resolvedVehicleName,
+                        departureDate = resolvedDepartureDate,
+                        departureTime = resolvedDepartureTime
                     )
                 }
 
@@ -315,7 +340,12 @@ class BookingRepositoryImpl(
                 seats = seats,
                 isFrontSeat = isFrontSeat,
                 isWindowSeat = isWindowSeat,
-                passengerName = passengerName
+                passengerName = passengerName,
+                driverName = resolvedDriverName,
+                driverAvatar = resolvedDriverAvatar,
+                vehicleName = resolvedVehicleName,
+                departureDate = resolvedDepartureDate,
+                departureTime = resolvedDepartureTime
             )
             if (localResult.isSuccess) {
                 localResult

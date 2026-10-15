@@ -204,9 +204,9 @@ fun BookingDetailOutputDto.toDomain(
     rideDestFallback: String = "",
     departureDateFallback: String = "Today",
     departureTimeFallback: String = "08:00 AM",
-    driverNameFallback: String = "Alex Rivera",
+    driverNameFallback: String = "Driver",
     driverAvatarFallback: String? = null,
-    vehicleNameFallback: String = "Swift Dzire"
+    vehicleNameFallback: String = "Car"
 ): CustomerBookingModel {
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
@@ -230,27 +230,38 @@ fun BookingDetailOutputDto.toDomain(
     )
 }
 
-fun RetrieveBookingDetailOutputDto.toDomain(): CustomerBookingModel {
+fun RetrieveBookingDetailOutputDto.toDomain(
+    existingBooking: CustomerBookingModel? = null
+): CustomerBookingModel {
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
+        ?: existingBooking?.totalFare
         ?: 0
-    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else "1234"
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "1234")
     val departureDisplay = formatIsoDisplayTime(ride?.startTime)
+    val departureDateDisplay = formatIsoDisplayDate(ride?.startTime)
     val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.plateNumber)
         .filter { it.isNotBlank() }
         .joinToString(" • ")
-        .ifBlank { "Swift Dzire" }
+        .ifBlank { existingBooking?.vehicleName?.ifBlank { null } ?: "Car" }
+
+    val resolvedDriverName = ride?.driver?.name?.ifBlank { null }
+        ?: existingBooking?.driverName?.ifBlank { null }
+        ?: "Driver"
+
+    val resolvedDriverAvatar = ride?.driver?.profileImage
+        ?: existingBooking?.driverAvatar
 
     return CustomerBookingModel(
         id = id.toString(),
-        rideId = (ride?.id ?: 0).toString(),
-        origin = source.ifBlank { ride?.source ?: "Pickup" },
-        boardingStop = source.ifBlank { ride?.source ?: "Pickup" },
-        destination = destination.ifBlank { ride?.destination ?: "Destination" },
-        departureDate = "Today",
-        departureTime = departureDisplay.ifBlank { "08:00 AM" },
-        driverName = ride?.driver?.name?.ifBlank { "Driver" } ?: "Alex Rivera",
-        driverAvatar = ride?.driver?.profileImage,
+        rideId = (ride?.id ?: existingBooking?.rideId?.toIntOrNull() ?: 0).toString(),
+        origin = source.ifBlank { ride?.source ?: existingBooking?.origin ?: "Pickup" },
+        boardingStop = source.ifBlank { ride?.source ?: existingBooking?.boardingStop ?: "Pickup" },
+        destination = destination.ifBlank { ride?.destination ?: existingBooking?.destination ?: "Destination" },
+        departureDate = departureDateDisplay.ifBlank { existingBooking?.departureDate ?: "Today" },
+        departureTime = departureDisplay.ifBlank { existingBooking?.departureTime ?: "08:00 AM" },
+        driverName = resolvedDriverName,
+        driverAvatar = resolvedDriverAvatar,
         vehicleName = vehicleDisplayName,
         seatsBooked = seatsBooked,
         totalFare = fareInt,

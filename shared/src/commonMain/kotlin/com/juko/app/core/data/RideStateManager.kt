@@ -19,7 +19,7 @@ object RideStateManager {
     private val _cancelledRideIds = MutableStateFlow<Set<String>>(emptySet())
     val cancelledRideIds: StateFlow<Set<String>> = _cancelledRideIds.asStateFlow()
 
-    private val _customerBookings = MutableStateFlow(getInitialBookings())
+    private val _customerBookings = MutableStateFlow<List<CustomerBookingModel>>(emptyList())
     val customerBookings: StateFlow<List<CustomerBookingModel>> = _customerBookings.asStateFlow()
 
     private val _bookingRequests = MutableStateFlow(getInitialRequests())
@@ -105,7 +105,12 @@ object RideStateManager {
         seats: Int,
         isFrontSeat: Boolean = false,
         isWindowSeat: Boolean = false,
-        passengerName: String = "Alex Rivera"
+        passengerName: String = "Passenger",
+        driverName: String? = null,
+        driverAvatar: String? = null,
+        vehicleName: String? = null,
+        departureDate: String? = null,
+        departureTime: String? = null
     ): Result<CustomerBookingModel> {
         val ride = _publishedRides.value.find { it.id == rideId }
         val routeLocations = ride?.routeLocations ?: emptyList()
@@ -130,18 +135,32 @@ object RideStateManager {
 
         val newBookingId = "bk_${(1000..9999).random()}"
 
+        val resolvedDriverName = driverName?.ifBlank { null }
+            ?: ride?.driverName?.ifBlank { null }
+            ?: "Driver"
+        val resolvedDriverAvatar = driverAvatar ?: ride?.driverAvatar
+        val resolvedVehicleName = vehicleName?.ifBlank { null }
+            ?: ride?.vehicleName?.ifBlank { null }
+            ?: "Car"
+        val resolvedDepartureDate = departureDate?.ifBlank { null }
+            ?: ride?.departureDate?.ifBlank { null }
+            ?: "Today"
+        val resolvedDepartureTime = departureTime?.ifBlank { null }
+            ?: routeLocations.getOrNull(pickupStopIndex)?.estimatedTime.takeIf { !it.isNullOrBlank() }
+            ?: ride?.departureTime
+            ?: "08:00 AM"
+
         val booking = CustomerBookingModel(
             id = newBookingId,
             rideId = rideId,
             origin = ride?.origin ?: boardingLoc,
             boardingStop = boardingLoc,
             destination = destLoc,
-            departureDate = ride?.departureDate ?: "Today",
-            departureTime = routeLocations.getOrNull(pickupStopIndex)?.estimatedTime.takeIf { !it.isNullOrBlank() }
-                ?: ride?.departureTime ?: "08:00 AM",
-            driverName = ride?.driverName ?: "Alex Rivera",
-            driverAvatar = ride?.driverAvatar,
-            vehicleName = ride?.vehicleName ?: "Swift Dzire",
+            departureDate = resolvedDepartureDate,
+            departureTime = resolvedDepartureTime,
+            driverName = resolvedDriverName,
+            driverAvatar = resolvedDriverAvatar,
+            vehicleName = resolvedVehicleName,
             seatsBooked = seats,
             totalFare = totalFare,
             status = "Confirmed"
