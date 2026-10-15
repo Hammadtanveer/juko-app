@@ -68,7 +68,8 @@ data class RideDto(
     @SerialName("passengers") val passengersList: List<PassengerEntryDto> = emptyList(),
     @SerialName("departure_distance_km") val departureDistanceKm: Double = 0.5,
     @SerialName("arrival_distance_km") val arrivalDistanceKm: Double = 0.5,
-    @SerialName("duration_minutes") val durationMinutes: Int = 120
+    @SerialName("duration_minutes") val durationMinutes: Int = 120,
+    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true
 )
 
 /**
@@ -158,8 +159,16 @@ data class SearchRideItemResponseDto(
     @SerialName("destination_point") val destinationPoint: String? = null,
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("average_rating") val averageRating: String? = "0.0",
-    @SerialName("stops") val stops: List<SearchRideStopDto> = emptyList()
-)
+    @SerialName("stops") val stops: List<SearchRideStopDto> = emptyList(),
+    @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
+    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean? = null,
+    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null
+) {
+    val frontSeatAvailableResolved: Boolean
+        get() = frontSeatIsAvailable
+            ?: isFrontSeatAvailable
+            ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true
+}
 
 
 // Mappings: RouteLocation
@@ -231,7 +240,8 @@ fun RideDto.toPublishedRideModel(): PublishedRideModel = PublishedRideModel(
     isDriverVerified = isDriverVerified,
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
-    durationMinutes = durationMinutes
+    durationMinutes = durationMinutes,
+    frontSeatIsAvailable = frontSeatIsAvailable
 )
 
 fun PublishedRideModel.toDto(): RideDto = RideDto(
@@ -256,7 +266,8 @@ fun PublishedRideModel.toDto(): RideDto = RideDto(
     isDriverVerified = isDriverVerified,
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
-    durationMinutes = durationMinutes
+    durationMinutes = durationMinutes,
+    frontSeatIsAvailable = frontSeatIsAvailable
 )
 
 // Mappings: RideDto -> SearchRideItem
@@ -280,8 +291,52 @@ fun RideDto.toSearchRideItem(): SearchRideItem = SearchRideItem(
     isDriverVerified = isDriverVerified,
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
-    durationMinutes = durationMinutes
+    durationMinutes = durationMinutes,
+    frontSeatIsAvailable = frontSeatIsAvailable
 )
+
+private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+fun formatIsoDisplayDate(isoString: String?): String {
+    if (isoString.isNullOrBlank()) return ""
+    if (!isoString.contains("T") && !isoString.contains("-")) return isoString
+    return try {
+        val instant = Instant.parse(isoString)
+        val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+        val monthStr = MONTH_NAMES.getOrNull(local.monthNumber - 1) ?: local.monthNumber.toString()
+        "${local.dayOfMonth} $monthStr"
+    } catch (_: Exception) {
+        try {
+            val datePart = isoString.trim().substringBefore("T").substringBefore(" ")
+            val parts = datePart.split("-")
+            if (parts.size >= 3) {
+                val d = parts[2].toIntOrNull() ?: 1
+                val m = parts[1].toIntOrNull() ?: 1
+                val mStr = MONTH_NAMES.getOrNull(m - 1) ?: m.toString()
+                "$d $mStr"
+            } else {
+                isoString
+            }
+        } catch (_: Exception) {
+            isoString
+        }
+    }
+}
+
+fun formatIsoDisplayDateTime(isoString: String?): String {
+    if (isoString.isNullOrBlank()) return ""
+    if (!isoString.contains("T") && (isoString.contains(",") || !isoString.contains("-"))) {
+        return isoString
+    }
+    val date = formatIsoDisplayDate(isoString)
+    val time = formatIsoDisplayTime(isoString)
+    return when {
+        date.isNotBlank() && time.isNotBlank() -> "$date, $time"
+        date.isNotBlank() -> date
+        time.isNotBlank() -> time
+        else -> isoString
+    }
+}
 
 fun formatIsoDisplayTime(isoString: String?): String {
     if (isoString.isNullOrBlank()) return ""
@@ -373,7 +428,8 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         isDriverVerified = true,
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
-        durationMinutes = durMinutes
+        durationMinutes = durMinutes,
+        frontSeatIsAvailable = frontSeatAvailableResolved
     )
 }
 
@@ -463,7 +519,9 @@ data class CreateRideDetailOutputDto(
     @SerialName("passenger_count") val passengerCount: Int? = null,
     @SerialName("status") val status: Int? = null,
     @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
-    @SerialName("stops") val stops: List<RideStopResponseDto> = emptyList()
+    @SerialName("stops") val stops: List<RideStopResponseDto> = emptyList(),
+    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean? = null,
+    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null
 )
 
 @Serializable
@@ -483,6 +541,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     driverNameFallback: String = "Driver"
 ): PublishedRideModel {
     val departureDisplay = formatIsoDisplayTime(startTime)
+    val dateDisplay = formatIsoDisplayDate(startTime)
+    val dateTimeDisplay = formatIsoDisplayDateTime(startTime)
     val durMinutes = calculateIsoDurationMinutes(startTime, endTime)
     val priceInt = pricePerSeat?.toDoubleOrNull()?.toInt()
         ?: pricePerSeat?.toIntOrNull()
@@ -509,9 +569,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         origin = source,
         destination = destination,
         intermediateStops = stopNames,
-        dateTime = startTime ?: "",
+        dateTime = if (dateTimeDisplay.isNotBlank()) dateTimeDisplay else (startTime ?: ""),
         departureTime = departureDisplay.ifBlank { "08:00 AM" },
-        departureDate = "Today",
+        departureDate = if (dateDisplay.isNotBlank()) dateDisplay else "Today",
         status = rideStatus,
         filledSeats = bookedSeats,
         totalSeats = if (totalSeatsCalculated > 0) totalSeatsCalculated else availableSeats,
@@ -526,7 +586,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         isDriverVerified = true,
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
-        durationMinutes = durMinutes
+        durationMinutes = durMinutes,
+        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true
     )
 }
 
@@ -562,7 +623,6 @@ data class UpdateRideDetailInputDto(
     @SerialName("pickup_longitude") val pickupLongitude: String,
     @SerialName("destination_latitude") val destinationLatitude: String,
     @SerialName("destination_longitude") val destinationLongitude: String,
-    @SerialName("status") val status: Int? = null,
     @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
     @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList()
 )

@@ -24,6 +24,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.BookingRepository
+import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.CustomerBookingModel
 import org.koin.compose.koinInject
 import com.juko.app.core.model.RouteHelper
@@ -50,9 +51,21 @@ data class RideDetailsScreen(
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
         val bookingRepository = koinInject<BookingRepository>()
+        val rideRepository = koinInject<RideRepository>()
 
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
+
+        var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable) }
+
+        LaunchedEffect(ride.id) {
+            try {
+                val latest = rideRepository.getRideById(ride.id)
+                if (latest != null) {
+                    isFrontSeatAvailable = latest.frontSeatIsAvailable
+                }
+            } catch (_: Exception) {}
+        }
 
         val primaryBlue = Color(0xFF0052CC)
 
@@ -90,7 +103,7 @@ data class RideDetailsScreen(
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = (if (isFrontSeatSelected) 50 else 0) + (if (isWindowSeatSelected) 30 else 0)
+        val extraCost = (if (isFrontSeatSelected && isFrontSeatAvailable) 50 else 0) + (if (isWindowSeatSelected) 30 else 0)
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -183,7 +196,7 @@ data class RideDetailsScreen(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
                                         seats = selectedSeats,
-                                        isFrontSeat = isFrontSeatSelected,
+                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable,
                                         isWindowSeat = isWindowSeatSelected,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
@@ -486,22 +499,24 @@ data class RideDetailsScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            // Seat Add-on Options (Only shown if front seat is still available to book)
+                            if (isFrontSeatAvailable) {
+                                HorizontalDivider(color = Color(0xFFF1F3FF))
 
-                            // Seat Add-on Options
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("+₹50 extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("+₹50 extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                    }
+                                    Switch(
+                                        checked = isFrontSeatSelected,
+                                        onCheckedChange = { isFrontSeatSelected = it }
+                                    )
                                 }
-                                Switch(
-                                    checked = isFrontSeatSelected,
-                                    onCheckedChange = { isFrontSeatSelected = it }
-                                )
                             }
 
 

@@ -16,6 +16,9 @@ object RideStateManager {
     private val _publishedRides = MutableStateFlow<List<PublishedRideModel>>(emptyList())
     val publishedRides: StateFlow<List<PublishedRideModel>> = _publishedRides.asStateFlow()
 
+    private val _cancelledRideIds = MutableStateFlow<Set<String>>(emptySet())
+    val cancelledRideIds: StateFlow<Set<String>> = _cancelledRideIds.asStateFlow()
+
     private val _customerBookings = MutableStateFlow(getInitialBookings())
     val customerBookings: StateFlow<List<CustomerBookingModel>> = _customerBookings.asStateFlow()
 
@@ -39,6 +42,7 @@ object RideStateManager {
      */
     fun reset() {
         _publishedRides.value = emptyList()
+        _cancelledRideIds.value = emptySet()
         _customerBookings.value = emptyList()
         _bookingRequests.value = emptyList()
         _rideHistory.value = emptyList()
@@ -272,13 +276,14 @@ object RideStateManager {
      * Sets or overwrites the entire list of published rides (e.g. from backend GET /v1/rides/list/).
      */
     fun setPublishedRides(rides: List<PublishedRideModel>) {
-        val active = rides.filter { it.status != "Cancelled" }
-        val cancelled = rides.filter { it.status == "Cancelled" }
+        val cancelledIds = _cancelledRideIds.value
+        val active = rides.filter { it.status != "Cancelled" && it.id !in cancelledIds }
+        val cancelled = rides.filter { it.status == "Cancelled" || it.id in cancelledIds }
         _publishedRides.value = active
         if (cancelled.isNotEmpty()) {
             val histList = cancelled.map { r ->
                 HistoryRideModel(
-                    id = "hist_${r.id}",
+                    id = "hist_ride_${r.id}",
                     origin = r.origin,
                     destination = r.destination,
                     dateTime = r.dateTime,
@@ -288,8 +293,13 @@ object RideStateManager {
                 )
             }
             _rideHistory.update { current ->
-                val existingIds = current.map { it.id }.toSet()
-                histList.filter { it.id !in existingIds } + current
+                val newIds = histList.map { it.id }.toSet()
+                val legacyIds = cancelled.map { "hist_${it.id}" }.toSet()
+                val remaining = current.filterNot { item ->
+                    item.id in newIds || item.id in legacyIds ||
+                    histList.any { nh -> nh.origin == item.origin && nh.destination == item.destination && nh.dateTime == item.dateTime && item.status == "Cancelled" }
+                }
+                histList + remaining
             }
         }
     }
@@ -354,8 +364,9 @@ object RideStateManager {
         }
 
         // Add cancelled record to history
+        val histId = "hist_booking_$bookingId"
         val hist = HistoryRideModel(
-            id = "hist_${(1000..9999).random()}",
+            id = histId,
             origin = booking.boardingStop,
             destination = booking.destination,
             dateTime = "${booking.departureDate}, ${booking.departureTime}",
@@ -363,7 +374,9 @@ object RideStateManager {
             status = "Cancelled",
             userRole = "PASSENGER"
         )
-        _rideHistory.update { listOf(hist) + it }
+        _rideHistory.update { current ->
+            listOf(hist) + current.filterNot { it.id == histId }
+        }
 
         return true
     }
@@ -448,19 +461,28 @@ object RideStateManager {
      * Delete or cancel a published ride.
      */
     fun deletePublishedRide(rideId: String): Boolean {
-        val ride = _publishedRides.value.find { it.id == rideId } ?: return false
+        _cancelledRideIds.update { it + rideId }
+        val ride = _publishedRides.value.find { it.id == rideId }
         _publishedRides.update { list -> list.filter { it.id != rideId } }
 
-        val hist = HistoryRideModel(
-            id = "hist_${(1000..9999).random()}",
-            origin = ride.origin,
-            destination = ride.destination,
-            dateTime = ride.dateTime,
-            price = ride.pricePerSeat,
-            status = "Cancelled",
-            userRole = "DRIVER"
-        )
-        _rideHistory.update { listOf(hist) + it }
+        if (ride != null) {
+            val histId = "hist_ride_$rideId"
+            val hist = HistoryRideModel(
+                id = histId,
+                origin = ride.origin,
+                destination = ride.destination,
+                dateTime = ride.dateTime,
+                price = ride.pricePerSeat,
+                status = "Cancelled",
+                userRole = "DRIVER"
+            )
+            _rideHistory.update { current ->
+                listOf(hist) + current.filterNot { item ->
+                    item.id == histId || item.id == "hist_$rideId" ||
+                    (item.origin == ride.origin && item.destination == ride.destination && item.dateTime == ride.dateTime && item.status == "Cancelled")
+                }
+            }
+        }
 
         return true
     }
@@ -559,7 +581,8 @@ object RideStateManager {
             isDriverVerified = this.isDriverVerified,
             departureDistanceKm = if (selectedStopIndex == 0) 0.4 else 1.2,
             arrivalDistanceKm = 0.5,
-            durationMinutes = durationMins
+            durationMinutes = durationMins,
+            frontSeatIsAvailable = this.frontSeatIsAvailable
         )
     }
 

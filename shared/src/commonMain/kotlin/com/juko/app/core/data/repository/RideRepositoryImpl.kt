@@ -509,7 +509,6 @@ class RideRepositoryImpl(
             pickupLongitude = formatCoordinate(pLng ?: 77.2090),
             destinationLatitude = formatCoordinate(dLat ?: 28.5355),
             destinationLongitude = formatCoordinate(dLng ?: 77.3910),
-            status = null,
             seatOptions = emptyList(),
             stops = stopsList
         )

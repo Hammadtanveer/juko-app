@@ -58,7 +58,8 @@ data class PublishedRideModel(
     val isDriverVerified: Boolean = true,
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
-    val durationMinutes: Int = 120
+    val durationMinutes: Int = 120,
+    val frontSeatIsAvailable: Boolean = true
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
@@ -128,5 +129,6 @@ data class SearchRideItem(
     val isDriverVerified: Boolean = true,
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
-    val durationMinutes: Int = 120
+    val durationMinutes: Int = 120,
+    val frontSeatIsAvailable: Boolean = true
 )

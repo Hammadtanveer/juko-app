@@ -299,6 +299,21 @@ class SearchRepositoryImpl(
                         add(com.juko.app.core.model.RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
                     }
 
+                    val frontSeatAvailable = (obj["front_seat_is_available"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
+                        ?: (obj["is_front_seat_available"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
+                        ?: run {
+                            val seatOptionsArr = obj["seat_options"] as? kotlinx.serialization.json.JsonArray
+                            if (!seatOptionsArr.isNullOrEmpty()) {
+                                seatOptionsArr.any { opt ->
+                                    (opt as? kotlinx.serialization.json.JsonObject)?.get("seat_type")?.let { st ->
+                                        (st as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() == 1
+                                    } == true
+                                }
+                            } else {
+                                true
+                            }
+                        }
+
                     results.add(
                         SearchRideItem(
                             id = id,
@@ -320,7 +335,8 @@ class SearchRepositoryImpl(
                             isDriverVerified = true,
                             departureDistanceKm = 0.5,
                             arrivalDistanceKm = 0.5,
-                            durationMinutes = durMinutes
+                            durationMinutes = durMinutes,
+                            frontSeatIsAvailable = frontSeatAvailable
                         )
                     )
                 } catch (itemEx: Exception) {
