@@ -37,7 +37,7 @@ interface RideRepository {
         totalSeats: Int = 4,
         pricePerSeat: Int = 450,
         destinationPrices: Map<String, Int> = emptyMap(),
-        vehicleName: String = "Swift Dzire",
+        vehicleName: String = "Car",
         isDraft: Boolean = false,
         originLocation: PlaceLocation? = null,
         destinationLocation: PlaceLocation? = null,

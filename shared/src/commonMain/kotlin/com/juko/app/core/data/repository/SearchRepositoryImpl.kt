@@ -239,8 +239,8 @@ class SearchRepositoryImpl(
 
                     val ratingRaw = (obj["average_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                        ?: "4.8"
-                    val rating = ratingRaw.toDoubleOrNull() ?: 4.8
+                        ?: (obj["avg_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val rating = ratingRaw?.toDoubleOrNull() ?: 5.0
 
                     var driverName = "Driver"
                     var driverAvatar: String? = null
@@ -248,6 +248,7 @@ class SearchRepositoryImpl(
                         is kotlinx.serialization.json.JsonObject -> {
                             driverName = (d["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: (d["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (d["full_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: "Driver"
                             driverAvatar = (d["profile_image"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: (d["avatar"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
@@ -260,6 +261,45 @@ class SearchRepositoryImpl(
                         else -> {
                             val directName = (obj["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                             if (!directName.isNullOrBlank()) driverName = directName
+                        }
+                    }
+
+                    var parsedVehicleName = "Car"
+                    var parsedVehicleModel = "Car"
+                    var parsedVehiclePlate = ""
+                    when (val v = obj["vehicle"]) {
+                        is kotlinx.serialization.json.JsonObject -> {
+                            val name = (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                            val model = (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                            val plate = (v["plate_number"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (v["plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+
+                            if (!name.isNullOrBlank()) {
+                                parsedVehicleName = name
+                                parsedVehicleModel = model ?: name
+                            } else if (!model.isNullOrBlank()) {
+                                parsedVehicleName = model
+                                parsedVehicleModel = model
+                            }
+                            if (!plate.isNullOrBlank()) {
+                                parsedVehiclePlate = plate
+                            }
+                        }
+                        is kotlinx.serialization.json.JsonPrimitive -> {
+                            if (v.isString && v.content.isNotBlank()) {
+                                parsedVehicleName = v.content
+                                parsedVehicleModel = v.content
+                            }
+                        }
+                        else -> {
+                            val directVehicle = (obj["vehicle_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                ?: (obj["vehicle_model"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                            if (!directVehicle.isNullOrBlank()) {
+                                parsedVehicleName = directVehicle
+                                parsedVehicleModel = directVehicle
+                            }
+                            val directPlate = (obj["vehicle_plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                            if (!directPlate.isNullOrBlank()) parsedVehiclePlate = directPlate
                         }
                     }
 
@@ -328,9 +368,9 @@ class SearchRepositoryImpl(
                             driverRating = rating,
                             driverAvatar = driverAvatar,
                             seatsLeft = availableSeats,
-                            vehicleName = "Car",
-                            vehicleModel = "Car",
-                            vehiclePlate = "",
+                            vehicleName = parsedVehicleName,
+                            vehicleModel = parsedVehicleModel,
+                            vehiclePlate = parsedVehiclePlate,
                             routeLocations = routeLocs,
                             isDriverVerified = true,
                             departureDistanceKm = 0.5,

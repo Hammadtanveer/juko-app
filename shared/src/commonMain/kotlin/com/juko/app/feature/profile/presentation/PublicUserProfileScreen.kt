@@ -325,15 +325,15 @@ data class PublicUserProfileScreen(
                                 ?.substringBefore(" (")
                                 ?.substringBefore(" -")
                                 ?.trim()
-                                ?.ifBlank { "Swift Dzire" }
-                                ?: "Swift Dzire"
+                                ?.ifBlank { null }
+                                ?: "Vehicle"
 
                             val cleanPlateNumber = if (!vehiclePlate.isNullOrBlank()) {
                                 vehiclePlate
                             } else if (vehicleModel != null && vehicleModel.contains("(") && vehicleModel.contains(")")) {
                                 vehicleModel.substringAfter("(").substringBefore(")").trim()
                             } else {
-                                "DL 01 AB 1234"
+                                ""
                             }
 
                             Row(
@@ -355,18 +355,20 @@ data class PublicUserProfileScreen(
                                     )
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFF4F5F7),
-                                    border = BorderStroke(1.dp, Color(0xFFD1D5DB))
-                                ) {
-                                    Text(
-                                        text = cleanPlateNumber,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF1F2937)
-                                    )
+                                if (cleanPlateNumber.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFFF4F5F7),
+                                        border = BorderStroke(1.dp, Color(0xFFD1D5DB))
+                                    ) {
+                                        Text(
+                                            text = cleanPlateNumber,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF1F2937)
+                                        )
+                                    }
                                 }
                             }
                         }

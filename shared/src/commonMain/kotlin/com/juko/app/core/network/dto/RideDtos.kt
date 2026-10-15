@@ -386,7 +386,7 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
     val priceInt = pricePerSeat?.toDoubleOrNull()?.toInt()
         ?: pricePerSeat?.toIntOrNull()
         ?: 0
-    val rating = averageRating?.toDoubleOrNull() ?: 4.8
+    val rating = averageRating?.toDoubleOrNull() ?: 5.0
     val stopNames = stops.mapNotNull { it.location?.ifBlank { null } ?: it.sourcePoint?.ifBlank { null } }
     val durMinutes = calculateIsoDurationMinutes(startTime, endTime)
     val durationStr = if (durMinutes > 0) {
@@ -395,6 +395,29 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         if (hrs > 0) "${hrs}h ${mins}m" else "${mins}m"
     } else {
         "2h"
+    }
+
+    val parsedVehicleName = when (val v = vehicle) {
+        is kotlinx.serialization.json.JsonObject -> (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: "Car"
+        is kotlinx.serialization.json.JsonPrimitive -> if (v.isString && v.content.isNotBlank()) v.content else "Car"
+        else -> "Car"
+    }
+
+    val parsedVehicleModel = when (val v = vehicle) {
+        is kotlinx.serialization.json.JsonObject -> (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: parsedVehicleName
+        is kotlinx.serialization.json.JsonPrimitive -> if (v.isString && v.content.isNotBlank()) v.content else parsedVehicleName
+        else -> parsedVehicleName
+    }
+
+    val parsedVehiclePlate = when (val v = vehicle) {
+        is kotlinx.serialization.json.JsonObject -> (v["plate_number"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: (v["plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+            ?: ""
+        else -> ""
     }
 
     val sourceName = source.ifBlank { sourcePoint ?: "Pickup" }
@@ -421,9 +444,9 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         driverRating = rating,
         driverAvatar = driver?.profileImage,
         seatsLeft = availableSeats,
-        vehicleName = "Car",
-        vehicleModel = "Car",
-        vehiclePlate = "",
+        vehicleName = parsedVehicleName,
+        vehicleModel = parsedVehicleModel,
+        vehiclePlate = parsedVehiclePlate,
         routeLocations = routeLocs,
         isDriverVerified = true,
         departureDistanceKm = 0.5,
