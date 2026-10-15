@@ -562,6 +562,7 @@ data class UpdateRideDetailInputDto(
     @SerialName("pickup_longitude") val pickupLongitude: String,
     @SerialName("destination_latitude") val destinationLatitude: String,
     @SerialName("destination_longitude") val destinationLongitude: String,
+    @SerialName("status") val status: Int? = null,
     @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
     @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList()
 )
