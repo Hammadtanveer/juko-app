@@ -53,6 +53,7 @@ data class ChatScreen(
     val receiverId: Int = 0
 ) : Screen {
 
+    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -177,10 +178,12 @@ data class ChatScreen(
                 }
             },
             bottomBar = {
+                val isKeyboardOpen = WindowInsets.isImeVisible || WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+                val bottomInsets = if (isKeyboardOpen) WindowInsets.ime else WindowInsets.navigationBars
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+                        .windowInsetsPadding(bottomInsets),
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 4.dp
                 ) {
