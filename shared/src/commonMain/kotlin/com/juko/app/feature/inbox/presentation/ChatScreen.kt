@@ -84,6 +84,12 @@ data class ChatScreen(
             }
         }
 
+        LaunchedEffect(messages.size) {
+            if (messages.isNotEmpty()) {
+                listState.animateScrollToItem(messages.size - 1)
+            }
+        }
+
         val primaryBlue = Color(0xFF0052CC)
 
         Scaffold(
@@ -174,7 +180,7 @@ data class ChatScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .imePadding(),
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                     color = MaterialTheme.colorScheme.surface,
                     shadowElevation = 4.dp
                 ) {
