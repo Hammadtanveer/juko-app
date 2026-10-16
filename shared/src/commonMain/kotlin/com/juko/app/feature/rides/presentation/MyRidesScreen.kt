@@ -544,7 +544,11 @@ private fun PassengerBookingCard(
                         )
                     }
                     Text(
-                        text = formatIsoDisplayDateTime(booking.departureDate),
+                        text = when {
+                            booking.departureTime.isNotBlank() && !booking.departureDate.contains(booking.departureTime) ->
+                                "${booking.departureDate} • ${booking.departureTime}"
+                            else -> booking.departureDate
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF737685)
                     )
