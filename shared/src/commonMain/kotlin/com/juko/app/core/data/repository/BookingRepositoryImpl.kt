@@ -191,9 +191,7 @@ class BookingRepositoryImpl(
                 val apiResponse = json.decodeFromString<DriverRideBookingsApiResponseDto>(responseText)
                 val bookingDtos = apiResponse.data
                 val domainBookings = bookingDtos.map { it.toCustomerBookingModel(rideId) }
-                val passengerEntries = bookingDtos
-                    .filter { it.bookingStatus == 2 } // 2: Confirmed passengers
-                    .map { it.toPassengerEntry() }
+                val passengerEntries = bookingDtos.map { it.toPassengerEntry() }
 
                 RideStateManager.updateRidePassengers(rideId, passengerEntries)
                 domainBookings

@@ -30,7 +30,10 @@ data class PassengerEntry(
     val seats: Int,
     val totalFare: Int = 0,
     val phone: String = "",
-    val avatar: String? = null
+    val avatar: String? = null,
+    val status: String = "Confirmed",
+    val bookingStatus: Int = 2,
+    val destination: String = ""
 )
 
 /**

@@ -179,6 +179,7 @@ data class BookingCustomerDto(
     @SerialName("id") val id: Int = 0,
     @SerialName("name") val name: String = "",
     @SerialName("email") val email: String? = null,
+    @SerialName("phone_number") val phoneNumber: String? = null,
     @SerialName("profile_image") val profileImage: String? = null
 )
 
@@ -205,7 +206,10 @@ data class DriverRideBookingItemDto(
 @Serializable
 data class DriverRideBookingsApiResponseDto(
     @SerialName("data") val data: List<DriverRideBookingItemDto> = emptyList(),
-    @SerialName("errors") val errors: JsonElement? = null
+    @SerialName("errors") val errors: JsonElement? = null,
+    @SerialName("next_page") val nextPage: JsonElement? = null,
+    @SerialName("previous_page") val previousPage: JsonElement? = null,
+    @SerialName("total") val total: Int? = null
 )
 
 fun Int?.toBookingStatusString(): String = when (this) {
@@ -319,14 +323,23 @@ fun DriverRideBookingItemDto.toPassengerEntry(): PassengerEntry {
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
         ?: 0
+    val rawAvatar = customer?.profileImage
+    val resolvedAvatar = when {
+        rawAvatar.isNullOrBlank() -> null
+        rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
+        else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
+    }
     return PassengerEntry(
         id = id.toString(),
         name = customer?.name?.ifBlank { "Passenger" } ?: "Passenger",
         boardingStop = source.ifBlank { "Pickup Stop" },
         seats = seatsBooked,
         totalFare = fareInt,
-        phone = customer?.email ?: "",
-        avatar = customer?.profileImage
+        phone = customer?.phoneNumber?.ifBlank { customer.email } ?: (customer?.email ?: ""),
+        avatar = resolvedAvatar,
+        status = bookingStatus.toBookingStatusString(),
+        bookingStatus = bookingStatus ?: 1,
+        destination = destination
     )
 }
 

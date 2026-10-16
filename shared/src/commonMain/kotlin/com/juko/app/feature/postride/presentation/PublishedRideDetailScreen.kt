@@ -7,8 +7,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import com.juko.app.core.presentation.components.JukoAvatar
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -372,6 +374,157 @@ class PublishedRideDetailScreen(
                                 Column {
                                     Text("DEPARTURE DATE & TIME", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
                                     Text(ride.dateTime, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    // Passengers & Ride Requests Card
+                    val pendingRequests = ride.passengersList.filter { it.bookingStatus == 1 }
+                    val confirmedPassengers = ride.passengersList.filter { it.bookingStatus == 2 }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White,
+                        shadowElevation = 2.dp,
+                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Passengers & Requests", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("${ride.passengersList.size} Total", style = MaterialTheme.typography.labelSmall, color = primaryBlue, fontWeight = FontWeight.Bold)
+                            }
+
+                            if (ride.passengersList.isEmpty()) {
+                                Text(
+                                    text = "No passengers or ride requests yet for this ride.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF737685)
+                                )
+                            } else {
+                                if (pendingRequests.isNotEmpty()) {
+                                    Text("RIDE REQUESTS (${pendingRequests.size})", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                    pendingRequests.forEach { p ->
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFFFFBEB),
+                                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                        ) {
+                                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        JukoAvatar(imageUrl = p.avatar, initials = p.name.take(2), size = 38.dp)
+                                                        Column {
+                                                            Text(text = p.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                                            if (p.phone.isNotBlank()) {
+                                                                Text(text = p.phone, style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                                            }
+                                                        }
+                                                    }
+                                                    Surface(color = Color(0xFFFEF3C7), shape = RoundedCornerShape(percent = 50)) {
+                                                        Text("REQUESTED", modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                                    }
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text("${p.boardingStop} → ${p.destination.ifBlank { ride.destination }}", style = MaterialTheme.typography.bodySmall, color = primaryBlue, fontWeight = FontWeight.SemiBold)
+                                                    Text("${p.seats} seat(s) • ₹${p.totalFare}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                                }
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Button(
+                                                        onClick = {
+                                                            coroutineScope.launch {
+                                                                bookingRepository.acceptRequest(p.id)
+                                                                bookingRepository.getDriverRideBookings(rideId)
+                                                            }
+                                                        },
+                                                        modifier = Modifier.weight(1f).height(32.dp),
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF006644)),
+                                                        contentPadding = PaddingValues(0.dp)
+                                                    ) {
+                                                        Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Accept", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            coroutineScope.launch {
+                                                                bookingRepository.rejectRequest(p.id)
+                                                                bookingRepository.getDriverRideBookings(rideId)
+                                                            }
+                                                        },
+                                                        modifier = Modifier.weight(1f).height(32.dp),
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        border = BorderStroke(1.dp, Color(0xFFDE350B)),
+                                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDE350B)),
+                                                        contentPadding = PaddingValues(0.dp)
+                                                    ) {
+                                                        Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                                        Spacer(modifier = Modifier.width(4.dp))
+                                                        Text("Decline", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (confirmedPassengers.isNotEmpty()) {
+                                    Text("CONFIRMED PASSENGERS (${confirmedPassengers.size})", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFF006644))
+                                    confirmedPassengers.forEach { p ->
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFF1F5FE)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                ) {
+                                                    JukoAvatar(imageUrl = p.avatar, initials = p.name.take(2), size = 38.dp)
+                                                    Column {
+                                                        Text(text = p.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                                        Text("${p.boardingStop} → ${p.destination.ifBlank { ride.destination }}", style = MaterialTheme.typography.bodySmall, color = primaryBlue)
+                                                        Text("${p.seats} seat(s) • ₹${p.totalFare}${if (p.phone.isNotBlank()) " • ${p.phone}" else ""}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                                                    }
+                                                }
+                                                IconButton(onClick = {
+                                                    navigator.push(
+                                                        com.juko.app.feature.inbox.presentation.ChatScreen(
+                                                            conversationId = "chat_passenger_${p.name.filter { it.isLetterOrDigit() }}",
+                                                            participantName = p.name,
+                                                            routeInfo = "${p.boardingStop} → ${p.destination.ifBlank { ride.destination }}"
+                                                        )
+                                                    )
+                                                }) {
+                                                    Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(20.dp))
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
