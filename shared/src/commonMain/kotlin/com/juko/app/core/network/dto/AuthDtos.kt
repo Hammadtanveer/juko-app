@@ -114,15 +114,29 @@ data class VerifyOtpRequestDto(
 @Serializable
 data class OtpResponseDto(
     @SerialName("data") val data: OtpResponseDataDto? = null,
-    @SerialName("errors") val errors: JsonElement? = null
-)
+    @SerialName("errors") val errors: JsonElement? = null,
+    @SerialName("access_token") val accessTokenLegacy: String? = null,
+    @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
+    @SerialName("access") val accessLegacy: String? = null,
+    @SerialName("refresh") val refreshLegacy: String? = null
+) {
+    val accessToken: String? get() = data?.accessToken ?: accessLegacy ?: accessTokenLegacy
+    val refreshToken: String? get() = data?.refreshToken ?: refreshLegacy ?: refreshTokenLegacy
+}
 
 @Serializable
 data class OtpResponseDataDto(
     @SerialName("user") val user: LoginUserDataDto? = null,
     @SerialName("tokens") val tokens: AuthTokensDto? = null,
-    @SerialName("message") val message: String? = null
-)
+    @SerialName("message") val message: String? = null,
+    @SerialName("access_token") val accessTokenLegacy: String? = null,
+    @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
+    @SerialName("access") val accessLegacy: String? = null,
+    @SerialName("refresh") val refreshLegacy: String? = null
+) {
+    val accessToken: String? get() = tokens?.accessToken ?: accessLegacy ?: accessTokenLegacy
+    val refreshToken: String? get() = tokens?.refreshToken ?: refreshLegacy ?: refreshTokenLegacy
+}
 
 @Serializable
 data class ForgotPasswordRequestDto(

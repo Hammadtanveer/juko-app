@@ -56,8 +56,13 @@ class OtpScreen(
                                 val hasMain = navigator.items.any { it is MainContainerScreen }
                                 if (hasMain) {
                                     navigator.popUntil { it is MainContainerScreen }
+                                } else if (navigator.canPop) {
+                                    navigator.popUntilRoot()
                                 } else {
-                                    navigator.replaceAll(MainContainerScreen())
+                                    val parentPopped = navigator.parent?.pop() ?: false
+                                    if (!parentPopped) {
+                                        navigator.replaceAll(MainContainerScreen())
+                                    }
                                 }
                             }
                         }
@@ -65,7 +70,10 @@ class OtpScreen(
                     OtpSideEffect.NavigateBack -> {
                         val popped = if (navigator.canPop) navigator.pop() else false
                         if (!popped) {
-                            navigator.replaceAll(AuthScreen(initialTab = 0))
+                            val parentPopped = navigator.parent?.pop() ?: false
+                            if (!parentPopped) {
+                                navigator.replaceAll(AuthScreen(initialTab = 0))
+                            }
                         }
                     }
                     is OtpSideEffect.ShowError -> {
