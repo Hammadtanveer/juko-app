@@ -58,14 +58,19 @@ interface BookingRepository {
         seats: Int,
         isFrontSeat: Boolean = false,
         isWindowSeat: Boolean = false,
-        passengerName: String = "Alex Rivera",
+        passengerName: String = "Passenger",
         source: String? = null,
         destination: String? = null,
         pickupLatitude: Double? = null,
         pickupLongitude: Double? = null,
         destinationLatitude: Double? = null,
         destinationLongitude: Double? = null,
-        bookingType: Int = 1
+        bookingType: Int = 1,
+        driverName: String? = null,
+        driverAvatar: String? = null,
+        vehicleName: String? = null,
+        departureDate: String? = null,
+        departureTime: String? = null
     ): Result<CustomerBookingModel>
 
     /**

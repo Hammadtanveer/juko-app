@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -30,6 +31,7 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.*
 import com.juko.app.core.network.dto.RatingActionBy
+import com.juko.app.core.network.dto.formatIsoDisplayDateTime
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.inbox.presentation.ChatScreen
@@ -521,7 +523,7 @@ private fun PassengerBookingCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = spacing.sm)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.xs)
@@ -530,7 +532,9 @@ private fun PassengerBookingCard(
                         Text(
                             text = "${booking.boardingStop} → ${booking.destination}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Icon(
                             Icons.AutoMirrored.Outlined.ArrowForwardIos,
@@ -540,7 +544,7 @@ private fun PassengerBookingCard(
                         )
                     }
                     Text(
-                        text = booking.departureDate,
+                        text = formatIsoDisplayDateTime(booking.departureDate),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF737685)
                     )
@@ -562,6 +566,7 @@ private fun PassengerBookingCard(
                 }
 
                 Surface(
+                    modifier = Modifier.wrapContentWidth(),
                     color = statusBg,
                     shape = RoundedCornerShape(percent = 50)
                 ) {
@@ -570,7 +575,9 @@ private fun PassengerBookingCard(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = statusFg,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -688,9 +695,9 @@ private fun DriverPublishedCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = spacing.sm)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.xs)
@@ -699,17 +706,20 @@ private fun DriverPublishedCard(
                         Text(
                             text = "${ride.origin} → ${ride.destination}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Text(
-                        text = ride.dateTime,
+                        text = formatIsoDisplayDateTime(ride.dateTime),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFF737685)
                     )
                 }
 
                 Surface(
+                    modifier = Modifier.wrapContentWidth(),
                     color = if (isDraft) Color(0xFFDFE0E0) else primaryBlue,
                     shape = RoundedCornerShape(percent = 50)
                 ) {
@@ -718,7 +728,9 @@ private fun DriverPublishedCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isDraft) Color(0xFF616363) else Color.White,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -822,7 +834,7 @@ private fun HistorySection(
         "Completed" -> historyList.filter { it.status == "Completed" }
         "Cancelled" -> historyList.filter { it.status == "Cancelled" }
         else -> historyList
-    }
+    }.distinctBy { "${it.origin}_${it.destination}_${it.dateTime}_${it.userRole}_${it.status}" }
 
     LazyColumn(
         modifier = Modifier
@@ -915,9 +927,9 @@ private fun HistoryCardItem(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f).padding(end = spacing.sm)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing.xs)
@@ -926,13 +938,20 @@ private fun HistoryCardItem(
                         Text(
                             text = "${history.origin} → ${history.destination}",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(text = history.dateTime, style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                    Text(
+                        text = formatIsoDisplayDateTime(history.dateTime),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFF737685)
+                    )
                 }
 
                 Surface(
+                    modifier = Modifier.wrapContentWidth(),
                     color = if (isCancelled) Color(0xFFFFDAD6) else Color(0xFFE3FCEF),
                     shape = RoundedCornerShape(percent = 50)
                 ) {
@@ -941,7 +960,9 @@ private fun HistoryCardItem(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = if (isCancelled) Color(0xFFBA1A1A) else Color(0xFF006644),
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

@@ -48,8 +48,8 @@ data class PublishedRideModel(
     val filledSeats: Int = 0,
     val totalSeats: Int = 4,
     val pricePerSeat: Int = 450,
-    val vehicleName: String = "Swift Dzire",
-    val driverName: String = "Alex Rivera",
+    val vehicleName: String = "Car",
+    val driverName: String = "Driver",
     val driverAvatar: String? = null,
     val driverRating: Double = 4.8,
     val routeLocations: List<RouteLocation> = emptyList(),
@@ -58,7 +58,8 @@ data class PublishedRideModel(
     val isDriverVerified: Boolean = true,
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
-    val durationMinutes: Int = 120
+    val durationMinutes: Int = 120,
+    val frontSeatIsAvailable: Boolean = true
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
@@ -120,13 +121,14 @@ data class SearchRideItem(
     val driverRating: Double,
     val driverAvatar: String?,
     val seatsLeft: Int,
-    val vehicleName: String = "Swift Dzire",
-    val vehicleModel: String = "Swift Dzire",
-    val vehiclePlate: String = "DL 01 AB 1234",
+    val vehicleName: String = "Car",
+    val vehicleModel: String = "Car",
+    val vehiclePlate: String = "",
     val routeLocations: List<RouteLocation> = emptyList(),
     val initialSelectedStopIndex: Int = 0,
     val isDriverVerified: Boolean = true,
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
-    val durationMinutes: Int = 120
+    val durationMinutes: Int = 120,
+    val frontSeatIsAvailable: Boolean = true
 )

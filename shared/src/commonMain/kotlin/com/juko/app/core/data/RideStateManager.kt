@@ -16,13 +16,16 @@ object RideStateManager {
     private val _publishedRides = MutableStateFlow<List<PublishedRideModel>>(emptyList())
     val publishedRides: StateFlow<List<PublishedRideModel>> = _publishedRides.asStateFlow()
 
-    private val _customerBookings = MutableStateFlow(getInitialBookings())
+    private val _cancelledRideIds = MutableStateFlow<Set<String>>(emptySet())
+    val cancelledRideIds: StateFlow<Set<String>> = _cancelledRideIds.asStateFlow()
+
+    private val _customerBookings = MutableStateFlow<List<CustomerBookingModel>>(emptyList())
     val customerBookings: StateFlow<List<CustomerBookingModel>> = _customerBookings.asStateFlow()
 
-    private val _bookingRequests = MutableStateFlow(getInitialRequests())
+    private val _bookingRequests = MutableStateFlow<List<BookingRequestModel>>(emptyList())
     val bookingRequests: StateFlow<List<BookingRequestModel>> = _bookingRequests.asStateFlow()
 
-    private val _rideHistory = MutableStateFlow(getInitialHistory())
+    private val _rideHistory = MutableStateFlow<List<HistoryRideModel>>(emptyList())
     val rideHistory: StateFlow<List<HistoryRideModel>> = _rideHistory.asStateFlow()
 
     // Active sub-tab in MyRidesScreen (0: PUBLISH, 1: REQUEST/BOOKING, 2: HISTORY)
@@ -39,6 +42,7 @@ object RideStateManager {
      */
     fun reset() {
         _publishedRides.value = emptyList()
+        _cancelledRideIds.value = emptySet()
         _customerBookings.value = emptyList()
         _bookingRequests.value = emptyList()
         _rideHistory.value = emptyList()
@@ -101,7 +105,12 @@ object RideStateManager {
         seats: Int,
         isFrontSeat: Boolean = false,
         isWindowSeat: Boolean = false,
-        passengerName: String = "Alex Rivera"
+        passengerName: String = "Passenger",
+        driverName: String? = null,
+        driverAvatar: String? = null,
+        vehicleName: String? = null,
+        departureDate: String? = null,
+        departureTime: String? = null
     ): Result<CustomerBookingModel> {
         val ride = _publishedRides.value.find { it.id == rideId }
         val routeLocations = ride?.routeLocations ?: emptyList()
@@ -126,18 +135,32 @@ object RideStateManager {
 
         val newBookingId = "bk_${(1000..9999).random()}"
 
+        val resolvedDriverName = driverName?.ifBlank { null }
+            ?: ride?.driverName?.ifBlank { null }
+            ?: "Driver"
+        val resolvedDriverAvatar = driverAvatar ?: ride?.driverAvatar
+        val resolvedVehicleName = vehicleName?.ifBlank { null }
+            ?: ride?.vehicleName?.ifBlank { null }
+            ?: "Car"
+        val resolvedDepartureDate = departureDate?.ifBlank { null }
+            ?: ride?.departureDate?.ifBlank { null }
+            ?: "Today"
+        val resolvedDepartureTime = departureTime?.ifBlank { null }
+            ?: routeLocations.getOrNull(pickupStopIndex)?.estimatedTime.takeIf { !it.isNullOrBlank() }
+            ?: ride?.departureTime
+            ?: "08:00 AM"
+
         val booking = CustomerBookingModel(
             id = newBookingId,
             rideId = rideId,
             origin = ride?.origin ?: boardingLoc,
             boardingStop = boardingLoc,
             destination = destLoc,
-            departureDate = ride?.departureDate ?: "Today",
-            departureTime = routeLocations.getOrNull(pickupStopIndex)?.estimatedTime.takeIf { !it.isNullOrBlank() }
-                ?: ride?.departureTime ?: "08:00 AM",
-            driverName = ride?.driverName ?: "Alex Rivera",
-            driverAvatar = ride?.driverAvatar,
-            vehicleName = ride?.vehicleName ?: "Swift Dzire",
+            departureDate = resolvedDepartureDate,
+            departureTime = resolvedDepartureTime,
+            driverName = resolvedDriverName,
+            driverAvatar = resolvedDriverAvatar,
+            vehicleName = resolvedVehicleName,
             seatsBooked = seats,
             totalFare = totalFare,
             status = "Confirmed"
@@ -182,7 +205,7 @@ object RideStateManager {
         totalSeats: Int = 4,
         pricePerSeat: Int = 450,
         destinationPrices: Map<String, Int> = emptyMap(),
-        vehicleName: String = "Swift Dzire",
+        vehicleName: String = "Car",
         isDraft: Boolean = false,
         originLocation: PlaceLocation? = null,
         destinationLocation: PlaceLocation? = null,
@@ -242,9 +265,9 @@ object RideStateManager {
             totalSeats = totalSeats,
             pricePerSeat = pricePerSeat,
             vehicleName = vehicleName,
-            driverName = "Alex Rivera",
-            driverAvatar = null,
-            driverRating = 4.9,
+            driverName = com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "You" },
+            driverAvatar = com.juko.app.feature.profile.domain.DriverProfileManager.profileImage,
+            driverRating = 5.0,
             routeLocations = routeLocations,
             destinationPrices = destinationPrices,
             passengersList = emptyList()
@@ -272,13 +295,14 @@ object RideStateManager {
      * Sets or overwrites the entire list of published rides (e.g. from backend GET /v1/rides/list/).
      */
     fun setPublishedRides(rides: List<PublishedRideModel>) {
-        val active = rides.filter { it.status != "Cancelled" }
-        val cancelled = rides.filter { it.status == "Cancelled" }
+        val cancelledIds = _cancelledRideIds.value
+        val active = rides.filter { it.status != "Cancelled" && it.id !in cancelledIds }
+        val cancelled = rides.filter { it.status == "Cancelled" || it.id in cancelledIds }
         _publishedRides.value = active
         if (cancelled.isNotEmpty()) {
             val histList = cancelled.map { r ->
                 HistoryRideModel(
-                    id = "hist_${r.id}",
+                    id = "hist_ride_${r.id}",
                     origin = r.origin,
                     destination = r.destination,
                     dateTime = r.dateTime,
@@ -288,8 +312,13 @@ object RideStateManager {
                 )
             }
             _rideHistory.update { current ->
-                val existingIds = current.map { it.id }.toSet()
-                histList.filter { it.id !in existingIds } + current
+                val newIds = histList.map { it.id }.toSet()
+                val legacyIds = cancelled.map { "hist_${it.id}" }.toSet()
+                val remaining = current.filterNot { item ->
+                    item.id in newIds || item.id in legacyIds ||
+                    histList.any { nh -> nh.origin == item.origin && nh.destination == item.destination && nh.dateTime == item.dateTime && item.status == "Cancelled" }
+                }
+                histList + remaining
             }
         }
     }
@@ -354,8 +383,9 @@ object RideStateManager {
         }
 
         // Add cancelled record to history
+        val histId = "hist_booking_$bookingId"
         val hist = HistoryRideModel(
-            id = "hist_${(1000..9999).random()}",
+            id = histId,
             origin = booking.boardingStop,
             destination = booking.destination,
             dateTime = "${booking.departureDate}, ${booking.departureTime}",
@@ -363,7 +393,9 @@ object RideStateManager {
             status = "Cancelled",
             userRole = "PASSENGER"
         )
-        _rideHistory.update { listOf(hist) + it }
+        _rideHistory.update { current ->
+            listOf(hist) + current.filterNot { it.id == histId }
+        }
 
         return true
     }
@@ -448,19 +480,28 @@ object RideStateManager {
      * Delete or cancel a published ride.
      */
     fun deletePublishedRide(rideId: String): Boolean {
-        val ride = _publishedRides.value.find { it.id == rideId } ?: return false
+        _cancelledRideIds.update { it + rideId }
+        val ride = _publishedRides.value.find { it.id == rideId }
         _publishedRides.update { list -> list.filter { it.id != rideId } }
 
-        val hist = HistoryRideModel(
-            id = "hist_${(1000..9999).random()}",
-            origin = ride.origin,
-            destination = ride.destination,
-            dateTime = ride.dateTime,
-            price = ride.pricePerSeat,
-            status = "Cancelled",
-            userRole = "DRIVER"
-        )
-        _rideHistory.update { listOf(hist) + it }
+        if (ride != null) {
+            val histId = "hist_ride_$rideId"
+            val hist = HistoryRideModel(
+                id = histId,
+                origin = ride.origin,
+                destination = ride.destination,
+                dateTime = ride.dateTime,
+                price = ride.pricePerSeat,
+                status = "Cancelled",
+                userRole = "DRIVER"
+            )
+            _rideHistory.update { current ->
+                listOf(hist) + current.filterNot { item ->
+                    item.id == histId || item.id == "hist_$rideId" ||
+                    (item.origin == ride.origin && item.destination == ride.destination && item.dateTime == ride.dateTime && item.status == "Cancelled")
+                }
+            }
+        }
 
         return true
     }
@@ -559,59 +600,8 @@ object RideStateManager {
             isDriverVerified = this.isDriverVerified,
             departureDistanceKm = if (selectedStopIndex == 0) 0.4 else 1.2,
             arrivalDistanceKm = 0.5,
-            durationMinutes = durationMins
-        )
-    }
-
-    private fun getInitialBookings(): List<CustomerBookingModel> {
-        return listOf(
-            CustomerBookingModel(
-                id = "bk_1",
-                rideId = "pub_1",
-                origin = "Seohara",
-                boardingStop = "Chandpur",
-                destination = "Delhi",
-                departureDate = "Tomorrow",
-                departureTime = "09:15 AM",
-                driverName = "Rahul Sharma",
-                driverAvatar = "https://lh3.googleusercontent.com/aida-public/AB6AXuCKYEb47azE7KIsX7pIzB9mjz1RKlj_e8gPNrELvoNxr4a4ZbO81La7WXxWwGuBD-2oQWPHrwDuTRXv1G8uEuA-RFEFlIrMbuUqxPqEyND6lnxpPkr390ck8Lk66bqK1ziDQZwg5V9JSommvmFtM0wURjqHnMp9lErkm5-rTMsXV6xmevXkm-vngAc2TmsP1ntYMnk-QMM6UNewnh-dVrA9XA3G7Y1Td4TGZpheU9qWZsJ0O5IwK7ZU",
-                vehicleName = "Swift Dzire",
-                seatsBooked = 2,
-                totalFare = 740,
-                status = "Confirmed"
-            )
-        )
-    }
-
-    private fun getInitialRequests(): List<BookingRequestModel> {
-        return listOf(
-            BookingRequestModel(
-                id = "req_1",
-                rideId = "pub_1",
-                passengerName = "Sarah Jenkins",
-                rating = 4.8,
-                ridesCount = 12,
-                seatsRequested = 2,
-                distanceAway = "0.8 km",
-                pickupStation = "Chandpur Stop",
-                routeStops = listOf("Seohara", "Noorpur", "Chandpur", "Delhi"),
-                date = "Tomorrow",
-                timeSlot = "09:15 AM",
-                isWholeCar = false,
-                seatPreference = "Front Seat",
-                toEarn = 740,
-                fareBreakdown = "₹700 Fare + ₹40 Add-on",
-                timeAgo = "10 min ago",
-                avatarUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuCuDOzLNc6hwnmc3ku7wiUEVxN-jxlnftdYPPrV3wORA0UJGq68VyDCef6aZZA502iroF4IilCFiWoTaB2A4k0n7qziv0ciVr86CcR57yJjxTmoqayhtopywImSelng0h-iBy-R-gI0xBFp5Hc5CAL5HLBo_0wM6lQbpy5D_c62kPYzxRu-QW6JtYOlykVUPZznRwESBNY3dcQlktNzNNo7spqZ2crHGxy3TRCPi-r4bdN9FJ9bcaxq"
-            )
-        )
-    }
-
-    private fun getInitialHistory(): List<HistoryRideModel> {
-        return listOf(
-            HistoryRideModel("h1", "Seohara", "Delhi", "15 Aug, 08:00 AM", 450, "Completed", isReviewed = false, userRole = "PASSENGER"),
-            HistoryRideModel("h2", "Chandpur", "Delhi", "10 Aug, 09:15 AM", 370, "Completed", isReviewed = true, userSubmittedRating = 5, userRole = "PASSENGER", reviewComment = "Very smooth drive and on-time pickup!"),
-            HistoryRideModel("h3", "Delhi", "Agra", "02 Aug, 07:00 AM", 500, "Cancelled", isReviewed = false, userRole = "DRIVER")
+            durationMinutes = durationMins,
+            frontSeatIsAvailable = this.frontSeatIsAvailable
         )
     }
 }
