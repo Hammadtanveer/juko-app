@@ -17,6 +17,7 @@ import com.juko.app.core.network.dto.CustomerBookingDto
 import com.juko.app.core.network.dto.CustomerUpdateBookingInputDto
 import com.juko.app.core.network.dto.DriverRideBookingsApiResponseDto
 import com.juko.app.core.network.dto.DriverUpdateBookingInputDto
+import com.juko.app.core.network.dto.ListCustomerBookingsApiResponseDto
 import com.juko.app.core.network.dto.ListRatingResponseDto
 import com.juko.app.core.network.dto.RatingActionBy
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
@@ -66,10 +67,17 @@ class BookingRepositoryImpl(
         RideStateManager.selectRidesTab(tabIndex)
     }
 
-    override suspend fun getCustomerBookings(): List<CustomerBookingModel> {
+    override suspend fun getCustomerBookings(bookingStatus: List<Int>?): List<CustomerBookingModel> {
         return try {
             val token = tokenManager?.getAccessToken()
-            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/bookings/") {
+            val urlBuilder = StringBuilder("${appConfig.baseUrl}/v1/rides/bookings/list/")
+            if (!bookingStatus.isNullOrEmpty()) {
+                val queryParams = bookingStatus.joinToString("&") { "booking_status=$it" }
+                urlBuilder.append("?$queryParams")
+            }
+            val requestUrl = urlBuilder.toString()
+            JukoLogger.d("BookingAPI", "--> GET $requestUrl")
+            val response = httpClient.get(requestUrl) {
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
@@ -77,15 +85,22 @@ class BookingRepositoryImpl(
                     header("Authorization", "Bearer $token")
                 }
             }
+            val responseText = response.bodyAsText()
+            JukoLogger.response("BookingAPI", response.status.value, responseText)
+
             if (response.status.isSuccess()) {
-                val dtos: List<CustomerBookingDto> = response.body()
-                val domainList = dtos.map { it.toDomain() }
+                val apiResponse = json.decodeFromString<ListCustomerBookingsApiResponseDto>(responseText)
+                val domainList = apiResponse.data.map { dto ->
+                    val existing = RideStateManager.getBookingById(dto.id.toString())
+                    dto.toDomain(existingBooking = existing)
+                }
                 RideStateManager.setCustomerBookings(domainList)
                 domainList
             } else {
                 RideStateManager.customerBookings.value
             }
         } catch (e: Exception) {
+            JukoLogger.e("BookingAPI", "getCustomerBookings error: ${e.message}")
             RideStateManager.customerBookings.value
         }
     }
@@ -176,11 +191,23 @@ class BookingRepositoryImpl(
                 val apiResponse = json.decodeFromString<DriverRideBookingsApiResponseDto>(responseText)
                 val bookingDtos = apiResponse.data
                 val domainBookings = bookingDtos.map { it.toCustomerBookingModel(rideId) }
-                val passengerEntries = bookingDtos
-                    .filter { it.bookingStatus == 2 } // 2: Confirmed passengers
-                    .map { it.toPassengerEntry() }
+                val passengerEntries = bookingDtos.map { it.toPassengerEntry() }
 
                 RideStateManager.updateRidePassengers(rideId, passengerEntries)
+
+                // If autoAcceptBooking is enabled on this ride, automatically send accept requests to backend
+                val publishedRide = RideStateManager.publishedRides.value.find { it.id == rideId }
+                if (publishedRide?.autoAcceptBooking == true) {
+                    val pending = passengerEntries.filter { it.bookingStatus == 1 }
+                    pending.forEach { p ->
+                        try {
+                            acceptRequest(p.id)
+                        } catch (e: Exception) {
+                            JukoLogger.e("BookingAPI", "Auto acceptRequest error for ${p.id}: ${e.message}")
+                        }
+                    }
+                }
+
                 domainBookings
             } else {
                 val errorMsg = extractErrorMessage(responseText)

@@ -353,8 +353,14 @@ object RideStateManager {
         _publishedRides.update { list ->
             list.map { pub ->
                 if (pub.id == rideId) {
-                    val filled = passengers.sumOf { it.seats }.coerceAtMost(pub.totalSeats)
-                    pub.copy(passengersList = passengers, filledSeats = filled)
+                    val resolvedPassengers = if (pub.autoAcceptBooking) {
+                        passengers.map { p ->
+                            if (p.bookingStatus == 1) p.copy(status = "Confirmed", bookingStatus = 2) else p
+                        }
+                    } else passengers
+                    val confirmedFilled = resolvedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
+                    val filled = if (confirmedFilled > 0) confirmedFilled.coerceAtMost(pub.totalSeats) else pub.filledSeats
+                    pub.copy(passengersList = resolvedPassengers, filledSeats = filled)
                 } else pub
             }
         }
@@ -510,24 +516,20 @@ object RideStateManager {
      * Accept incoming passenger booking request.
      */
     fun acceptRequest(requestId: String): Boolean {
-        val req = _bookingRequests.value.find { it.id == requestId } ?: return false
         _bookingRequests.update { list -> list.filter { it.id != requestId } }
 
-        // Find matching published ride
+        // Update matching passenger entry in publishedRides if present
         _publishedRides.update { list ->
             list.map { pub ->
-                val matchesOrigin = req.routeStops.firstOrNull()?.let { pub.origin.contains(it, ignoreCase = true) } ?: false
-                if (matchesOrigin || pub.id == req.rideId) {
-                    val newPassenger = PassengerEntry(
-                        id = "p_${(1000..9999).random()}",
-                        name = req.passengerName,
-                        boardingStop = req.pickupStation,
-                        seats = req.seatsRequested,
-                        totalFare = req.toEarn
-                    )
+                val passenger = pub.passengersList.find { it.id == requestId }
+                if (passenger != null) {
+                    val updatedPassengers = pub.passengersList.map { p ->
+                        if (p.id == requestId) p.copy(status = "Confirmed", bookingStatus = 2) else p
+                    }
+                    val confirmedFilled = updatedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
                     pub.copy(
-                        filledSeats = (pub.filledSeats + req.seatsRequested).coerceAtMost(pub.totalSeats),
-                        passengersList = pub.passengersList + newPassenger
+                        passengersList = updatedPassengers,
+                        filledSeats = confirmedFilled.coerceAtMost(pub.totalSeats)
                     )
                 } else pub
             }
@@ -540,6 +542,23 @@ object RideStateManager {
      */
     fun rejectRequest(requestId: String): Boolean {
         _bookingRequests.update { list -> list.filter { it.id != requestId } }
+
+        // Update matching passenger entry in publishedRides if present
+        _publishedRides.update { list ->
+            list.map { pub ->
+                val passenger = pub.passengersList.find { it.id == requestId }
+                if (passenger != null) {
+                    val updatedPassengers = pub.passengersList.map { p ->
+                        if (p.id == requestId) p.copy(status = "Rejected", bookingStatus = 3) else p
+                    }
+                    val confirmedFilled = updatedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
+                    pub.copy(
+                        passengersList = updatedPassengers,
+                        filledSeats = confirmedFilled.coerceAtMost(pub.totalSeats)
+                    )
+                } else pub
+            }
+        }
         return true
     }
 

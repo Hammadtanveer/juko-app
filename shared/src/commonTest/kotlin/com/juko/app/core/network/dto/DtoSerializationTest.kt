@@ -702,5 +702,136 @@ class DtoSerializationTest {
         assertEquals("Near Platform 1", msg2.text)
         assertEquals(true, msg2.isFromMe) // From logged in user (10 != 42)
     }
+
+    @Test
+    fun listCustomerBookingsApiResponseDtoDeserializationWithBackendJson() {
+        val backendJson = """
+            {"data":[{"id":3,"source_point":{"latitude":28.838164,"longitude":78.242181},"destination_point":{"latitude":28.704059,"longitude":77.10249},"ride":{"id":24008,"driver":{"id":33,"name":"xyz","email":"xyz143@gmail.com","phone_number":"+919999996358","profile_image":"/media/profile_image/profile_1lclRBj.jpg"},"vehicle":{"id":32,"uuid":"07a54f4e-37b0-4b9d-8730-752c49bf10f4","plate_number":"UP20BK6788","seats_capacity":4,"name":"Toyota Camry","has_roof_rack":false,"driver":33},"source":"Chandpur","destination":"Dehli","start_time":"2026-10-16T20:00:00+05:30","end_time":"2026-10-16T23:28:00+05:30","price_per_seat":"250.00","available_seats":3,"allow_full_vehicle":true,"whole_car_price":"2500.00","auto_accept_booking":true,"status":2,"front_seat_is_available":true,"source_point":{"latitude":29.135516,"longitude":78.267548},"destination_point":{"latitude":28.704059,"longitude":77.10249},"additional_data":{"has_roof_rack":true}},"uuid":"c1bde366-7de7-4953-8fa1-110cad99ba1b","seats_booked":3,"booking_type":1,"seat_type":1,"source":"Gajraula","destination":"Dehli","total_amount":"900.00","booking_status":4,"reason":null,"payment_mode":1,"customer":27}],"errors":null,"next_page":null,"previous_page":null,"total":1}
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<ListCustomerBookingsApiResponseDto>(backendJson)
+        assertEquals(1, parsed.data.size)
+        val bookingItem = parsed.data[0]
+        assertEquals(3, bookingItem.id)
+        assertEquals("c1bde366-7de7-4953-8fa1-110cad99ba1b", bookingItem.uuid)
+        assertEquals("Gajraula", bookingItem.source)
+        assertEquals("Dehli", bookingItem.destination)
+        assertEquals("900.00", bookingItem.totalAmount)
+        assertEquals(4, bookingItem.bookingStatus)
+
+        val domain = bookingItem.toDomain()
+        assertEquals("3", domain.id)
+        assertEquals("24008", domain.rideId)
+        assertEquals("Gajraula", domain.origin)
+        assertEquals("Dehli", domain.destination)
+        assertEquals("xyz", domain.driverName)
+        assertTrue(domain.vehicleName.contains("Toyota Camry"))
+        assertTrue(domain.vehicleName.contains("UP20BK6788"))
+        assertEquals(3, domain.seatsBooked)
+        assertEquals(900, domain.totalFare)
+        assertEquals("Cancelled", domain.status)
+        assertEquals("BA1B", domain.boardingPin)
+        assertNotNull(domain.driverAvatar)
+        assertTrue(domain.driverAvatar.contains("profile_1lclRBj.jpg"))
+    }
+
+    @Test
+    fun driverRideBookingsApiResponseDtoDeserializationWithBackendJson() {
+        val backendJson = """
+            {
+                "data": [
+                    {
+                        "id": 2,
+                        "source_point": {
+                            "latitude": 29.057646,
+                            "longitude": 78.625687
+                        },
+                        "destination_point": {
+                            "latitude": 28.556143,
+                            "longitude": 77.099962
+                        },
+                        "customer": {
+                            "id": 35,
+                            "name": "faisal",
+                            "email": "faisalkhan82612@gmail.com",
+                            "phone_number": "+919045383489",
+                            "profile_image": "/media/profile_image/profile_GkgVNhP.jpg"
+                        },
+                        "uuid": "6013e5ff-e079-4001-b050-42d946dfabc9",
+                        "seats_booked": 1,
+                        "booking_type": 1,
+                        "seat_type": 1,
+                        "source": "Kanth",
+                        "destination": "Delhi",
+                        "total_amount": "550.00",
+                        "booking_status": 1,
+                        "reason": null,
+                        "payment_mode": 1,
+                        "ride": 24007
+                    },
+                    {
+                        "id": 1,
+                        "source_point": {
+                            "latitude": 29.057646,
+                            "longitude": 78.625687
+                        },
+                        "destination_point": {
+                            "latitude": 28.704059,
+                            "longitude": 77.10249
+                        },
+                        "customer": {
+                            "id": 33,
+                            "name": "xyz",
+                            "email": "xyz143@gmail.com",
+                            "phone_number": "+919999996358",
+                            "profile_image": "/media/profile_image/profile_1lclRBj.jpg"
+                        },
+                        "uuid": "9605f263-9257-4fd3-a394-dd1d7a9b7e55",
+                        "seats_booked": 1,
+                        "booking_type": 1,
+                        "seat_type": 2,
+                        "source": "Kanth",
+                        "destination": "Delhi",
+                        "total_amount": "530.00",
+                        "booking_status": 1,
+                        "reason": null,
+                        "payment_mode": 1,
+                        "ride": 24007
+                    }
+                ],
+                "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<DriverRideBookingsApiResponseDto>(backendJson)
+        assertEquals(2, parsed.data.size)
+
+        val item1 = parsed.data[0]
+        assertEquals(2, item1.id)
+        assertEquals("faisal", item1.customer?.name)
+        assertEquals("+919045383489", item1.customer?.phoneNumber)
+        assertEquals("550.00", item1.totalAmount)
+        assertEquals(1, item1.bookingStatus)
+
+        val passenger1 = item1.toPassengerEntry()
+        assertEquals("2", passenger1.id)
+        assertEquals("faisal", passenger1.name)
+        assertEquals("Kanth", passenger1.boardingStop)
+        assertEquals("Delhi", passenger1.destination)
+        assertEquals(1, passenger1.seats)
+        assertEquals(550, passenger1.totalFare)
+        assertEquals("+919045383489", passenger1.phone)
+        assertEquals(1, passenger1.bookingStatus)
+        assertEquals("Pending", passenger1.status)
+        assertNotNull(passenger1.avatar)
+        assertTrue(passenger1.avatar.contains("profile_GkgVNhP.jpg"))
+
+        val item2 = parsed.data[1]
+        val passenger2 = item2.toPassengerEntry()
+        assertEquals("1", passenger2.id)
+        assertEquals("xyz", passenger2.name)
+        assertEquals("+919999996358", passenger2.phone)
+        assertEquals(530, passenger2.totalFare)
+    }
 }
 

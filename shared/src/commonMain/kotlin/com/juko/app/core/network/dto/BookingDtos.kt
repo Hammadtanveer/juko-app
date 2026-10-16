@@ -1,5 +1,6 @@
 package com.juko.app.core.network.dto
 
+import com.juko.app.core.config.AppConfig
 import com.juko.app.core.model.CustomerBookingModel
 import com.juko.app.core.model.PassengerEntry
 import kotlinx.serialization.SerialName
@@ -88,6 +89,7 @@ data class BookingDriverDto(
     @SerialName("id") val id: Int = 0,
     @SerialName("name") val name: String = "",
     @SerialName("email") val email: String? = null,
+    @SerialName("phone_number") val phoneNumber: String? = null,
     @SerialName("profile_image") val profileImage: String? = null
 )
 
@@ -98,8 +100,9 @@ data class BookingVehicleDto(
     @SerialName("plate_number") val plateNumber: String? = null,
     @SerialName("seats_capacity") val seatsCapacity: Int? = null,
     @SerialName("name") val name: String? = null,
+    @SerialName("model") val model: String? = null,
     @SerialName("has_roof_rack") val hasRoofRack: Boolean? = null,
-    @SerialName("driver") val driver: Int? = null
+    @SerialName("driver") val driver: JsonElement? = null
 )
 
 @Serializable
@@ -118,9 +121,11 @@ data class BookingRideDetailDto(
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("whole_car_price") val wholeCarPrice: String? = null,
     @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean? = null,
+    @SerialName("status") val status: Int? = null,
+    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean? = null,
     @SerialName("source_point") val sourcePoint: BookingPointDto? = null,
     @SerialName("destination_point") val destinationPoint: BookingPointDto? = null,
-    @SerialName("additional_data") val additionalData: String? = null
+    @SerialName("additional_data") val additionalData: JsonElement? = null
 )
 
 /**
@@ -143,7 +148,7 @@ data class RetrieveBookingDetailOutputDto(
     @SerialName("booking_status") val bookingStatus: Int? = 1,
     @SerialName("reason") val reason: String? = null,
     @SerialName("payment_mode") val paymentMode: Int? = 1,
-    @SerialName("customer") val customer: Int? = null
+    @SerialName("customer") val customer: JsonElement? = null
 )
 
 /**
@@ -155,6 +160,18 @@ data class RetrieveBookingApiResponseDto(
     @SerialName("errors") val errors: JsonElement? = null
 )
 
+/**
+ * Top-level response wrapper for GET /v1/rides/bookings/list/
+ */
+@Serializable
+data class ListCustomerBookingsApiResponseDto(
+    @SerialName("data") val data: List<RetrieveBookingDetailOutputDto> = emptyList(),
+    @SerialName("errors") val errors: JsonElement? = null,
+    @SerialName("next_page") val nextPage: JsonElement? = null,
+    @SerialName("previous_page") val previousPage: JsonElement? = null,
+    @SerialName("total") val total: Int? = null
+)
+
 // --- Driver Ride Bookings Response Models (GET /v1/rides/{id}/driver/bookings/) ---
 
 @Serializable
@@ -162,6 +179,7 @@ data class BookingCustomerDto(
     @SerialName("id") val id: Int = 0,
     @SerialName("name") val name: String = "",
     @SerialName("email") val email: String? = null,
+    @SerialName("phone_number") val phoneNumber: String? = null,
     @SerialName("profile_image") val profileImage: String? = null
 )
 
@@ -188,7 +206,10 @@ data class DriverRideBookingItemDto(
 @Serializable
 data class DriverRideBookingsApiResponseDto(
     @SerialName("data") val data: List<DriverRideBookingItemDto> = emptyList(),
-    @SerialName("errors") val errors: JsonElement? = null
+    @SerialName("errors") val errors: JsonElement? = null,
+    @SerialName("next_page") val nextPage: JsonElement? = null,
+    @SerialName("previous_page") val previousPage: JsonElement? = null,
+    @SerialName("total") val total: Int? = null
 )
 
 fun Int?.toBookingStatusString(): String = when (this) {
@@ -240,8 +261,9 @@ fun RetrieveBookingDetailOutputDto.toDomain(
     val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "1234")
     val departureDisplay = formatIsoDisplayTime(ride?.startTime)
     val departureDateDisplay = formatIsoDisplayDate(ride?.startTime)
-    val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.plateNumber)
+    val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.model, ride?.vehicle?.plateNumber)
         .filter { it.isNotBlank() }
+        .distinct()
         .joinToString(" • ")
         .ifBlank { existingBooking?.vehicleName?.ifBlank { null } ?: "Car" }
 
@@ -249,8 +271,12 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         ?: existingBooking?.driverName?.ifBlank { null }
         ?: "Driver"
 
-    val resolvedDriverAvatar = ride?.driver?.profileImage
-        ?: existingBooking?.driverAvatar
+    val rawAvatar = ride?.driver?.profileImage ?: existingBooking?.driverAvatar
+    val resolvedDriverAvatar = when {
+        rawAvatar.isNullOrBlank() -> null
+        rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
+        else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
+    }
 
     return CustomerBookingModel(
         id = id.toString(),
@@ -297,14 +323,23 @@ fun DriverRideBookingItemDto.toPassengerEntry(): PassengerEntry {
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
         ?: 0
+    val rawAvatar = customer?.profileImage
+    val resolvedAvatar = when {
+        rawAvatar.isNullOrBlank() -> null
+        rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
+        else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
+    }
     return PassengerEntry(
         id = id.toString(),
         name = customer?.name?.ifBlank { "Passenger" } ?: "Passenger",
         boardingStop = source.ifBlank { "Pickup Stop" },
         seats = seatsBooked,
         totalFare = fareInt,
-        phone = customer?.email ?: "",
-        avatar = customer?.profileImage
+        phone = customer?.phoneNumber?.ifBlank { customer.email } ?: (customer?.email ?: ""),
+        avatar = resolvedAvatar,
+        status = bookingStatus.toBookingStatusString(),
+        bookingStatus = bookingStatus ?: 1,
+        destination = destination
     )
 }
 

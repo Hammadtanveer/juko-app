@@ -30,7 +30,10 @@ data class PassengerEntry(
     val seats: Int,
     val totalFare: Int = 0,
     val phone: String = "",
-    val avatar: String? = null
+    val avatar: String? = null,
+    val status: String = "Confirmed",
+    val bookingStatus: Int = 2,
+    val destination: String = ""
 )
 
 /**
@@ -59,7 +62,8 @@ data class PublishedRideModel(
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120,
-    val frontSeatIsAvailable: Boolean = true
+    val frontSeatIsAvailable: Boolean = true,
+    val autoAcceptBooking: Boolean = false
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
