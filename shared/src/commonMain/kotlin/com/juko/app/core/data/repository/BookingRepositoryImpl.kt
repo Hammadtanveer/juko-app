@@ -238,7 +238,8 @@ class BookingRepositoryImpl(
         driverAvatar: String?,
         vehicleName: String?,
         departureDate: String?,
-        departureTime: String?
+        departureTime: String?,
+        driverId: Int
     ): Result<CustomerBookingModel> {
         val numericRideId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
 
@@ -267,6 +268,7 @@ class BookingRepositoryImpl(
         val resolvedDepartureTime = departureTime?.ifBlank { null }
             ?: publishedRide?.departureTime?.ifBlank { null }
             ?: "08:00 AM"
+        val resolvedDriverId = if (driverId > 0) driverId else (publishedRide?.driverId ?: 0)
 
         // 2. Resolve coordinates (with places autocomplete fallback if coordinates not provided)
         val resolvedPickupCoords = if (pickupLatitude == null || pickupLongitude == null) {
@@ -331,7 +333,8 @@ class BookingRepositoryImpl(
                     departureTimeFallback = resolvedDepartureTime,
                     driverNameFallback = resolvedDriverName,
                     driverAvatarFallback = resolvedDriverAvatar,
-                    vehicleNameFallback = resolvedVehicleName
+                    vehicleNameFallback = resolvedVehicleName,
+                    driverIdFallback = resolvedDriverId
                 )
                 RideStateManager.addCustomerBooking(domainBooking)
 

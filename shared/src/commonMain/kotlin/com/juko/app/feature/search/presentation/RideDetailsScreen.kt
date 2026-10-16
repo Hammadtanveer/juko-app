@@ -211,7 +211,8 @@ data class RideDetailsScreen(
                                         driverAvatar = ride.driverAvatar,
                                         vehicleName = ride.vehicleName,
                                         departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
-                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime }
+                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime },
+                                        driverId = ride.driverId
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
@@ -351,7 +352,9 @@ data class RideDetailsScreen(
                                                     role = ProfileRole.DRIVER,
                                                     rating = ride.driverRating,
                                                     vehicleModel = ride.vehicleModel,
-                                                    vehiclePlate = ride.vehiclePlate
+                                                    vehiclePlate = ride.vehiclePlate,
+                                                    userId = ride.driverId,
+                                                    rideId = ride.id.toIntOrNull() ?: 0
                                                 )
                                             )
                                         },
@@ -389,12 +392,16 @@ data class RideDetailsScreen(
                                             showAuthRequiredDialog = true
                                             return@OutlinedButton
                                         }
+                                        val parsedRideId = ride.id.toIntOrNull() ?: 0
                                         navigator.push(
                                             ChatScreen(
-                                                conversationId = "chat_${ride.id}",
+                                                conversationId = "chat_${parsedRideId}_${ride.driverId}",
                                                 participantName = ride.driverName,
                                                 participantAvatar = ride.driverAvatar,
-                                                routeInfo = "${selectedPickupLocation.name} → ${destinationLocation.name}"
+                                                routeInfo = "${selectedPickupLocation.name} → ${destinationLocation.name}",
+                                                participantRole = ProfileRole.DRIVER,
+                                                rideId = parsedRideId,
+                                                receiverId = ride.driverId
                                             )
                                         )
                                     },

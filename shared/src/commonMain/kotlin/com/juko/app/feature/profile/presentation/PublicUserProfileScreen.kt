@@ -50,7 +50,9 @@ data class PublicUserProfileScreen(
     val vehiclePlate: String? = null,
     val boardingStop: String? = null,
     val seatsBooked: Int? = null,
-    val isOwnProfile: Boolean = false
+    val isOwnProfile: Boolean = false,
+    val userId: Int = 0,
+    val rideId: Int = 0
 ) : Screen {
 
     @Composable
@@ -145,14 +147,17 @@ data class PublicUserProfileScreen(
                             JukoButton(
                                 text = "Chat with ${userName.split(" ").firstOrNull() ?: userName}",
                                 onClick = {
-                                    val convId = "chat_${userName.lowercase().replace(" ", "_")}"
+                                    val convId = if (rideId > 0 && userId > 0) "chat_${rideId}_${userId}" else "chat_${userName.lowercase().replace(" ", "_")}"
                                     val routeText = if (boardingStop != null) "Boarding at $boardingStop" else "Trip Discussion"
                                     navigator.push(
                                         ChatScreen(
                                             conversationId = convId,
                                             participantName = userName,
                                             participantAvatar = userAvatar,
-                                            routeInfo = routeText
+                                            routeInfo = routeText,
+                                            participantRole = role,
+                                            rideId = rideId,
+                                            receiverId = userId
                                         )
                                     )
                                 },

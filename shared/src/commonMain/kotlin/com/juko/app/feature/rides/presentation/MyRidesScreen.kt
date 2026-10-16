@@ -289,12 +289,16 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             navigator.push(BookedRideDetailScreen(booking.id))
                                         },
                                         onChat = {
+                                            val parsedRideId = booking.rideId.toIntOrNull() ?: 0
                                             navigator.push(
                                                 ChatScreen(
-                                                    conversationId = "chat_${booking.id}",
+                                                    conversationId = "chat_${parsedRideId}_${booking.driverId}",
                                                     participantName = booking.driverName,
                                                     participantAvatar = booking.driverAvatar,
-                                                    routeInfo = "${booking.boardingStop} → ${booking.destination}"
+                                                    routeInfo = "${booking.boardingStop} → ${booking.destination}",
+                                                    participantRole = ProfileRole.DRIVER,
+                                                    rideId = parsedRideId,
+                                                    receiverId = booking.driverId
                                                 )
                                             )
                                         },
@@ -310,7 +314,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                                     userName = booking.driverName,
                                                     userAvatar = booking.driverAvatar,
                                                     role = ProfileRole.DRIVER,
-                                                    vehicleModel = booking.vehicleName
+                                                    vehicleModel = booking.vehicleName,
+                                                    userId = booking.driverId,
+                                                    rideId = booking.rideId.toIntOrNull() ?: 0
                                                 )
                                             )
                                         }
@@ -336,29 +342,37 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
         // View Passengers Bottom Sheet
         if (selectedRideForPassengers != null) {
+            val currentPublishedRide = selectedRideForPassengers!!
             ViewPassengersDialog(
-                ride = selectedRideForPassengers!!,
+                ride = currentPublishedRide,
                 onDismiss = { selectedRideForPassengers = null },
-                onChatPassenger = { passengerName ->
+                onChatPassenger = { passenger ->
                     selectedRideForPassengers = null
+                    val targetRideId = if (passenger.rideId > 0) passenger.rideId else (currentPublishedRide.id.toIntOrNull() ?: 0)
                     navigator.push(
                         ChatScreen(
-                            conversationId = "chat_pass_$passengerName",
-                            participantName = passengerName,
-                            participantAvatar = null,
-                            routeInfo = "Confirmed passenger on your ride"
+                            conversationId = "chat_${targetRideId}_${passenger.customerId}",
+                            participantName = passenger.name,
+                            participantAvatar = passenger.avatar,
+                            routeInfo = "${passenger.boardingStop} → ${passenger.destination.ifBlank { currentPublishedRide.destination }}",
+                            participantRole = ProfileRole.PASSENGER,
+                            rideId = targetRideId,
+                            receiverId = passenger.customerId
                         )
                     )
                 },
                 onViewPassengerProfile = { passenger ->
                     selectedRideForPassengers = null
+                    val targetRideId = if (passenger.rideId > 0) passenger.rideId else (currentPublishedRide.id.toIntOrNull() ?: 0)
                     navigator.push(
                         PublicUserProfileScreen(
                             userName = passenger.name,
                             userAvatar = passenger.avatar,
                             role = ProfileRole.PASSENGER,
                             boardingStop = passenger.boardingStop,
-                            seatsBooked = passenger.seats
+                            seatsBooked = passenger.seats,
+                            userId = passenger.customerId,
+                            rideId = targetRideId
                         )
                     )
                 }
@@ -1149,7 +1163,7 @@ private fun BookingRequestCard(
 private fun ViewPassengersDialog(
     ride: PublishedRideModel,
     onDismiss: () -> Unit,
-    onChatPassenger: (String) -> Unit,
+    onChatPassenger: (PassengerEntry) -> Unit,
     onViewPassengerProfile: (PassengerEntry) -> Unit = {}
 ) {
     val primaryBlue = Color(0xFF0052CC)
@@ -1242,17 +1256,28 @@ private fun ViewPassengersDialog(
                                         }
                                     }
 
-                                    Surface(
-                                        color = Color(0xFFFEF3C7),
-                                        shape = RoundedCornerShape(percent = 50)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(
-                                            text = "REQUESTED",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFB45309)
-                                        )
+                                        Surface(
+                                            color = Color(0xFFFEF3C7),
+                                            shape = RoundedCornerShape(percent = 50)
+                                        ) {
+                                            Text(
+                                                text = "REQUESTED",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB45309)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onChatPassenger(p) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
 
@@ -1378,7 +1403,7 @@ private fun ViewPassengersDialog(
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onChatPassenger(p.name) }) {
+                                IconButton(onClick = { onChatPassenger(p) }) {
                                     Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(20.dp))
                                 }
                             }

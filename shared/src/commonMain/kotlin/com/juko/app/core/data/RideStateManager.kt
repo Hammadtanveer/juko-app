@@ -163,7 +163,8 @@ object RideStateManager {
             vehicleName = resolvedVehicleName,
             seatsBooked = seats,
             totalFare = totalFare,
-            status = "Confirmed"
+            status = "Confirmed",
+            driverId = ride?.driverId ?: 0
         )
 
         // Update driver's published ride

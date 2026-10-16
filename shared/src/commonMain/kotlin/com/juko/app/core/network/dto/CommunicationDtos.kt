@@ -1,12 +1,47 @@
 package com.juko.app.core.network.dto
 
+import com.juko.app.core.config.AppConfig
 import com.juko.app.feature.inbox.presentation.ChatMessage
 import com.juko.app.feature.inbox.presentation.ConversationItem
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.intOrNull
+
+/**
+ * Lenient deserializer that reads numbers, numeric strings, or nested objects with "id" into an Int.
+ */
+object LenientIntSerializer : KSerializer<Int> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientInt", PrimitiveKind.INT)
+
+    override fun serialize(encoder: Encoder, value: Int) {
+        encoder.encodeInt(value)
+    }
+
+    override fun deserialize(decoder: Decoder): Int {
+        return if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            when (element) {
+                is JsonPrimitive -> element.intOrNull ?: element.content.toIntOrNull() ?: 0
+                is JsonObject -> (element["id"] as? JsonPrimitive)?.intOrNull ?: (element["id"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                else -> 0
+            }
+        } else {
+            decoder.decodeInt()
+        }
+    }
+}
 
 @Serializable
 data class ConversationDto(
@@ -127,11 +162,17 @@ fun InboxOutputDto.toConversationItem(): ConversationItem {
     val routeStr = "$src → $dest"
     val userName = user?.name?.takeIf { it.isNotBlank() } ?: if ((user?.id ?: 0) > 0) "User #${user?.id}" else "Chat Partner"
     val timeAgoStr = formatIsoTimeAgo(dateCreated)
+    val rawAvatar = user?.profileImage?.takeIf { it.isNotBlank() }
+    val resolvedAvatar = when {
+        rawAvatar.isNullOrBlank() -> null
+        rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
+        else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
+    }
 
     return ConversationItem(
         id = id.toString(),
         participantName = userName,
-        avatarUrl = user?.profileImage?.takeIf { it.isNotBlank() },
+        avatarUrl = resolvedAvatar,
         route = routeStr,
         lastMessage = text,
         timeAgo = timeAgoStr,
@@ -158,8 +199,11 @@ data class CreateMessageInputDto(
 @Serializable
 data class CreateMessageOutputDto(
     @SerialName("id") val id: Int = 0,
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("ride") val ride: Int = 0,
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("sender") val sender: Int = 0,
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("receiver") val receiver: Int = 0,
     @SerialName("text") val text: String = "",
     @SerialName("is_read") val isRead: Boolean = false,
@@ -194,8 +238,11 @@ fun CreateMessageOutputDto.toChatMessage(isFromMe: Boolean = true): ChatMessage 
 @Serializable
 data class ChatHistoryOutputDto(
     @SerialName("id") val id: Int = 0,
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("ride") val ride: Int = 0,
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("sender") val sender: Int = 0,
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("receiver") val receiver: Int = 0,
     @SerialName("text") val text: String = "",
     @SerialName("is_read") val isRead: Boolean = false,

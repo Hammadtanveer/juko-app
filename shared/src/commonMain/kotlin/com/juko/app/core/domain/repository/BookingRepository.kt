@@ -70,7 +70,8 @@ interface BookingRepository {
         driverAvatar: String? = null,
         vehicleName: String? = null,
         departureDate: String? = null,
-        departureTime: String? = null
+        departureTime: String? = null,
+        driverId: Int = 0
     ): Result<CustomerBookingModel>
 
     /**
