@@ -69,7 +69,8 @@ data class RideDto(
     @SerialName("departure_distance_km") val departureDistanceKm: Double = 0.5,
     @SerialName("arrival_distance_km") val arrivalDistanceKm: Double = 0.5,
     @SerialName("duration_minutes") val durationMinutes: Int = 120,
-    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true
+    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true,
+    @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false
 )
 
 /**
@@ -241,7 +242,8 @@ fun RideDto.toPublishedRideModel(): PublishedRideModel = PublishedRideModel(
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
-    frontSeatIsAvailable = frontSeatIsAvailable
+    frontSeatIsAvailable = frontSeatIsAvailable,
+    autoAcceptBooking = autoAcceptBooking
 )
 
 fun PublishedRideModel.toDto(): RideDto = RideDto(
@@ -267,7 +269,8 @@ fun PublishedRideModel.toDto(): RideDto = RideDto(
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
-    frontSeatIsAvailable = frontSeatIsAvailable
+    frontSeatIsAvailable = frontSeatIsAvailable,
+    autoAcceptBooking = autoAcceptBooking
 )
 
 // Mappings: RideDto -> SearchRideItem
@@ -634,7 +637,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
-        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true
+        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true,
+        autoAcceptBooking = autoAcceptBooking
     )
 }
 

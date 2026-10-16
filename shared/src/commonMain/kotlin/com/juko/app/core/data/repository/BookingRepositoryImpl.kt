@@ -194,6 +194,20 @@ class BookingRepositoryImpl(
                 val passengerEntries = bookingDtos.map { it.toPassengerEntry() }
 
                 RideStateManager.updateRidePassengers(rideId, passengerEntries)
+
+                // If autoAcceptBooking is enabled on this ride, automatically send accept requests to backend
+                val publishedRide = RideStateManager.publishedRides.value.find { it.id == rideId }
+                if (publishedRide?.autoAcceptBooking == true) {
+                    val pending = passengerEntries.filter { it.bookingStatus == 1 }
+                    pending.forEach { p ->
+                        try {
+                            acceptRequest(p.id)
+                        } catch (e: Exception) {
+                            JukoLogger.e("BookingAPI", "Auto acceptRequest error for ${p.id}: ${e.message}")
+                        }
+                    }
+                }
+
                 domainBookings
             } else {
                 val errorMsg = extractErrorMessage(responseText)

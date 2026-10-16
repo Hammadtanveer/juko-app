@@ -1164,11 +1164,21 @@ private fun ViewPassengersDialog(
     LaunchedEffect(ride.id) {
         isLoading = true
         bookingRepository.getDriverRideBookings(ride.id)
+        if (liveRide.autoAcceptBooking) {
+            liveRide.passengersList.filter { it.bookingStatus == 1 }.forEach { p ->
+                bookingRepository.acceptRequest(p.id)
+            }
+        }
         isLoading = false
     }
 
-    val pendingRequests = liveRide.passengersList.filter { it.bookingStatus == 1 }
-    val confirmedPassengers = liveRide.passengersList.filter { it.bookingStatus == 2 }
+    val isAutoAccept = liveRide.autoAcceptBooking
+    val pendingRequests = if (isAutoAccept) emptyList() else liveRide.passengersList.filter { it.bookingStatus == 1 }
+    val confirmedPassengers = if (isAutoAccept) {
+        liveRide.passengersList.filter { it.bookingStatus in listOf(1, 2) }
+    } else {
+        liveRide.passengersList.filter { it.bookingStatus == 2 }
+    }
     val otherBookings = liveRide.passengersList.filter { it.bookingStatus != 1 && it.bookingStatus != 2 }
 
     AlertDialog(
@@ -1181,7 +1191,7 @@ private fun ViewPassengersDialog(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Outlined.Group, contentDescription = null, tint = primaryBlue, modifier = Modifier.size(24.dp))
-                    Text("Passengers & Requests", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text(if (isAutoAccept) "Passengers" else "Passengers & Requests", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 }
                 if (isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = primaryBlue)
@@ -1193,7 +1203,7 @@ private fun ViewPassengersDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Section 1: Ride Requests / Pending
+                // Section 1: Ride Requests / Pending (Only shown when auto-accept is OFF)
                 if (pendingRequests.isNotEmpty()) {
                     item {
                         Text(
@@ -1208,8 +1218,9 @@ private fun ViewPassengersDialog(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                            color = Color.White,
+                            shadowElevation = 1.dp,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(
@@ -1324,10 +1335,12 @@ private fun ViewPassengersDialog(
                                 .fillMaxWidth()
                                 .clickable { onViewPassengerProfile(p) },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF1F5FE)
+                            color = Color.White,
+                            shadowElevation = 1.dp,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Row(
-                                modifier = Modifier.padding(10.dp),
+                                modifier = Modifier.padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -1338,7 +1351,21 @@ private fun ViewPassengersDialog(
                                 ) {
                                     JukoAvatar(imageUrl = p.avatar, initials = p.name.take(2), size = 42.dp)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(text = p.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(text = p.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                            Surface(
+                                                color = Color(0xFFE6F4EA),
+                                                shape = RoundedCornerShape(percent = 50)
+                                            ) {
+                                                Text(
+                                                    text = "CONFIRMED",
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF137333)
+                                                )
+                                            }
+                                        }
                                         Text(
                                             text = "${p.boardingStop} → ${p.destination.ifBlank { liveRide.destination }}",
                                             style = MaterialTheme.typography.bodySmall,
@@ -1374,7 +1401,8 @@ private fun ViewPassengersDialog(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF9FAFB)
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),

@@ -380,8 +380,25 @@ class PublishedRideDetailScreen(
                     }
 
                     // Passengers & Ride Requests Card
-                    val pendingRequests = ride.passengersList.filter { it.bookingStatus == 1 }
-                    val confirmedPassengers = ride.passengersList.filter { it.bookingStatus == 2 }
+                    val isAutoAccept = ride.autoAcceptBooking
+                    val pendingRequests = if (isAutoAccept) emptyList() else ride.passengersList.filter { it.bookingStatus == 1 }
+                    val confirmedPassengers = if (isAutoAccept) {
+                        ride.passengersList.filter { it.bookingStatus in listOf(1, 2) }
+                    } else {
+                        ride.passengersList.filter { it.bookingStatus == 2 }
+                    }
+
+                    LaunchedEffect(ride.id, isAutoAccept, ride.passengersList) {
+                        if (isAutoAccept) {
+                            val toAccept = ride.passengersList.filter { it.bookingStatus == 1 }
+                            if (toAccept.isNotEmpty()) {
+                                toAccept.forEach { p ->
+                                    bookingRepository.acceptRequest(p.id)
+                                }
+                                bookingRepository.getDriverRideBookings(rideId)
+                            }
+                        }
+                    }
 
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -396,7 +413,7 @@ class PublishedRideDetailScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Passengers & Requests", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(if (isAutoAccept) "Passengers" else "Passengers & Requests", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text("${ride.passengersList.size} Total", style = MaterialTheme.typography.labelSmall, color = primaryBlue, fontWeight = FontWeight.Bold)
                             }
 
@@ -407,14 +424,15 @@ class PublishedRideDetailScreen(
                                     color = Color(0xFF737685)
                                 )
                             } else {
+                                // Pending Requests (Only displayed if auto-accept is OFF)
                                 if (pendingRequests.isNotEmpty()) {
                                     Text("RIDE REQUESTS (${pendingRequests.size})", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                                     pendingRequests.forEach { p ->
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Color(0xFFFFFBEB),
-                                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                                         ) {
                                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Row(
@@ -492,7 +510,8 @@ class PublishedRideDetailScreen(
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Color(0xFFF1F5FE)
+                                            color = Color.White,
+                                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(10.dp),
@@ -506,7 +525,21 @@ class PublishedRideDetailScreen(
                                                 ) {
                                                     JukoAvatar(imageUrl = p.avatar, initials = p.name.take(2), size = 38.dp)
                                                     Column {
-                                                        Text(text = p.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                            Text(text = p.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                                            Surface(
+                                                                color = Color(0xFFE6F4EA),
+                                                                shape = RoundedCornerShape(percent = 50)
+                                                            ) {
+                                                                Text(
+                                                                    text = "CONFIRMED",
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = Color(0xFF137333)
+                                                                )
+                                                            }
+                                                        }
                                                         Text("${p.boardingStop} → ${p.destination.ifBlank { ride.destination }}", style = MaterialTheme.typography.bodySmall, color = primaryBlue)
                                                         Text("${p.seats} seat(s) • ₹${p.totalFare}${if (p.phone.isNotBlank()) " • ${p.phone}" else ""}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
                                                     }

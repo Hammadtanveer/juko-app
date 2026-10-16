@@ -353,9 +353,14 @@ object RideStateManager {
         _publishedRides.update { list ->
             list.map { pub ->
                 if (pub.id == rideId) {
-                    val confirmedFilled = passengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
+                    val resolvedPassengers = if (pub.autoAcceptBooking) {
+                        passengers.map { p ->
+                            if (p.bookingStatus == 1) p.copy(status = "Confirmed", bookingStatus = 2) else p
+                        }
+                    } else passengers
+                    val confirmedFilled = resolvedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
                     val filled = if (confirmedFilled > 0) confirmedFilled.coerceAtMost(pub.totalSeats) else pub.filledSeats
-                    pub.copy(passengersList = passengers, filledSeats = filled)
+                    pub.copy(passengersList = resolvedPassengers, filledSeats = filled)
                 } else pub
             }
         }

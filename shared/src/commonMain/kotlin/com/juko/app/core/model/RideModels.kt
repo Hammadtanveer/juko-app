@@ -62,7 +62,8 @@ data class PublishedRideModel(
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120,
-    val frontSeatIsAvailable: Boolean = true
+    val frontSeatIsAvailable: Boolean = true,
+    val autoAcceptBooking: Boolean = false
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
