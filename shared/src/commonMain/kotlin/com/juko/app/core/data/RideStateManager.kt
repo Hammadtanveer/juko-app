@@ -25,7 +25,7 @@ object RideStateManager {
     private val _rideHistory = MutableStateFlow(getInitialHistory())
     val rideHistory: StateFlow<List<HistoryRideModel>> = _rideHistory.asStateFlow()
 
-    // Active sub-tab in MyRidesScreen (0: PUBLISH, 1: BOOKING, 2: HISTORY)
+    // Active sub-tab in MyRidesScreen (0: PUBLISH, 1: REQUEST/BOOKING, 2: HISTORY)
     private val _selectedRidesTab = MutableStateFlow(0)
     val selectedRidesTab: StateFlow<Int> = _selectedRidesTab.asStateFlow()
 
@@ -272,11 +272,30 @@ object RideStateManager {
      * Sets or overwrites the entire list of published rides (e.g. from backend GET /v1/rides/list/).
      */
     fun setPublishedRides(rides: List<PublishedRideModel>) {
-        _publishedRides.value = rides
+        val active = rides.filter { it.status != "Cancelled" }
+        val cancelled = rides.filter { it.status == "Cancelled" }
+        _publishedRides.value = active
+        if (cancelled.isNotEmpty()) {
+            val histList = cancelled.map { r ->
+                HistoryRideModel(
+                    id = "hist_${r.id}",
+                    origin = r.origin,
+                    destination = r.destination,
+                    dateTime = r.dateTime,
+                    price = r.pricePerSeat,
+                    status = "Cancelled",
+                    userRole = "DRIVER"
+                )
+            }
+            _rideHistory.update { current ->
+                val existingIds = current.map { it.id }.toSet()
+                histList.filter { it.id !in existingIds } + current
+            }
+        }
     }
 
     /**
-     * Sets or overwrites the entire list of customer bookings (e.g. from backend GET /v1/rides/bookings/).
+     * Sets or overwrites the entire list of customer bookings.
      */
     fun setCustomerBookings(bookings: List<CustomerBookingModel>) {
         _customerBookings.value = bookings

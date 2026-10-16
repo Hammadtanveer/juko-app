@@ -461,6 +461,7 @@ data class CreateRideDetailOutputDto(
     @SerialName("total_offer_seats") val totalOfferSeats: Int? = null,
     @SerialName("seats_booked") val seatsBooked: Int? = null,
     @SerialName("passenger_count") val passengerCount: Int? = null,
+    @SerialName("status") val status: Int? = null,
     @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
     @SerialName("stops") val stops: List<RideStopResponseDto> = emptyList()
 )
@@ -498,6 +499,10 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
 
     val bookedSeats = seatsBooked ?: 0
     val totalSeatsCalculated = totalOfferSeats ?: (availableSeats + bookedSeats)
+    val rideStatus = when (status) {
+        5 -> "Cancelled"
+        else -> "Active"
+    }
 
     return PublishedRideModel(
         id = id.toString(),
@@ -507,7 +512,7 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         dateTime = startTime ?: "",
         departureTime = departureDisplay.ifBlank { "08:00 AM" },
         departureDate = "Today",
-        status = "Active",
+        status = rideStatus,
         filledSeats = bookedSeats,
         totalSeats = if (totalSeatsCalculated > 0) totalSeatsCalculated else availableSeats,
         pricePerSeat = priceInt,
@@ -530,8 +535,17 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
 // -------------------------------------------------------------
 
 /**
- * Request payload for PUT /v1/rides/{id}/update/
- * Aligned with UpdateRideDetailInput schema from Swagger
+ * Request payload for PUT /v1/rides/{id}/update/ when updating status only (e.g. cancellation with status=5).
+ * The backend enforces: "You cannot update ride details and status together."
+ */
+@Serializable
+data class UpdateRideStatusInputDto(
+    @SerialName("status") val status: Int
+)
+
+/**
+ * Request payload for PUT /v1/rides/{id}/update/ when updating ride details.
+ * Note: Status is omitted here because backend rejects updating details and status together.
  */
 @Serializable
 data class UpdateRideDetailInputDto(
@@ -548,6 +562,8 @@ data class UpdateRideDetailInputDto(
     @SerialName("pickup_longitude") val pickupLongitude: String,
     @SerialName("destination_latitude") val destinationLatitude: String,
     @SerialName("destination_longitude") val destinationLongitude: String,
-    @SerialName("status") val status: Int? = null
+    @SerialName("status") val status: Int? = null,
+    @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
+    @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList()
 )
 

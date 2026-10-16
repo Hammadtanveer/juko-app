@@ -239,8 +239,12 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                         onViewPassengers = { selectedRideForPassengers = ride },
                                         onDelete = {
                                             coroutineScope.launch {
-                                                rideRepository.deletePublishedRide(ride.id)
-                                                snackbarHostState.showSnackbar("Published ride removed")
+                                                val success = rideRepository.cancelPublishedRide(ride.id)
+                                                if (success) {
+                                                    snackbarHostState.showSnackbar("Ride cancelled")
+                                                } else {
+                                                    snackbarHostState.showSnackbar("Failed to cancel ride on server. Please try again.")
+                                                }
                                             }
                                         }
                                     )

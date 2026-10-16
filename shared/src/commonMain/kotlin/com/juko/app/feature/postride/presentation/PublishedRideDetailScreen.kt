@@ -143,11 +143,15 @@ class PublishedRideDetailScreen(
                             onClick = {
                                 if (ride != null) {
                                     coroutineScope.launch {
-                                        rideRepository.deletePublishedRide(ride.id)
-                                        snackbarHostState.showSnackbar("Ride cancelled")
-                                        bookingRepository.selectRidesTab(0)
-                                        tabNavigator.current = YourRidesTab
-                                        navigator.popUntilRoot()
+                                        val success = rideRepository.cancelPublishedRide(ride.id)
+                                        if (success) {
+                                            snackbarHostState.showSnackbar("Ride cancelled")
+                                            bookingRepository.selectRidesTab(0)
+                                            tabNavigator.current = YourRidesTab
+                                            navigator.popUntilRoot()
+                                        } else {
+                                            snackbarHostState.showSnackbar("Failed to cancel ride on server. Please try again.")
+                                        }
                                     }
                                 }
                             },

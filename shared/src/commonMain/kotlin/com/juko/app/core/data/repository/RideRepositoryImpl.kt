@@ -16,6 +16,7 @@ import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
 import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
+import com.juko.app.core.network.dto.UpdateRideStatusInputDto
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
@@ -330,13 +331,34 @@ class RideRepositoryImpl(
     }
 
     private fun parseToIsoDateTime(dateStr: String?, timeStr: String?, fallbackHourOffset: Int = 0): String {
+        val cleanDate = dateStr?.trim() ?: ""
+        if (cleanDate.contains("T")) {
+            val tParts = cleanDate.split("T")
+            val datePart = tParts[0]
+            val timePart = tParts.getOrNull(1)?.substringBefore("+")?.substringBefore("Z")
+            val ymdMatch = Regex("""^(\d{4})-(\d{1,2})-(\d{1,2})""").find(datePart)
+            val h = timePart?.substringBefore(":")?.toIntOrNull()
+            val m = timePart?.substringAfter(":")?.substringBefore(":")?.toIntOrNull()
+            if (ymdMatch != null && h != null && m != null) {
+                val year = ymdMatch.groupValues[1].toInt()
+                val month = ymdMatch.groupValues[2].toInt()
+                val day = ymdMatch.groupValues[3].toInt()
+                val finalH = (h + fallbackHourOffset) % 24
+                val yStr = year.toString().padStart(4, '0')
+                val mStr = month.toString().padStart(2, '0')
+                val dStr = day.toString().padStart(2, '0')
+                val hStr = finalH.toString().padStart(2, '0')
+                val minStr = m.toString().padStart(2, '0')
+                return "${yStr}-${mStr}-${dStr}T${hStr}:${minStr}:00Z"
+            }
+        }
+
         val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
         val today = now.date
         var year = today.year
         var month = today.monthNumber
         var day = today.dayOfMonth
 
-        val cleanDate = dateStr?.trim() ?: ""
         if (cleanDate.equals("Tomorrow", ignoreCase = true)) {
             val tomorrow = Clock.System.now().plus(kotlin.time.Duration.parse("24h")).toLocalDateTime(TimeZone.currentSystemDefault()).date
             year = tomorrow.year
@@ -398,7 +420,8 @@ class RideRepositoryImpl(
         departureTime: String?,
         totalSeats: Int?,
         pricePerSeat: Int?,
-        destinationPrices: Map<String, Int>?
+        destinationPrices: Map<String, Int>?,
+        status: Int?
     ): Boolean {
         val existingRide = RideStateManager.publishedRides.value.find { it.id == rideId }
 
@@ -407,7 +430,7 @@ class RideRepositoryImpl(
             departureDate, departureTime, totalSeats, pricePerSeat, destinationPrices
         )
 
-        val numericId = rideId.toIntOrNull()
+        val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
         if (numericId == null) {
             return updated
         }
@@ -433,11 +456,11 @@ class RideRepositoryImpl(
 
         // 2. Format start & end times
         val startIso = parseToIsoDateTime(
-            departureDate ?: existingRide?.departureDate ?: "Today",
+            departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
             departureTime ?: existingRide?.departureTime ?: "08:00 AM"
         )
         val endIso = parseToIsoDateTime(
-            departureDate ?: existingRide?.departureDate ?: "Today",
+            departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
             departureTime ?: existingRide?.departureTime ?: "08:00 AM",
             fallbackHourOffset = 2
         )
@@ -446,6 +469,31 @@ class RideRepositoryImpl(
         val safeDestination = destination ?: existingRide?.destination ?: ""
         val safeTotalSeats = totalSeats ?: existingRide?.totalSeats ?: 1
         val safePrice = (pricePerSeat ?: existingRide?.pricePerSeat ?: 100).toString()
+
+        val stopsList = intermediateStops?.mapIndexed { index, stopName ->
+            val loc = existingRide?.routeLocations?.find { it.name == stopName }
+            var sLat = loc?.latitude
+            var sLng = loc?.longitude
+            if (sLat == null || sLng == null) {
+                val res = placesService.resolveCoordinatesForPlace(stopName)
+                sLat = res?.first ?: (pLat ?: 28.6139)
+                sLng = res?.second ?: (pLng ?: 77.2090)
+            }
+            val pickupTime = parseToIsoDateTime(
+                departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
+                departureTime ?: existingRide?.departureTime ?: "08:00 AM",
+                fallbackHourOffset = (index + 1)
+            )
+            val stopPrice = destinationPrices?.get(stopName) ?: (pricePerSeat ?: existingRide?.pricePerSeat ?: 100)
+            CreateRideStopInputDto(
+                location = stopName,
+                latitude = formatCoordinate(sLat),
+                longitude = formatCoordinate(sLng),
+                sequence = index,
+                estimatedPickupTime = pickupTime,
+                pricePerSeat = stopPrice
+            )
+        } ?: emptyList()
 
         val requestDto = UpdateRideDetailInputDto(
             source = safeOrigin,
@@ -460,7 +508,10 @@ class RideRepositoryImpl(
             pickupLatitude = formatCoordinate(pLat ?: 28.6139),
             pickupLongitude = formatCoordinate(pLng ?: 77.2090),
             destinationLatitude = formatCoordinate(dLat ?: 28.5355),
-            destinationLongitude = formatCoordinate(dLng ?: 77.3910)
+            destinationLongitude = formatCoordinate(dLng ?: 77.3910),
+            status = null,
+            seatOptions = emptyList(),
+            stops = stopsList
         )
 
         JukoLogger.d("RideAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
@@ -470,6 +521,7 @@ class RideRepositoryImpl(
             contentType(ContentType.Application.Json)
             header("Product", "ride_sharing")
             header("X-Product", "ride_sharing")
+            header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
             val token = tokenManager?.getAccessToken()
             if (!token.isNullOrBlank()) {
                 header("Authorization", "Bearer $token")
@@ -498,50 +550,50 @@ class RideRepositoryImpl(
     }
 
     override suspend fun deletePublishedRide(rideId: String): Boolean {
-        val deleted = RideStateManager.deletePublishedRide(rideId)
+        return cancelPublishedRide(rideId)
+    }
+
+    override suspend fun cancelPublishedRide(rideId: String): Boolean {
         val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull()
         if (numericId != null) {
             try {
-                val token = tokenManager?.getAccessToken()
-                val primaryUrl = "${appConfig.baseUrl}/v1/rides/$numericId/delete/"
-                JukoLogger.d("RideAPI", "--> DELETE $primaryUrl")
+                // Backend requires status to be updated alone: "You cannot update ride details and status together."
+                val statusDto = UpdateRideStatusInputDto(status = 5) // Status 5 = CANCELLED
 
-                var response = httpClient.delete(primaryUrl) {
+                val updateUrl = "${appConfig.baseUrl}/v1/rides/$numericId/update/"
+                JukoLogger.d("RideAPI", "--> PUT $updateUrl (cancel ride via update API with status=5)")
+                JukoLogger.d("RideAPI", "Request: $statusDto")
+
+                val token = tokenManager?.getAccessToken()
+                val response = httpClient.put(updateUrl) {
+                    contentType(ContentType.Application.Json)
                     header("Product", "ride_sharing")
                     header("X-Product", "ride_sharing")
                     header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
                     if (!token.isNullOrBlank()) {
                         header("Authorization", "Bearer $token")
                     }
-                }
-                var statusCode = response.status.value
-                var responseText = response.bodyAsText()
-                JukoLogger.response("RideAPI", statusCode, responseText)
-
-                // Fallback to standard REST /v1/rides/$numericId/ if /delete/ returns 404
-                if (statusCode == 404) {
-                    val fallbackUrl = "${appConfig.baseUrl}/v1/rides/$numericId/"
-                    JukoLogger.d("RideAPI", "--> Fallback DELETE $fallbackUrl")
-                    response = httpClient.delete(fallbackUrl) {
-                        header("Product", "ride_sharing")
-                        header("X-Product", "ride_sharing")
-                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                        if (!token.isNullOrBlank()) {
-                            header("Authorization", "Bearer $token")
-                        }
-                    }
-                    statusCode = response.status.value
-                    responseText = response.bodyAsText()
-                    JukoLogger.response("RideAPI", statusCode, responseText)
+                    setBody(statusDto)
                 }
 
-                if (response.status.isSuccess() || statusCode in 200..204) {
+                val responseText = response.bodyAsText()
+                JukoLogger.response("RideAPI", response.status.value, responseText)
+
+                if (response.status.isSuccess()) {
+                    RideStateManager.deletePublishedRide(rideId)
                     return true
+                } else {
+                    val errorMsg = extractErrorMessage(responseText)
+                    JukoLogger.e("RideAPI", "cancelPublishedRide API error (${response.status.value}): $errorMsg")
+                    return false
                 }
             } catch (e: Exception) {
-                JukoLogger.e("RideAPI", "deletePublishedRide error: ${e.message}")
+                JukoLogger.e("RideAPI", "cancelPublishedRide error: ${e.message}")
+                return false
             }
         }
-        return deleted
+
+        // Local-only simulated ride
+        return RideStateManager.deletePublishedRide(rideId)
     }
 }
