@@ -25,7 +25,7 @@ interface BookingRepository {
     val rideHistory: StateFlow<List<HistoryRideModel>>
 
     /**
-     * Active sub-tab in MyRidesScreen (0: PUBLISH, 1: REQUEST/BOOKING, 2: HISTORY).
+     * Active sub-tab in MyRidesScreen (0: PUBLISH, 1: BOOKING, 2: HISTORY).
      */
     val selectedRidesTab: StateFlow<Int>
 

@@ -40,7 +40,7 @@ import org.koin.compose.koinInject
 /**
  * Dedicated Ride Details Screen for Confirmed Passenger Bookings.
  * Opened when a passenger clicks on a ride route (e.g., "Chandpur -> Delhi")
- * in Your Rides -> REQUEST / BOOKING tab.
+ * in Your Rides -> BOOKING tab.
  */
 data class BookedRideDetailScreen(
     val bookingId: String
