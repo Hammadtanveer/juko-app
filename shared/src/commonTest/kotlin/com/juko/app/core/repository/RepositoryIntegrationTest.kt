@@ -781,6 +781,98 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun bookingRepositoryFetchesCustomerBookingsFromRemoteList() = runTest {
+        var remoteListCalled = false
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/bookings/list/") {
+                remoteListCalled = true
+                assertEquals(HttpMethod.Get, request.method)
+                assertEquals("ride_sharing", request.headers["Product"])
+                assertEquals("ride_sharing", request.headers["X-Product"])
+                assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+                respond(
+                    content = """
+                        {
+                          "data": [
+                            {
+                              "id": 401,
+                              "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                              "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                              "customer": {
+                                "id": 10,
+                                "name": "Hammad",
+                                "email": "hammad@example.com",
+                                "profile_image": null
+                              },
+                              "ride": {
+                                "id": 99,
+                                "driver": {
+                                  "id": 5,
+                                  "name": "Hammad Khan",
+                                  "email": "hammad.driver@example.com",
+                                  "profile_image": "https://example.com/hammad.png"
+                                },
+                                "vehicle": {
+                                  "id": 2,
+                                  "name": "Hyundai Verna",
+                                  "model": "SX",
+                                  "plate_number": "UP 16 XY 9876"
+                                },
+                                "start_time": "2026-10-20T10:00:00Z",
+                                "end_time": "2026-10-20T14:00:00Z"
+                              },
+                              "uuid": "BK-XYZ-7788",
+                              "seats_booked": 2,
+                              "booking_type": 1,
+                              "seat_type": 1,
+                              "source": "Delhi",
+                              "destination": "Agra",
+                              "total_amount": "800.00",
+                              "booking_status": 2,
+                              "reason": null,
+                              "payment_mode": 1
+                            }
+                          ],
+                          "errors": null
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"error": "Not Found"}""",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val bookings = bookingRepo.getCustomerBookings()
+
+        assertTrue(remoteListCalled, "Must call /v1/rides/bookings/list/")
+        assertEquals(1, bookings.size)
+        val firstBooking = bookings.first()
+        assertEquals("401", firstBooking.id)
+        assertEquals("99", firstBooking.rideId)
+        assertEquals("Delhi", firstBooking.origin)
+        assertEquals("Agra", firstBooking.destination)
+        assertEquals("Hammad Khan", firstBooking.driverName)
+        assertEquals("https://example.com/hammad.png", firstBooking.driverAvatar)
+        assertTrue(firstBooking.vehicleName.contains("Hyundai Verna"))
+        assertTrue(firstBooking.vehicleName.contains("UP 16 XY 9876"))
+        assertEquals(2, firstBooking.seatsBooked)
+        assertEquals(800, firstBooking.totalFare)
+        assertEquals("Confirmed", firstBooking.status)
+        assertEquals("7788", firstBooking.boardingPin)
+
+        // Reactive StateFlow should also have this booking
+        val stateList = bookingRepo.customerBookings.first()
+        assertTrue(stateList.any { it.id == "401" })
+    }
+
+    @Test
     fun bookingRepositoryFetchesDriverRideBookings() = runTest {
         var remoteDriverBookingsCalled = false
         val mockClient = createMockHttpClient { request ->

@@ -98,8 +98,9 @@ data class BookingVehicleDto(
     @SerialName("plate_number") val plateNumber: String? = null,
     @SerialName("seats_capacity") val seatsCapacity: Int? = null,
     @SerialName("name") val name: String? = null,
+    @SerialName("model") val model: String? = null,
     @SerialName("has_roof_rack") val hasRoofRack: Boolean? = null,
-    @SerialName("driver") val driver: Int? = null
+    @SerialName("driver") val driver: JsonElement? = null
 )
 
 @Serializable
@@ -143,7 +144,7 @@ data class RetrieveBookingDetailOutputDto(
     @SerialName("booking_status") val bookingStatus: Int? = 1,
     @SerialName("reason") val reason: String? = null,
     @SerialName("payment_mode") val paymentMode: Int? = 1,
-    @SerialName("customer") val customer: Int? = null
+    @SerialName("customer") val customer: JsonElement? = null
 )
 
 /**
@@ -152,6 +153,15 @@ data class RetrieveBookingDetailOutputDto(
 @Serializable
 data class RetrieveBookingApiResponseDto(
     @SerialName("data") val data: RetrieveBookingDetailOutputDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+/**
+ * Top-level response wrapper for GET /v1/rides/bookings/list/
+ */
+@Serializable
+data class ListCustomerBookingsApiResponseDto(
+    @SerialName("data") val data: List<RetrieveBookingDetailOutputDto> = emptyList(),
     @SerialName("errors") val errors: JsonElement? = null
 )
 
@@ -240,8 +250,9 @@ fun RetrieveBookingDetailOutputDto.toDomain(
     val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "1234")
     val departureDisplay = formatIsoDisplayTime(ride?.startTime)
     val departureDateDisplay = formatIsoDisplayDate(ride?.startTime)
-    val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.plateNumber)
+    val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.model, ride?.vehicle?.plateNumber)
         .filter { it.isNotBlank() }
+        .distinct()
         .joinToString(" • ")
         .ifBlank { existingBooking?.vehicleName?.ifBlank { null } ?: "Car" }
 
