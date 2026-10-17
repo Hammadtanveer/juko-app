@@ -376,20 +376,49 @@ object RideStateManager {
     fun updateRidePassengers(rideId: String, passengers: List<PassengerEntry>) {
         val acceptedIds = _acceptedBookingIds.value
         val rejectedIds = _rejectedBookingIds.value
+
+        // 1. Resolve individual status against locally tracked accepted/rejected IDs
+        val resolved = passengers.map { p ->
+            val pIds = p.id.split(",").map { it.trim() }.toSet()
+            when {
+                p.id in acceptedIds || pIds.any { it in acceptedIds } -> p.copy(status = "Confirmed", bookingStatus = 2)
+                p.id in rejectedIds || pIds.any { it in rejectedIds } -> p.copy(status = "Rejected", bookingStatus = 3)
+                else -> p
+            }
+        }
+
+        // 2. Consolidate bookings from the same passenger on this ride into a single entry
+        val groupedList = resolved.groupBy {
+            val keyCustomer = if (it.customerId > 0) "cid_${it.customerId}" else if (it.phone.isNotBlank()) "ph_${it.phone}" else "name_${it.name}"
+            "$keyCustomer|${it.boardingStop}|${it.destination}|${it.bookingStatus}"
+        }.values.map { group ->
+            if (group.size == 1) {
+                group.first()
+            } else {
+                val first = group.first()
+                val mergedId = group.joinToString(",") { it.id }
+                val totalSeats = group.sumOf { it.seats }
+                val totalFare = group.sumOf { it.totalFare }
+                first.copy(
+                    id = mergedId,
+                    seats = totalSeats,
+                    totalFare = totalFare
+                )
+            }
+        }
+
         _publishedRides.update { list ->
             list.map { pub ->
                 if (pub.id == rideId) {
-                    val resolvedPassengers = passengers.map { p ->
-                        when {
-                            p.id in acceptedIds -> p.copy(status = "Confirmed", bookingStatus = 2)
-                            p.id in rejectedIds -> p.copy(status = "Rejected", bookingStatus = 3)
-                            pub.autoAcceptBooking && p.bookingStatus == 1 -> p.copy(status = "Confirmed", bookingStatus = 2)
-                            else -> p
+                    val finalPassengers = if (pub.autoAcceptBooking) {
+                        groupedList.map { p ->
+                            if (p.bookingStatus == 1) p.copy(status = "Confirmed", bookingStatus = 2) else p
                         }
-                    }
-                    val activeBookedSeats = resolvedPassengers.filter { it.bookingStatus == 1 || it.bookingStatus == 2 }.sumOf { it.seats }
+                    } else groupedList
+
+                    val activeBookedSeats = finalPassengers.filter { it.bookingStatus == 1 || it.bookingStatus == 2 }.sumOf { it.seats }
                     val filled = if (activeBookedSeats > 0) activeBookedSeats.coerceAtMost(pub.totalSeats) else pub.filledSeats
-                    pub.copy(passengersList = resolvedPassengers, filledSeats = filled)
+                    pub.copy(passengersList = finalPassengers, filledSeats = filled)
                 } else pub
             }
         }
@@ -542,54 +571,58 @@ object RideStateManager {
     }
 
     /**
-     * Accept incoming passenger booking request.
+     * Accept incoming passenger booking request (supports single or composite comma-separated IDs).
      */
     fun acceptRequest(requestId: String): Boolean {
-        _bookingRequests.update { list -> list.filter { it.id != requestId } }
-        _acceptedBookingIds.update { it + requestId }
-        _rejectedBookingIds.update { it - requestId }
+        val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        _bookingRequests.update { list -> list.filter { it.id !in ids && it.id != requestId } }
+        _acceptedBookingIds.update { it + ids + requestId }
+        _rejectedBookingIds.update { it - ids - requestId }
 
         // Update matching passenger entry in publishedRides if present
         _publishedRides.update { list ->
             list.map { pub ->
-                val passenger = pub.passengersList.find { it.id == requestId }
-                if (passenger != null) {
-                    val updatedPassengers = pub.passengersList.map { p ->
-                        if (p.id == requestId) p.copy(status = "Confirmed", bookingStatus = 2) else p
-                    }
-                    val confirmedFilled = updatedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
-                    pub.copy(
-                        passengersList = updatedPassengers,
-                        filledSeats = confirmedFilled.coerceAtMost(pub.totalSeats)
-                    )
-                } else pub
+                val updatedPassengers = pub.passengersList.map { p ->
+                    val pIds = p.id.split(",").map { it.trim() }.toSet()
+                    if (p.id == requestId || pIds.any { it in ids }) {
+                        p.copy(status = "Confirmed", bookingStatus = 2)
+                    } else p
+                }
+                val activeBookedSeats = updatedPassengers.filter { it.bookingStatus == 1 || it.bookingStatus == 2 }.sumOf { it.seats }
+                val filled = if (activeBookedSeats > 0) activeBookedSeats.coerceAtMost(pub.totalSeats) else pub.filledSeats
+                pub.copy(
+                    passengersList = updatedPassengers,
+                    filledSeats = filled
+                )
             }
         }
         return true
     }
 
     /**
-     * Reject incoming passenger booking request.
+     * Reject incoming passenger booking request (supports single or composite comma-separated IDs).
      */
     fun rejectRequest(requestId: String): Boolean {
-        _bookingRequests.update { list -> list.filter { it.id != requestId } }
-        _rejectedBookingIds.update { it + requestId }
-        _acceptedBookingIds.update { it - requestId }
+        val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        _bookingRequests.update { list -> list.filter { it.id !in ids && it.id != requestId } }
+        _rejectedBookingIds.update { it + ids + requestId }
+        _acceptedBookingIds.update { it - ids - requestId }
 
         // Update matching passenger entry in publishedRides if present
         _publishedRides.update { list ->
             list.map { pub ->
-                val passenger = pub.passengersList.find { it.id == requestId }
-                if (passenger != null) {
-                    val updatedPassengers = pub.passengersList.map { p ->
-                        if (p.id == requestId) p.copy(status = "Rejected", bookingStatus = 3) else p
-                    }
-                    val confirmedFilled = updatedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
-                    pub.copy(
-                        passengersList = updatedPassengers,
-                        filledSeats = confirmedFilled.coerceAtMost(pub.totalSeats)
-                    )
-                } else pub
+                val updatedPassengers = pub.passengersList.map { p ->
+                    val pIds = p.id.split(",").map { it.trim() }.toSet()
+                    if (p.id == requestId || pIds.any { it in ids }) {
+                        p.copy(status = "Rejected", bookingStatus = 3)
+                    } else p
+                }
+                val activeBookedSeats = updatedPassengers.filter { it.bookingStatus == 1 || it.bookingStatus == 2 }.sumOf { it.seats }
+                val filled = if (activeBookedSeats > 0) activeBookedSeats.coerceAtMost(pub.totalSeats) else pub.filledSeats
+                pub.copy(
+                    passengersList = updatedPassengers,
+                    filledSeats = filled
+                )
             }
         }
         return true

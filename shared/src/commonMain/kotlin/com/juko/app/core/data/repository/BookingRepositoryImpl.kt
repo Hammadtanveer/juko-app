@@ -290,18 +290,17 @@ class BookingRepositoryImpl(
         val safeDestLat = resolvedDestCoords?.first ?: 28.5355
         val safeDestLng = resolvedDestCoords?.second ?: 77.3910
 
-        val hasSpecialSeatAddon = isFrontSeat || isWindowSeat
+        val hasSpecialSeatAddon = isFrontSeat
         val isMultiSeatWithAddon = hasSpecialSeatAddon && seats > 1
 
         if (numericRideId > 0 && isMultiSeatWithAddon) {
-            // A vehicle has only 1 front passenger seat (or 1 window add-on per booking).
-            // Split into 1 special seat (Front: 2, Window: 3) and (seats - 1) normal seats (Seat: 1).
-            val specialSeatType = if (isFrontSeat) 2 else 3
+            // Front passenger seat option is registered as seatType = 1 in seat_options.
+            // Split into 1 front seat (seatType = 1) and (seats - 1) normal seats (seatType = 0, no extra fee).
             val specialInputDto = CreateBookingInputDto(
                 ride = numericRideId,
                 seatsBooked = 1,
                 bookingType = bookingType,
-                seatType = specialSeatType,
+                seatType = 1, // 1: Front seat option with frontSeatPrice addon
                 source = finalSource,
                 destination = finalDestination,
                 pickupLatitude = formatCoordinate(safePickupLat),
@@ -328,13 +327,13 @@ class BookingRepositoryImpl(
 
             val specialBooking = specialResult.getOrThrow()
 
-            // Book remaining normal seats
+            // Book remaining normal seats (seatType = 0, no addon fee)
             val remainingSeats = seats - 1
             val normalInputDto = CreateBookingInputDto(
                 ride = numericRideId,
                 seatsBooked = remainingSeats,
                 bookingType = bookingType,
-                seatType = 1, // Normal seat
+                seatType = 0, // 0: Normal seat, no addon fee
                 source = finalSource,
                 destination = finalDestination,
                 pickupLatitude = formatCoordinate(safePickupLat),
@@ -374,7 +373,7 @@ class BookingRepositoryImpl(
                     pickupStopIndex = pickupStopIndex,
                     seats = seats,
                     isFrontSeat = isFrontSeat,
-                    isWindowSeat = isWindowSeat,
+                    isWindowSeat = false,
                     passengerName = passengerName,
                     driverName = resolvedDriverName,
                     driverAvatar = resolvedDriverAvatar,
@@ -391,11 +390,10 @@ class BookingRepositoryImpl(
             return Result.success(combinedBooking)
         }
 
-        // 3. Resolve seat type for single seat or standard bookings: 1: Normal, 2: Front, 3: Window
+        // 3. Resolve seat type for single seat or standard bookings: 1: Front seat, 0: Normal seat
         val seatType = when {
-            isFrontSeat -> 2
-            isWindowSeat -> 3
-            else -> 1
+            isFrontSeat -> 1 // 1: Front seat per seat_options
+            else -> 0 // 0: Normal seat without addon fee
         }
 
         val inputDto = CreateBookingInputDto(
@@ -521,37 +519,24 @@ class BookingRepositoryImpl(
     }
 
     override suspend fun acceptRequest(requestId: String): Boolean {
-        val numericId = requestId.toIntOrNull() ?: requestId.filter { it.isDigit() }.toIntOrNull()
+        val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        if (ids.isEmpty()) return false
         val localAccepted = RideStateManager.acceptRequest(requestId)
 
-        if (numericId == null) {
-            return localAccepted
-        }
+        var allSuccess = true
+        for (singleId in ids) {
+            val numericId = singleId.toIntOrNull() ?: singleId.filter { it.isDigit() }.toIntOrNull()
+            if (numericId == null) continue
 
-        return try {
-            val payload = buildJsonObject {
-                put("booking_status", 2) // 2: CONFIRMED
-                put("status", 2)
-            }
-            val primaryUrl = "${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/"
-            JukoLogger.d("BookingAPI", "--> PUT $primaryUrl payload=$payload")
-            val token = tokenManager?.getAccessToken()
-            var response = httpClient.put(primaryUrl) {
-                contentType(ContentType.Application.Json)
-                header("Product", "ride_sharing")
-                header("X-Product", "ride_sharing")
-                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
+            try {
+                val payload = buildJsonObject {
+                    put("booking_status", 2) // 2: CONFIRMED
+                    put("status", 2)
                 }
-                setBody(payload)
-            }
-            var responseText = response.bodyAsText()
-            JukoLogger.response("BookingAPI", response.status.value, responseText)
-
-            if (!response.status.isSuccess() && response.status.value == 405) {
-                JukoLogger.d("BookingAPI", "--> PATCH $primaryUrl payload=$payload")
-                response = httpClient.patch(primaryUrl) {
+                val primaryUrl = "${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/"
+                JukoLogger.d("BookingAPI", "--> PUT $primaryUrl payload=$payload")
+                val token = tokenManager?.getAccessToken()
+                var response = httpClient.put(primaryUrl) {
                     contentType(ContentType.Application.Json)
                     header("Product", "ride_sharing")
                     header("X-Product", "ride_sharing")
@@ -561,58 +546,60 @@ class BookingRepositoryImpl(
                     }
                     setBody(payload)
                 }
-                responseText = response.bodyAsText()
+                var responseText = response.bodyAsText()
                 JukoLogger.response("BookingAPI", response.status.value, responseText)
-            }
 
-            if (response.status.isSuccess()) {
-                true
-            } else {
-                val errorMsg = extractErrorMessage(responseText)
-                JukoLogger.e("BookingAPI", "acceptRequest failed (${response.status.value}): $errorMsg")
-                localAccepted
+                if (!response.status.isSuccess() && response.status.value == 405) {
+                    JukoLogger.d("BookingAPI", "--> PATCH $primaryUrl payload=$payload")
+                    response = httpClient.patch(primaryUrl) {
+                        contentType(ContentType.Application.Json)
+                        header("Product", "ride_sharing")
+                        header("X-Product", "ride_sharing")
+                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                        if (!token.isNullOrBlank()) {
+                            header("Authorization", "Bearer $token")
+                        }
+                        setBody(payload)
+                    }
+                    responseText = response.bodyAsText()
+                    JukoLogger.response("BookingAPI", response.status.value, responseText)
+                }
+
+                if (!response.status.isSuccess()) {
+                    val errorMsg = extractErrorMessage(responseText)
+                    JukoLogger.e("BookingAPI", "acceptRequest failed for $numericId (${response.status.value}): $errorMsg")
+                    allSuccess = false
+                }
+            } catch (e: Exception) {
+                JukoLogger.e("BookingAPI", "acceptRequest error for $numericId: ${e.message}")
+                allSuccess = false
             }
-        } catch (e: Exception) {
-            JukoLogger.e("BookingAPI", "acceptRequest error: ${e.message}")
-            localAccepted
         }
+        return localAccepted
     }
 
     override suspend fun rejectRequest(requestId: String, reason: String?): Boolean {
-        val numericId = requestId.toIntOrNull() ?: requestId.filter { it.isDigit() }.toIntOrNull()
+        val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        if (ids.isEmpty()) return false
         val localRejected = RideStateManager.rejectRequest(requestId)
 
-        if (numericId == null) {
-            return localRejected
-        }
+        var allSuccess = true
+        for (singleId in ids) {
+            val numericId = singleId.toIntOrNull() ?: singleId.filter { it.isDigit() }.toIntOrNull()
+            if (numericId == null) continue
 
-        return try {
-            val payload = buildJsonObject {
-                put("booking_status", 3) // 3: REJECTED
-                put("status", 3)
-                if (!reason.isNullOrBlank()) {
-                    put("reason", reason)
+            try {
+                val payload = buildJsonObject {
+                    put("booking_status", 3) // 3: REJECTED
+                    put("status", 3)
+                    if (!reason.isNullOrBlank()) {
+                        put("reason", reason)
+                    }
                 }
-            }
-            val primaryUrl = "${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/"
-            JukoLogger.d("BookingAPI", "--> PUT $primaryUrl payload=$payload")
-            val token = tokenManager?.getAccessToken()
-            var response = httpClient.put(primaryUrl) {
-                contentType(ContentType.Application.Json)
-                header("Product", "ride_sharing")
-                header("X-Product", "ride_sharing")
-                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
-                }
-                setBody(payload)
-            }
-            var responseText = response.bodyAsText()
-            JukoLogger.response("BookingAPI", response.status.value, responseText)
-
-            if (!response.status.isSuccess() && response.status.value == 405) {
-                JukoLogger.d("BookingAPI", "--> PATCH $primaryUrl payload=$payload")
-                response = httpClient.patch(primaryUrl) {
+                val primaryUrl = "${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/"
+                JukoLogger.d("BookingAPI", "--> PUT $primaryUrl payload=$payload")
+                val token = tokenManager?.getAccessToken()
+                var response = httpClient.put(primaryUrl) {
                     contentType(ContentType.Application.Json)
                     header("Product", "ride_sharing")
                     header("X-Product", "ride_sharing")
@@ -622,21 +609,36 @@ class BookingRepositoryImpl(
                     }
                     setBody(payload)
                 }
-                responseText = response.bodyAsText()
+                var responseText = response.bodyAsText()
                 JukoLogger.response("BookingAPI", response.status.value, responseText)
-            }
 
-            if (response.status.isSuccess()) {
-                true
-            } else {
-                val errorMsg = extractErrorMessage(responseText)
-                JukoLogger.e("BookingAPI", "rejectRequest failed (${response.status.value}): $errorMsg")
-                localRejected
+                if (!response.status.isSuccess() && response.status.value == 405) {
+                    JukoLogger.d("BookingAPI", "--> PATCH $primaryUrl payload=$payload")
+                    response = httpClient.patch(primaryUrl) {
+                        contentType(ContentType.Application.Json)
+                        header("Product", "ride_sharing")
+                        header("X-Product", "ride_sharing")
+                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                        if (!token.isNullOrBlank()) {
+                            header("Authorization", "Bearer $token")
+                        }
+                        setBody(payload)
+                    }
+                    responseText = response.bodyAsText()
+                    JukoLogger.response("BookingAPI", response.status.value, responseText)
+                }
+
+                if (!response.status.isSuccess()) {
+                    val errorMsg = extractErrorMessage(responseText)
+                    JukoLogger.e("BookingAPI", "rejectRequest failed for $numericId (${response.status.value}): $errorMsg")
+                    allSuccess = false
+                }
+            } catch (e: Exception) {
+                JukoLogger.e("BookingAPI", "rejectRequest error for $numericId: ${e.message}")
+                allSuccess = false
             }
-        } catch (e: Exception) {
-            JukoLogger.e("BookingAPI", "rejectRequest error: ${e.message}")
-            localRejected
         }
+        return localRejected
     }
 
     override suspend fun submitReview(

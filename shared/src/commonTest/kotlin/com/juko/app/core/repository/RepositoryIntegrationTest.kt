@@ -1303,9 +1303,9 @@ class RepositoryIntegrationTest {
         // Verify two requests were sent to the backend
         assertEquals(2, bookingCalls.size, "Should make 2 requests: 1 for front seat, 1 for normal seat")
         assertTrue(bookingCalls[0].contains("\"seats_booked\":1"), "First request must book 1 seat")
-        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "First request must have seat_type 2 (front seat)")
+        assertTrue(bookingCalls[0].contains("\"seat_type\":1"), "First request must have seat_type 1 (front seat)")
         assertTrue(bookingCalls[1].contains("\"seats_booked\":1"), "Second request must book remaining 1 seat")
-        assertTrue(bookingCalls[1].contains("\"seat_type\":1"), "Second request must have seat_type 1 (normal seat)")
+        assertTrue(bookingCalls[1].contains("\"seat_type\":0"), "Second request must have seat_type 0 (normal seat)")
     }
 
     @Test

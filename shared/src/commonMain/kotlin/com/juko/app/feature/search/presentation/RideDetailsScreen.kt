@@ -107,7 +107,7 @@ data class RideDetailsScreen(
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = (if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0) + (if (isWindowSeatSelected) 30 else 0)
+        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }

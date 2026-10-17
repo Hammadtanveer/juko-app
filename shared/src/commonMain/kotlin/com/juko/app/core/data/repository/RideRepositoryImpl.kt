@@ -219,11 +219,10 @@ class RideRepositoryImpl(
             )
         }
 
-        // 4. Resolve seat options
-        val seatOptions = if (isSeatPreferencesEnabled) {
+        // 4. Resolve seat options (Window seat is not handled for now, only front seat option)
+        val seatOptions = if (isSeatPreferencesEnabled && frontSeatPrice > 0) {
             listOf(
-                CreateRideSeatOptionInputDto(seatType = 1, additionalPrice = frontSeatPrice.toString()),
-                CreateRideSeatOptionInputDto(seatType = 2, additionalPrice = windowSeatPrice.toString())
+                CreateRideSeatOptionInputDto(seatType = 1, additionalPrice = frontSeatPrice.toString())
             )
         } else {
             emptyList()
