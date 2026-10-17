@@ -21,7 +21,7 @@ data class CreateBookingInputDto(
     @SerialName("ride") val ride: Int,
     @SerialName("seats_booked") val seatsBooked: Int,
     @SerialName("booking_type") val bookingType: Int = 1,
-    @SerialName("seat_type") val seatType: Int = 1,
+    @SerialName("seat_type") val seatType: Int = 0,
     @SerialName("source") val source: String,
     @SerialName("destination") val destination: String,
     @SerialName("pickup_latitude") val pickupLatitude: String,
@@ -260,7 +260,7 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         ?: totalAmount?.toIntOrNull()
         ?: existingBooking?.totalFare
         ?: 0
-    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "1234")
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "")
     val departureDisplay = formatIsoDisplayTime(ride?.startTime)
     val departureDateDisplay = formatIsoDisplayDate(ride?.startTime)
     val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.model, ride?.vehicle?.plateNumber)
@@ -307,7 +307,7 @@ fun DriverRideBookingItemDto.toCustomerBookingModel(rideIdFallback: String = "")
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
         ?: 0
-    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else "1234"
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else ""
     return CustomerBookingModel(
         id = id.toString(),
         rideId = (ride?.toString()) ?: rideIdFallback,

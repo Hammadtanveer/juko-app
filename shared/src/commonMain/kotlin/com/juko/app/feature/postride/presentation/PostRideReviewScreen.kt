@@ -219,7 +219,7 @@ class PostRideReviewScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val boardingPoints = listOf(state.origin) + state.pickupPoints.map { it.name }.filter { it.isNotBlank() }
                         boardingPoints.forEach { point ->
-                            val fare = state.destinationPrices[point] ?: (if (point == state.origin) state.pricePerSeat else 250)
+                            val fare = state.destinationPrices[point] ?: state.pricePerSeat
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

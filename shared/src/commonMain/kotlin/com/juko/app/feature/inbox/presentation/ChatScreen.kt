@@ -50,7 +50,7 @@ data class ChatScreen(
     val conversationId: String,
     val participantName: String,
     val participantAvatar: String? = null,
-    val routeInfo: String = "Delhi → Seohara • Today 08:00 AM",
+    val routeInfo: String = "",
     val participantRole: ProfileRole = ProfileRole.PASSENGER,
     val rideId: Int = 0,
     val receiverId: Int = 0
@@ -182,29 +182,31 @@ data class ChatScreen(
                         }
 
                         // Ride Context Banner
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFF1F3FF)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = spacing.edgeMargin, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                        if (routeInfo.isNotBlank()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Color(0xFFF1F3FF)
                             ) {
-                                Icon(
-                                    Icons.Outlined.DirectionsCar,
-                                    contentDescription = null,
-                                    tint = primaryBlue,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = routeInfo,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = primaryBlue,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = spacing.edgeMargin, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.DirectionsCar,
+                                        contentDescription = null,
+                                        tint = primaryBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = routeInfo,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = primaryBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
