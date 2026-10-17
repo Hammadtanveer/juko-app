@@ -32,6 +32,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import com.juko.app.core.util.JukoLogger
 
 /**
@@ -526,23 +529,41 @@ class BookingRepositoryImpl(
         }
 
         return try {
-            val inputDto = DriverUpdateBookingInputDto(
-                bookingStatus = 2 // 2: CONFIRMED
-            )
-            JukoLogger.d("BookingAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
-            val response = httpClient.put("${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/") {
+            val payload = buildJsonObject {
+                put("booking_status", 2) // 2: CONFIRMED
+                put("status", 2)
+            }
+            val primaryUrl = "${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/"
+            JukoLogger.d("BookingAPI", "--> PUT $primaryUrl payload=$payload")
+            val token = tokenManager?.getAccessToken()
+            var response = httpClient.put(primaryUrl) {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                val token = tokenManager?.getAccessToken()
                 if (!token.isNullOrBlank()) {
                     header("Authorization", "Bearer $token")
                 }
-                setBody(inputDto)
+                setBody(payload)
             }
-            val responseText = response.bodyAsText()
+            var responseText = response.bodyAsText()
             JukoLogger.response("BookingAPI", response.status.value, responseText)
+
+            if (!response.status.isSuccess() && response.status.value == 405) {
+                JukoLogger.d("BookingAPI", "--> PATCH $primaryUrl payload=$payload")
+                response = httpClient.patch(primaryUrl) {
+                    contentType(ContentType.Application.Json)
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                    setBody(payload)
+                }
+                responseText = response.bodyAsText()
+                JukoLogger.response("BookingAPI", response.status.value, responseText)
+            }
 
             if (response.status.isSuccess()) {
                 true
@@ -566,24 +587,44 @@ class BookingRepositoryImpl(
         }
 
         return try {
-            val inputDto = DriverUpdateBookingInputDto(
-                bookingStatus = 3, // 3: REJECTED
-                reason = reason
-            )
-            JukoLogger.d("BookingAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/")
-            val response = httpClient.put("${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/") {
+            val payload = buildJsonObject {
+                put("booking_status", 3) // 3: REJECTED
+                put("status", 3)
+                if (!reason.isNullOrBlank()) {
+                    put("reason", reason)
+                }
+            }
+            val primaryUrl = "${appConfig.baseUrl}/v1/rides/driver/bookings/$numericId/update/"
+            JukoLogger.d("BookingAPI", "--> PUT $primaryUrl payload=$payload")
+            val token = tokenManager?.getAccessToken()
+            var response = httpClient.put(primaryUrl) {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                val token = tokenManager?.getAccessToken()
                 if (!token.isNullOrBlank()) {
                     header("Authorization", "Bearer $token")
                 }
-                setBody(inputDto)
+                setBody(payload)
             }
-            val responseText = response.bodyAsText()
+            var responseText = response.bodyAsText()
             JukoLogger.response("BookingAPI", response.status.value, responseText)
+
+            if (!response.status.isSuccess() && response.status.value == 405) {
+                JukoLogger.d("BookingAPI", "--> PATCH $primaryUrl payload=$payload")
+                response = httpClient.patch(primaryUrl) {
+                    contentType(ContentType.Application.Json)
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    if (!token.isNullOrBlank()) {
+                        header("Authorization", "Bearer $token")
+                    }
+                    setBody(payload)
+                }
+                responseText = response.bodyAsText()
+                JukoLogger.response("BookingAPI", response.status.value, responseText)
+            }
 
             if (response.status.isSuccess()) {
                 true

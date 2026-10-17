@@ -32,6 +32,12 @@ object RideStateManager {
     private val _selectedRidesTab = MutableStateFlow(0)
     val selectedRidesTab: StateFlow<Int> = _selectedRidesTab.asStateFlow()
 
+    private val _acceptedBookingIds = MutableStateFlow<Set<String>>(emptySet())
+    val acceptedBookingIds: StateFlow<Set<String>> = _acceptedBookingIds.asStateFlow()
+
+    private val _rejectedBookingIds = MutableStateFlow<Set<String>>(emptySet())
+    val rejectedBookingIds: StateFlow<Set<String>> = _rejectedBookingIds.asStateFlow()
+
     fun selectRidesTab(tabIndex: Int) {
         _selectedRidesTab.value = tabIndex
     }
@@ -46,6 +52,8 @@ object RideStateManager {
         _customerBookings.value = emptyList()
         _bookingRequests.value = emptyList()
         _rideHistory.value = emptyList()
+        _acceptedBookingIds.value = emptySet()
+        _rejectedBookingIds.value = emptySet()
         _selectedRidesTab.value = 0
     }
 
@@ -366,14 +374,19 @@ object RideStateManager {
      * Update passenger list and filled seats on a driver's published ride.
      */
     fun updateRidePassengers(rideId: String, passengers: List<PassengerEntry>) {
+        val acceptedIds = _acceptedBookingIds.value
+        val rejectedIds = _rejectedBookingIds.value
         _publishedRides.update { list ->
             list.map { pub ->
                 if (pub.id == rideId) {
-                    val resolvedPassengers = if (pub.autoAcceptBooking) {
-                        passengers.map { p ->
-                            if (p.bookingStatus == 1) p.copy(status = "Confirmed", bookingStatus = 2) else p
+                    val resolvedPassengers = passengers.map { p ->
+                        when {
+                            p.id in acceptedIds -> p.copy(status = "Confirmed", bookingStatus = 2)
+                            p.id in rejectedIds -> p.copy(status = "Rejected", bookingStatus = 3)
+                            pub.autoAcceptBooking && p.bookingStatus == 1 -> p.copy(status = "Confirmed", bookingStatus = 2)
+                            else -> p
                         }
-                    } else passengers
+                    }
                     val activeBookedSeats = resolvedPassengers.filter { it.bookingStatus == 1 || it.bookingStatus == 2 }.sumOf { it.seats }
                     val filled = if (activeBookedSeats > 0) activeBookedSeats.coerceAtMost(pub.totalSeats) else pub.filledSeats
                     pub.copy(passengersList = resolvedPassengers, filledSeats = filled)
@@ -533,6 +546,8 @@ object RideStateManager {
      */
     fun acceptRequest(requestId: String): Boolean {
         _bookingRequests.update { list -> list.filter { it.id != requestId } }
+        _acceptedBookingIds.update { it + requestId }
+        _rejectedBookingIds.update { it - requestId }
 
         // Update matching passenger entry in publishedRides if present
         _publishedRides.update { list ->
@@ -558,6 +573,8 @@ object RideStateManager {
      */
     fun rejectRequest(requestId: String): Boolean {
         _bookingRequests.update { list -> list.filter { it.id != requestId } }
+        _rejectedBookingIds.update { it + requestId }
+        _acceptedBookingIds.update { it - requestId }
 
         // Update matching passenger entry in publishedRides if present
         _publishedRides.update { list ->

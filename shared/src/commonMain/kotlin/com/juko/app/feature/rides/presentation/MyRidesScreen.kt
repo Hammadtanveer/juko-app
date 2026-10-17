@@ -83,14 +83,6 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             }
         }
 
-        // Auto-refresh: Poll every 8 seconds while screen is open to sync bookings and rides automatically
-        LaunchedEffect(selectedTab) {
-            while (isActive) {
-                refreshData(showIndicator = false)
-                delay(8_000L)
-            }
-        }
-
         // Reactive State from Repositories
         val bookingsList by bookingRepository.customerBookings.collectAsState()
         val publishedList by rideRepository.publishedRides.collectAsState()
@@ -102,6 +94,17 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
         var reviewTargetRide by remember { mutableStateOf<HistoryRideModel?>(null) }
         var statusFilter by remember { mutableStateOf("All") }
         var showStatusFilterMenu by remember { mutableStateOf(false) }
+
+        // Auto-refresh: Poll every 12 seconds while screen is open, pausing when passenger dialog is open
+        LaunchedEffect(selectedTab, selectedRideForPassengers) {
+            refreshData(showIndicator = false)
+            while (isActive) {
+                delay(12_000L)
+                if (selectedRideForPassengers == null) {
+                    refreshData(showIndicator = false)
+                }
+            }
+        }
 
         val primaryBlue = Color(0xFF0052CC)
 
