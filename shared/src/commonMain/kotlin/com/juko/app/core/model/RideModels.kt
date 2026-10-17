@@ -66,7 +66,7 @@ data class PublishedRideModel(
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120,
     val frontSeatIsAvailable: Boolean = true,
-    val frontSeatPrice: Int = 50,
+    val frontSeatPrice: Int = 0,
     val autoAcceptBooking: Boolean = false,
     val driverId: Int = 0
 ) {
@@ -140,6 +140,6 @@ data class SearchRideItem(
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120,
     val frontSeatIsAvailable: Boolean = true,
-    val frontSeatPrice: Int = 50,
+    val frontSeatPrice: Int = 0,
     val driverId: Int = 0
 )

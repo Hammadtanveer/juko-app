@@ -360,7 +360,7 @@ class SearchRepositoryImpl(
                     val frontSeatPrice = frontSeatOption?.get("additional_price")?.let { priceElem ->
                         (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
                             ?: (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
-                    } ?: (obj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 50
+                    } ?: (obj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
 
                     val parsedDriverId = when (val d = obj["driver"]) {
                         is kotlinx.serialization.json.JsonObject -> (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0

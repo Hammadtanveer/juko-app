@@ -47,8 +47,8 @@ interface RideRepository {
         autoAcceptBooking: Boolean = false,
         hasRoofRack: Boolean = false,
         isSeatPreferencesEnabled: Boolean = false,
-        frontSeatPrice: Int = 50,
-        windowSeatPrice: Int = 30
+        frontSeatPrice: Int = 0,
+        windowSeatPrice: Int = 0
     ): PublishedRideModel
 
     /**

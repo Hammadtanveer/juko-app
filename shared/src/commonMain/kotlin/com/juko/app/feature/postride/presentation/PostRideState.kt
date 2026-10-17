@@ -44,7 +44,7 @@ data class PostRideState(
     val autoAccept: Boolean = false,
     val isSeatPreferencesEnabled: Boolean = false,
     val frontSeatPrice: Int = 50,
-    val windowSeatPrice: Int = 30,
+    val windowSeatPrice: Int = 0,
     val isWholeCarBookingEnabled: Boolean = false,
     val wholeCarPrice: Int = 1200,
     val notes: String = "",

@@ -91,7 +91,6 @@ data class RideDetailsScreen(
         }
         var selectedSeats by remember { mutableStateOf(1) }
         var isFrontSeatSelected by remember { mutableStateOf(false) }
-        var isWindowSeatSelected by remember { mutableStateOf(false) }
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
@@ -107,7 +106,7 @@ data class RideDetailsScreen(
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
+        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0) frontSeatPrice else 0
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -200,8 +199,8 @@ data class RideDetailsScreen(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
                                         seats = selectedSeats,
-                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable,
-                                        isWindowSeat = isWindowSeatSelected,
+                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0,
+                                        isWindowSeat = false,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
                                         source = selectedPickupLocation.name,
@@ -515,8 +514,8 @@ data class RideDetailsScreen(
                                 }
                             }
 
-                            // Seat Add-on Options (Only shown if front seat is still available to book)
-                            if (isFrontSeatAvailable) {
+                            // Seat Add-on Options (Only shown if front seat is configured with price and available)
+                            if (isFrontSeatAvailable && frontSeatPrice > 0) {
                                 HorizontalDivider(color = Color(0xFFF1F3FF))
 
                                 Row(

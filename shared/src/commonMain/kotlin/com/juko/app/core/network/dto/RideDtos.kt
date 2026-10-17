@@ -72,7 +72,7 @@ data class RideDto(
     @SerialName("arrival_distance_km") val arrivalDistanceKm: Double = 0.5,
     @SerialName("duration_minutes") val durationMinutes: Int = 120,
     @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true,
-    @SerialName("front_seat_price") val frontSeatPrice: Int = 50,
+    @SerialName("front_seat_price") val frontSeatPrice: Int = 0,
     @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false
 )
 
@@ -171,7 +171,7 @@ data class SearchRideItemResponseDto(
     val frontSeatAvailableResolved: Boolean
         get() = frontSeatIsAvailable
             ?: isFrontSeatAvailable
-            ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true
+            ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else false
 }
 
 
@@ -471,7 +471,7 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         frontSeatIsAvailable = frontSeatAvailableResolved,
         frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
             ?.additionalPrice?.toDoubleOrNull()?.toInt()
-            ?: 50,
+            ?: 0,
         driverId = driver?.id?.toIntOrNull() ?: 0
     )
 }
@@ -663,10 +663,10 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
-        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true,
+        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else false,
         frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
             ?.additionalPrice?.toDoubleOrNull()?.toInt()
-            ?: 50,
+            ?: 0,
         autoAcceptBooking = autoAcceptBooking,
         driverId = parsedDriverId
     )

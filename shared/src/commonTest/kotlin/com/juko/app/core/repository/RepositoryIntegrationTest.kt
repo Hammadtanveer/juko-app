@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -1368,5 +1369,60 @@ class RepositoryIntegrationTest {
         assertEquals("888", rideItem.id)
         assertTrue(rideItem.frontSeatIsAvailable)
         assertEquals(100, rideItem.frontSeatPrice)
+    }
+
+    @Test
+    fun searchRidesWithoutSeatOptionsDefaultsFrontSeatPriceToZero() = runTest {
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/search/") {
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "id": 999,
+                                      "source": "Chandigarh",
+                                      "destination": "Delhi",
+                                      "start_time": "2026-10-18T08:00:00Z",
+                                      "end_time": "2026-10-18T12:00:00Z",
+                                      "price_per_seat": "500.00",
+                                      "available_seats": 3,
+                                      "seat_options": [],
+                                      "stops": []
+                                    }
+                                  ]
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val searchRepo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = searchRepo.searchRidesSync(
+            origin = "Chandigarh",
+            destination = "Delhi",
+            date = "Tomorrow",
+            time = "08:00 AM",
+            seats = 1
+        )
+
+        assertEquals(1, results.size)
+        val rideItem = results[0]
+        assertEquals("999", rideItem.id)
+        assertFalse(rideItem.frontSeatIsAvailable, "Front seat should not be available when seat_options are empty")
+        assertEquals(0, rideItem.frontSeatPrice, "Front seat price must default to 0 when seat_options are empty")
     }
 }

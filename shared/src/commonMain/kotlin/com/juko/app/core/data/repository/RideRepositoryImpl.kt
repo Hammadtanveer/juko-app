@@ -278,9 +278,10 @@ class RideRepositoryImpl(
             val publishedRide = outputData.toPublishedRideModel(
                 vehicleNameFallback = vehicleName,
                 driverNameFallback = "You"
-            ).let {
-                if (it.frontSeatPrice == 50 && frontSeatPrice != 50) it.copy(frontSeatPrice = frontSeatPrice) else it
-            }
+            ).copy(
+                frontSeatPrice = if (isSeatPreferencesEnabled && frontSeatPrice > 0) frontSeatPrice else 0,
+                frontSeatIsAvailable = if (isSeatPreferencesEnabled && frontSeatPrice > 0) true else outputData.toPublishedRideModel().frontSeatIsAvailable
+            )
             RideStateManager.addOrUpdatePublishedRide(publishedRide)
             return publishedRide
         } else {
