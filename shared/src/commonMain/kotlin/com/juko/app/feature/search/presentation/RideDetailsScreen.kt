@@ -57,12 +57,16 @@ data class RideDetailsScreen(
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
 
         var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable) }
+        var frontSeatPrice by remember { mutableStateOf(ride.frontSeatPrice) }
 
         LaunchedEffect(ride.id) {
             try {
                 val latest = rideRepository.getRideById(ride.id)
                 if (latest != null) {
                     isFrontSeatAvailable = latest.frontSeatIsAvailable
+                    if (latest.frontSeatPrice > 0) {
+                        frontSeatPrice = latest.frontSeatPrice
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -103,7 +107,7 @@ data class RideDetailsScreen(
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = (if (isFrontSeatSelected && isFrontSeatAvailable) 50 else 0) + (if (isWindowSeatSelected) 30 else 0)
+        val extraCost = (if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0) + (if (isWindowSeatSelected) 30 else 0)
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -522,7 +526,7 @@ data class RideDetailsScreen(
                                 ) {
                                     Column {
                                         Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text("+₹50 extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                        Text("+₹$frontSeatPrice extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
                                     }
                                     Switch(
                                         checked = isFrontSeatSelected,

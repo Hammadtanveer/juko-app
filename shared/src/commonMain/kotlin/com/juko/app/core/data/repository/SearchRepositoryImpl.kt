@@ -339,10 +339,10 @@ class SearchRepositoryImpl(
                         add(com.juko.app.core.model.RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
                     }
 
+                    val seatOptionsArr = obj["seat_options"] as? kotlinx.serialization.json.JsonArray
                     val frontSeatAvailable = (obj["front_seat_is_available"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
                         ?: (obj["is_front_seat_available"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
                         ?: run {
-                            val seatOptionsArr = obj["seat_options"] as? kotlinx.serialization.json.JsonArray
                             if (!seatOptionsArr.isNullOrEmpty()) {
                                 seatOptionsArr.any { opt ->
                                     (opt as? kotlinx.serialization.json.JsonObject)?.get("seat_type")?.let { st ->
@@ -353,6 +353,20 @@ class SearchRepositoryImpl(
                                 true
                             }
                         }
+
+                    val frontSeatOption = seatOptionsArr?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }?.firstOrNull { opt ->
+                        (opt["seat_type"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() == 1
+                    }
+                    val frontSeatPrice = frontSeatOption?.get("additional_price")?.let { priceElem ->
+                        (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                            ?: (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                    } ?: (obj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 50
+
+                    val parsedDriverId = when (val d = obj["driver"]) {
+                        is kotlinx.serialization.json.JsonObject -> (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                        is kotlinx.serialization.json.JsonPrimitive -> d.content.toIntOrNull() ?: 0
+                        else -> (obj["driver_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                    }
 
                     results.add(
                         SearchRideItem(
@@ -376,7 +390,9 @@ class SearchRepositoryImpl(
                             departureDistanceKm = 0.5,
                             arrivalDistanceKm = 0.5,
                             durationMinutes = durMinutes,
-                            frontSeatIsAvailable = frontSeatAvailable
+                            frontSeatIsAvailable = frontSeatAvailable,
+                            frontSeatPrice = frontSeatPrice,
+                            driverId = parsedDriverId
                         )
                     )
                 } catch (itemEx: Exception) {

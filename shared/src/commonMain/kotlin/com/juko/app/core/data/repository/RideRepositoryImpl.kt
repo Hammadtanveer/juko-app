@@ -165,7 +165,8 @@ class RideRepositoryImpl(
                 isDraft = true,
                 originLocation = originLocation,
                 destinationLocation = destinationLocation,
-                pickupLocations = pickupLocations
+                pickupLocations = pickupLocations,
+                frontSeatPrice = frontSeatPrice
             )
         }
 
@@ -278,7 +279,9 @@ class RideRepositoryImpl(
             val publishedRide = outputData.toPublishedRideModel(
                 vehicleNameFallback = vehicleName,
                 driverNameFallback = "You"
-            )
+            ).let {
+                if (it.frontSeatPrice == 50 && frontSeatPrice != 50) it.copy(frontSeatPrice = frontSeatPrice) else it
+            }
             RideStateManager.addOrUpdatePublishedRide(publishedRide)
             return publishedRide
         } else {

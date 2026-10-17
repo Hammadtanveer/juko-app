@@ -72,6 +72,7 @@ data class RideDto(
     @SerialName("arrival_distance_km") val arrivalDistanceKm: Double = 0.5,
     @SerialName("duration_minutes") val durationMinutes: Int = 120,
     @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true,
+    @SerialName("front_seat_price") val frontSeatPrice: Int = 50,
     @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false
 )
 
@@ -249,6 +250,7 @@ fun RideDto.toPublishedRideModel(): PublishedRideModel = PublishedRideModel(
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
     frontSeatIsAvailable = frontSeatIsAvailable,
+    frontSeatPrice = frontSeatPrice,
     autoAcceptBooking = autoAcceptBooking,
     driverId = driverId?.toIntOrNull() ?: 0
 )
@@ -278,6 +280,7 @@ fun PublishedRideModel.toDto(): RideDto = RideDto(
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
     frontSeatIsAvailable = frontSeatIsAvailable,
+    frontSeatPrice = frontSeatPrice,
     autoAcceptBooking = autoAcceptBooking
 )
 
@@ -304,6 +307,7 @@ fun RideDto.toSearchRideItem(): SearchRideItem = SearchRideItem(
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
     frontSeatIsAvailable = frontSeatIsAvailable,
+    frontSeatPrice = frontSeatPrice,
     driverId = driverId?.toIntOrNull() ?: 0
 )
 
@@ -465,6 +469,9 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
         frontSeatIsAvailable = frontSeatAvailableResolved,
+        frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
+            ?.additionalPrice?.toDoubleOrNull()?.toInt()
+            ?: 50,
         driverId = driver?.id?.toIntOrNull() ?: 0
     )
 }
@@ -654,6 +661,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
         frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true,
+        frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
+            ?.additionalPrice?.toDoubleOrNull()?.toInt()
+            ?: 50,
         autoAcceptBooking = autoAcceptBooking,
         driverId = parsedDriverId
     )

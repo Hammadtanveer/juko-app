@@ -1227,4 +1227,146 @@ class RepositoryIntegrationTest {
         assertTrue(remoteMarkReadCalled, "Must call POST /v1/messaging/rides/88/chat/42/read/")
         assertTrue(result)
     }
+
+    @Test
+    fun multiSeatBookingWithFrontSeatSplitsRequestsWithoutExceedingFrontSeatCapacity() = runTest {
+        val bookingCalls = mutableListOf<String>()
+
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        val bodyText = (request.body as? TextContent)?.text ?: ""
+                        bookingCalls.add(bodyText)
+                        val id = if (bookingCalls.size == 1) 101 else 102
+                        val amount = if (bookingCalls.size == 1) "500.00" else "400.00"
+                        val seats = if (bookingCalls.size == 1) 1 else 1
+                        val seatType = if (bookingCalls.size == 1) 2 else 1
+                        respond(
+                            content = """
+                                {
+                                  "data": {
+                                    "id": $id,
+                                    "uuid": "uuid_$id",
+                                    "ride": 999,
+                                    "customer": 1,
+                                    "seats_booked": $seats,
+                                    "booking_type": 1,
+                                    "seat_type": $seatType,
+                                    "source": "Delhi",
+                                    "destination": "Agra",
+                                    "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
+                                    "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
+                                    "total_amount": "$amount",
+                                    "booking_status": 1,
+                                    "reason": null,
+                                    "payment_mode": 1
+                                  },
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.Created,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 2,
+            isFrontSeat = true,
+            passengerName = "Hammad",
+            source = "Delhi",
+            destination = "Agra",
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081
+        )
+
+        assertTrue(result.isSuccess, "Multi-seat booking with front seat should succeed")
+        val combined = result.getOrThrow()
+        assertEquals(2, combined.seatsBooked, "Total seats booked should be 2")
+        assertEquals(900, combined.totalFare, "Total fare should combine both bookings (500 + 400 = 900)")
+
+        // Verify two requests were sent to the backend
+        assertEquals(2, bookingCalls.size, "Should make 2 requests: 1 for front seat, 1 for normal seat")
+        assertTrue(bookingCalls[0].contains("\"seats_booked\":1"), "First request must book 1 seat")
+        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "First request must have seat_type 2 (front seat)")
+        assertTrue(bookingCalls[1].contains("\"seats_booked\":1"), "Second request must book remaining 1 seat")
+        assertTrue(bookingCalls[1].contains("\"seat_type\":1"), "Second request must have seat_type 1 (normal seat)")
+    }
+
+    @Test
+    fun searchRidesParsesCustomFrontSeatPrice() = runTest {
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/search/") {
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "id": 888,
+                                      "source": "Chandigarh",
+                                      "destination": "Delhi",
+                                      "start_time": "2026-10-18T08:00:00Z",
+                                      "end_time": "2026-10-18T12:00:00Z",
+                                      "price_per_seat": "500.00",
+                                      "available_seats": 3,
+                                      "front_seat_is_available": true,
+                                      "seat_options": [
+                                        {
+                                          "id": 1,
+                                          "seat_type": 1,
+                                          "additional_price": "100.00"
+                                        }
+                                      ],
+                                      "stops": []
+                                    }
+                                  ]
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val searchRepo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = searchRepo.searchRidesSync(
+            origin = "Chandigarh",
+            destination = "Delhi",
+            date = "Tomorrow",
+            time = "08:00 AM",
+            seats = 1
+        )
+
+        assertEquals(1, results.size)
+        val rideItem = results[0]
+        assertEquals("888", rideItem.id)
+        assertTrue(rideItem.frontSeatIsAvailable)
+        assertEquals(100, rideItem.frontSeatPrice)
+    }
 }

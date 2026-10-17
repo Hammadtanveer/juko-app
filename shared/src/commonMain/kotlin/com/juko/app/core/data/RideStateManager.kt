@@ -130,7 +130,8 @@ object RideStateManager {
 
         val baseFullPrice = ride?.pricePerSeat ?: 450
         val pricePerSeat = RouteHelper.calculateRidePrice(routeLocations, pickupStopIndex, baseFullPrice)
-        val extraCost = (if (isFrontSeat) 50 else 0) + (if (isWindowSeat) 30 else 0)
+        val frontSeatFee = ride?.frontSeatPrice ?: 50
+        val extraCost = (if (isFrontSeat) frontSeatFee else 0) + (if (isWindowSeat) 30 else 0)
         val totalFare = (pricePerSeat * seats) + extraCost
 
         val newBookingId = "bk_${(1000..9999).random()}"
@@ -181,7 +182,8 @@ object RideStateManager {
                         )
                         pub.copy(
                             filledSeats = (pub.filledSeats + seats).coerceAtMost(pub.totalSeats),
-                            passengersList = newPassengers
+                            passengersList = newPassengers,
+                            frontSeatIsAvailable = if (isFrontSeat) false else pub.frontSeatIsAvailable
                         )
                     } else pub
                 }
@@ -210,7 +212,8 @@ object RideStateManager {
         isDraft: Boolean = false,
         originLocation: PlaceLocation? = null,
         destinationLocation: PlaceLocation? = null,
-        pickupLocations: List<PlaceLocation> = emptyList()
+        pickupLocations: List<PlaceLocation> = emptyList(),
+        frontSeatPrice: Int = 50
     ): PublishedRideModel {
         val newId = "ride_${(1000..9999).random()}"
         val cleanStops = stops.filter { it.isNotBlank() }
@@ -271,7 +274,8 @@ object RideStateManager {
             driverRating = 5.0,
             routeLocations = routeLocations,
             destinationPrices = destinationPrices,
-            passengersList = emptyList()
+            passengersList = emptyList(),
+            frontSeatPrice = frontSeatPrice
         )
 
         _publishedRides.update { listOf(newRide) + it }
