@@ -600,7 +600,10 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         add(RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
     }
 
-    val bookedSeats = seatsBooked ?: 0
+    val computedFromSeats = if (totalOfferSeats != null && totalOfferSeats > availableSeats) {
+        totalOfferSeats - availableSeats
+    } else 0
+    val bookedSeats = if (seatsBooked != null && seatsBooked > 0) seatsBooked else computedFromSeats
     val totalSeatsCalculated = totalOfferSeats ?: (availableSeats + bookedSeats)
     val rideStatus = when (status) {
         5 -> "Cancelled"

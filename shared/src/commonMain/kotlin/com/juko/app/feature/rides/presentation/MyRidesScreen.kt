@@ -38,6 +38,8 @@ import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -61,14 +63,31 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             selectedTab = activeTabFromManager
         }
 
-        LaunchedEffect(selectedTab) {
-            if (selectedTab == 0) {
-                val rides = rideRepository.getPublishedRides()
-                rides.forEach { r ->
-                    bookingRepository.getDriverRideBookings(r.id)
+        var isRefreshing by remember { mutableStateOf(false) }
+
+        suspend fun refreshData(showIndicator: Boolean = false) {
+            if (showIndicator) isRefreshing = true
+            try {
+                if (selectedTab == 0) {
+                    val rides = rideRepository.getPublishedRides()
+                    rides.forEach { r ->
+                        bookingRepository.getDriverRideBookings(r.id)
+                    }
+                } else if (selectedTab == 1) {
+                    bookingRepository.getCustomerBookings()
                 }
-            } else if (selectedTab == 1) {
-                bookingRepository.getCustomerBookings()
+            } catch (_: Exception) {
+                // Silently handle transient network errors during auto-sync
+            } finally {
+                if (showIndicator) isRefreshing = false
+            }
+        }
+
+        // Auto-refresh: Poll every 8 seconds while screen is open to sync bookings and rides automatically
+        LaunchedEffect(selectedTab) {
+            while (isActive) {
+                refreshData(showIndicator = false)
+                delay(8_000L)
             }
         }
 
@@ -132,34 +151,67 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Box(contentAlignment = Alignment.TopEnd) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 IconButton(
                                     onClick = {
-                                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                        coroutineScope.launch {
+                                            refreshData(showIndicator = true)
+                                            snackbarHostState.showSnackbar("Rides updated")
+                                        }
                                     },
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surfaceContainer)
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.Notifications,
-                                        contentDescription = "Notifications",
-                                        tint = primaryBlue,
-                                        modifier = Modifier.size(20.dp)
+                                    if (isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = primaryBlue
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Outlined.Refresh,
+                                            contentDescription = "Refresh",
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    IconButton(
+                                        onClick = {
+                                            navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                        },
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Notifications,
+                                            contentDescription = "Notifications",
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    // Unread notification dot badge
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 6.dp, end = 6.dp)
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .padding(1.5.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFEF4444))
                                     )
                                 }
-                                // Unread notification dot badge
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 6.dp, end = 6.dp)
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(1.5.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFEF4444))
-                                )
                             }
                         }
 

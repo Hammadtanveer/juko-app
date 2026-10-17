@@ -301,7 +301,18 @@ object RideStateManager {
      */
     fun setPublishedRides(rides: List<PublishedRideModel>) {
         val cancelledIds = _cancelledRideIds.value
-        val active = rides.filter { it.status != "Cancelled" && it.id !in cancelledIds }
+        val currentMap = _publishedRides.value.associateBy { it.id }
+        val active = rides.filter { it.status != "Cancelled" && it.id !in cancelledIds }.map { newRide ->
+            val existing = currentMap[newRide.id]
+            if (existing != null && newRide.passengersList.isEmpty() && existing.passengersList.isNotEmpty()) {
+                newRide.copy(
+                    passengersList = existing.passengersList,
+                    filledSeats = if (newRide.filledSeats == 0 && existing.filledSeats > 0) existing.filledSeats else newRide.filledSeats
+                )
+            } else {
+                newRide
+            }
+        }
         val cancelled = rides.filter { it.status == "Cancelled" || it.id in cancelledIds }
         _publishedRides.value = active
         if (cancelled.isNotEmpty()) {
@@ -363,8 +374,8 @@ object RideStateManager {
                             if (p.bookingStatus == 1) p.copy(status = "Confirmed", bookingStatus = 2) else p
                         }
                     } else passengers
-                    val confirmedFilled = resolvedPassengers.filter { it.bookingStatus == 2 }.sumOf { it.seats }
-                    val filled = if (confirmedFilled > 0) confirmedFilled.coerceAtMost(pub.totalSeats) else pub.filledSeats
+                    val activeBookedSeats = resolvedPassengers.filter { it.bookingStatus == 1 || it.bookingStatus == 2 }.sumOf { it.seats }
+                    val filled = if (activeBookedSeats > 0) activeBookedSeats.coerceAtMost(pub.totalSeats) else pub.filledSeats
                     pub.copy(passengersList = resolvedPassengers, filledSeats = filled)
                 } else pub
             }
