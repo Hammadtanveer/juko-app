@@ -57,12 +57,16 @@ data class RideDetailsScreen(
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
 
         var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable) }
+        var frontSeatPrice by remember { mutableStateOf(ride.frontSeatPrice) }
 
         LaunchedEffect(ride.id) {
             try {
                 val latest = rideRepository.getRideById(ride.id)
                 if (latest != null) {
                     isFrontSeatAvailable = latest.frontSeatIsAvailable
+                    if (latest.frontSeatPrice > 0) {
+                        frontSeatPrice = latest.frontSeatPrice
+                    }
                 }
             } catch (_: Exception) {}
         }
@@ -87,7 +91,6 @@ data class RideDetailsScreen(
         }
         var selectedSeats by remember { mutableStateOf(1) }
         var isFrontSeatSelected by remember { mutableStateOf(false) }
-        var isWindowSeatSelected by remember { mutableStateOf(false) }
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
@@ -103,7 +106,7 @@ data class RideDetailsScreen(
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = (if (isFrontSeatSelected && isFrontSeatAvailable) 50 else 0) + (if (isWindowSeatSelected) 30 else 0)
+        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0) frontSeatPrice else 0
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -196,8 +199,8 @@ data class RideDetailsScreen(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
                                         seats = selectedSeats,
-                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable,
-                                        isWindowSeat = isWindowSeatSelected,
+                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0,
+                                        isWindowSeat = false,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
                                         source = selectedPickupLocation.name,
@@ -211,7 +214,8 @@ data class RideDetailsScreen(
                                         driverAvatar = ride.driverAvatar,
                                         vehicleName = ride.vehicleName,
                                         departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
-                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime }
+                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime },
+                                        driverId = ride.driverId
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
@@ -351,7 +355,9 @@ data class RideDetailsScreen(
                                                     role = ProfileRole.DRIVER,
                                                     rating = ride.driverRating,
                                                     vehicleModel = ride.vehicleModel,
-                                                    vehiclePlate = ride.vehiclePlate
+                                                    vehiclePlate = ride.vehiclePlate,
+                                                    userId = ride.driverId,
+                                                    rideId = ride.id.toIntOrNull() ?: 0
                                                 )
                                             )
                                         },
@@ -389,12 +395,16 @@ data class RideDetailsScreen(
                                             showAuthRequiredDialog = true
                                             return@OutlinedButton
                                         }
+                                        val parsedRideId = ride.id.toIntOrNull() ?: 0
                                         navigator.push(
                                             ChatScreen(
-                                                conversationId = "chat_${ride.id}",
+                                                conversationId = "chat_${parsedRideId}_${ride.driverId}",
                                                 participantName = ride.driverName,
                                                 participantAvatar = ride.driverAvatar,
-                                                routeInfo = "${selectedPickupLocation.name} → ${destinationLocation.name}"
+                                                routeInfo = "${selectedPickupLocation.name} → ${destinationLocation.name}",
+                                                participantRole = ProfileRole.DRIVER,
+                                                rideId = parsedRideId,
+                                                receiverId = ride.driverId
                                             )
                                         )
                                     },
@@ -504,8 +514,8 @@ data class RideDetailsScreen(
                                 }
                             }
 
-                            // Seat Add-on Options (Only shown if front seat is still available to book)
-                            if (isFrontSeatAvailable) {
+                            // Seat Add-on Options (Only shown if front seat is configured with price and available)
+                            if (isFrontSeatAvailable && frontSeatPrice > 0) {
                                 HorizontalDivider(color = Color(0xFFF1F3FF))
 
                                 Row(
@@ -515,7 +525,7 @@ data class RideDetailsScreen(
                                 ) {
                                     Column {
                                         Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text("+₹50 extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                        Text("+₹$frontSeatPrice extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
                                     }
                                     Switch(
                                         checked = isFrontSeatSelected,

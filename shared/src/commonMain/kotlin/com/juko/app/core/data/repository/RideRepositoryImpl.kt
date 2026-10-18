@@ -165,7 +165,8 @@ class RideRepositoryImpl(
                 isDraft = true,
                 originLocation = originLocation,
                 destinationLocation = destinationLocation,
-                pickupLocations = pickupLocations
+                pickupLocations = pickupLocations,
+                frontSeatPrice = frontSeatPrice
             )
         }
 
@@ -218,11 +219,10 @@ class RideRepositoryImpl(
             )
         }
 
-        // 4. Resolve seat options
-        val seatOptions = if (isSeatPreferencesEnabled) {
+        // 4. Resolve seat options (Window seat is not handled for now, only front seat option)
+        val seatOptions = if (isSeatPreferencesEnabled && frontSeatPrice > 0) {
             listOf(
-                CreateRideSeatOptionInputDto(seatType = 1, additionalPrice = frontSeatPrice.toString()),
-                CreateRideSeatOptionInputDto(seatType = 2, additionalPrice = windowSeatPrice.toString())
+                CreateRideSeatOptionInputDto(seatType = 1, additionalPrice = frontSeatPrice.toString())
             )
         } else {
             emptyList()
@@ -278,6 +278,9 @@ class RideRepositoryImpl(
             val publishedRide = outputData.toPublishedRideModel(
                 vehicleNameFallback = vehicleName,
                 driverNameFallback = "You"
+            ).copy(
+                frontSeatPrice = if (isSeatPreferencesEnabled && frontSeatPrice > 0) frontSeatPrice else 0,
+                frontSeatIsAvailable = if (isSeatPreferencesEnabled && frontSeatPrice > 0) true else outputData.toPublishedRideModel().frontSeatIsAvailable
             )
             RideStateManager.addOrUpdatePublishedRide(publishedRide)
             return publishedRide

@@ -545,11 +545,16 @@ class PublishedRideDetailScreen(
                                                     }
                                                 }
                                                 IconButton(onClick = {
+                                                    val targetRideId = if (p.rideId > 0) p.rideId else (ride.id.toIntOrNull() ?: 0)
                                                     navigator.push(
                                                         com.juko.app.feature.inbox.presentation.ChatScreen(
-                                                            conversationId = "chat_passenger_${p.name.filter { it.isLetterOrDigit() }}",
+                                                            conversationId = "chat_${targetRideId}_${p.customerId}",
                                                             participantName = p.name,
-                                                            routeInfo = "${p.boardingStop} → ${p.destination.ifBlank { ride.destination }}"
+                                                            participantAvatar = p.avatar,
+                                                            routeInfo = "${p.boardingStop} → ${p.destination.ifBlank { ride.destination }}",
+                                                            participantRole = com.juko.app.feature.profile.presentation.ProfileRole.PASSENGER,
+                                                            rideId = targetRideId,
+                                                            receiverId = p.customerId
                                                         )
                                                     )
                                                 }) {

@@ -39,7 +39,9 @@ data class PassengerEntryDto(
     @SerialName("seats") val seats: Int,
     @SerialName("total_fare") val totalFare: Int = 0,
     @SerialName("phone") val phone: String = "",
-    @SerialName("avatar") val avatar: String? = null
+    @SerialName("avatar") val avatar: String? = null,
+    @SerialName("customer_id") val customerId: Int = 0,
+    @SerialName("ride_id") val rideId: Int = 0
 )
 
 @Serializable
@@ -70,6 +72,7 @@ data class RideDto(
     @SerialName("arrival_distance_km") val arrivalDistanceKm: Double = 0.5,
     @SerialName("duration_minutes") val durationMinutes: Int = 120,
     @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true,
+    @SerialName("front_seat_price") val frontSeatPrice: Int = 0,
     @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false
 )
 
@@ -168,7 +171,7 @@ data class SearchRideItemResponseDto(
     val frontSeatAvailableResolved: Boolean
         get() = frontSeatIsAvailable
             ?: isFrontSeatAvailable
-            ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true
+            ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else false
 }
 
 
@@ -205,7 +208,9 @@ fun PassengerEntryDto.toDomain(): PassengerEntry = PassengerEntry(
     seats = seats,
     totalFare = totalFare,
     phone = phone,
-    avatar = avatar
+    avatar = avatar,
+    customerId = customerId,
+    rideId = rideId
 )
 
 fun PassengerEntry.toDto(): PassengerEntryDto = PassengerEntryDto(
@@ -215,7 +220,9 @@ fun PassengerEntry.toDto(): PassengerEntryDto = PassengerEntryDto(
     seats = seats,
     totalFare = totalFare,
     phone = phone,
-    avatar = avatar
+    avatar = avatar,
+    customerId = customerId,
+    rideId = rideId
 )
 
 // Mappings: RideDto <-> PublishedRideModel
@@ -243,11 +250,14 @@ fun RideDto.toPublishedRideModel(): PublishedRideModel = PublishedRideModel(
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
     frontSeatIsAvailable = frontSeatIsAvailable,
-    autoAcceptBooking = autoAcceptBooking
+    frontSeatPrice = frontSeatPrice,
+    autoAcceptBooking = autoAcceptBooking,
+    driverId = driverId?.toIntOrNull() ?: 0
 )
 
 fun PublishedRideModel.toDto(): RideDto = RideDto(
     id = id,
+    driverId = if (driverId > 0) driverId.toString() else null,
     origin = origin,
     destination = destination,
     intermediateStops = intermediateStops,
@@ -270,6 +280,7 @@ fun PublishedRideModel.toDto(): RideDto = RideDto(
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
     frontSeatIsAvailable = frontSeatIsAvailable,
+    frontSeatPrice = frontSeatPrice,
     autoAcceptBooking = autoAcceptBooking
 )
 
@@ -289,13 +300,15 @@ fun RideDto.toSearchRideItem(): SearchRideItem = SearchRideItem(
     seatsLeft = (totalSeats - filledSeats).coerceAtLeast(0),
     vehicleName = vehicleName,
     vehicleModel = vehicleModel ?: vehicleName,
-    vehiclePlate = vehiclePlate ?: "DL 01 AB 1234",
+    vehiclePlate = vehiclePlate ?: "",
     routeLocations = routeLocations.map { it.toDomain() },
     isDriverVerified = isDriverVerified,
     departureDistanceKm = departureDistanceKm,
     arrivalDistanceKm = arrivalDistanceKm,
     durationMinutes = durationMinutes,
-    frontSeatIsAvailable = frontSeatIsAvailable
+    frontSeatIsAvailable = frontSeatIsAvailable,
+    frontSeatPrice = frontSeatPrice,
+    driverId = driverId?.toIntOrNull() ?: 0
 )
 
 private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -455,7 +468,11 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
-        frontSeatIsAvailable = frontSeatAvailableResolved
+        frontSeatIsAvailable = frontSeatAvailableResolved,
+        frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
+            ?.additionalPrice?.toDoubleOrNull()?.toInt()
+            ?: 0,
+        driverId = driver?.id?.toIntOrNull() ?: 0
     )
 }
 
@@ -583,7 +600,10 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         add(RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
     }
 
-    val bookedSeats = seatsBooked ?: 0
+    val computedFromSeats = if (totalOfferSeats != null && totalOfferSeats > availableSeats) {
+        totalOfferSeats - availableSeats
+    } else 0
+    val bookedSeats = if (seatsBooked != null && seatsBooked > 0) seatsBooked else computedFromSeats
     val totalSeatsCalculated = totalOfferSeats ?: (availableSeats + bookedSeats)
     val rideStatus = when (status) {
         5 -> "Cancelled"
@@ -603,6 +623,12 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         is kotlinx.serialization.json.JsonObject -> (d["profile_image"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: (d["avatar"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
         else -> null
+    }
+
+    val parsedDriverId = when (val d = driver) {
+        is kotlinx.serialization.json.JsonObject -> (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+        is kotlinx.serialization.json.JsonPrimitive -> d.content.toIntOrNull() ?: 0
+        else -> 0
     }
 
     val parsedVehicleName = when (val v = vehicle) {
@@ -637,8 +663,12 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
-        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else true,
-        autoAcceptBooking = autoAcceptBooking
+        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else false,
+        frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
+            ?.additionalPrice?.toDoubleOrNull()?.toInt()
+            ?: 0,
+        autoAcceptBooking = autoAcceptBooking,
+        driverId = parsedDriverId
     )
 }
 

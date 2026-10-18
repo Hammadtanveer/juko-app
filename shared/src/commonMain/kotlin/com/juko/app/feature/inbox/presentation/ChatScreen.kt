@@ -28,11 +28,14 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.JukoLogger
 import com.juko.app.feature.inbox.domain.usecase.GetChatHistoryUseCase
 import com.juko.app.feature.inbox.domain.usecase.MarkChatThreadReadUseCase
 import com.juko.app.feature.inbox.domain.usecase.SendMessageUseCase
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -47,7 +50,7 @@ data class ChatScreen(
     val conversationId: String,
     val participantName: String,
     val participantAvatar: String? = null,
-    val routeInfo: String = "Delhi → Seohara • Today 08:00 AM",
+    val routeInfo: String = "",
     val participantRole: ProfileRole = ProfileRole.PASSENGER,
     val rideId: Int = 0,
     val receiverId: Int = 0
@@ -69,19 +72,47 @@ data class ChatScreen(
             mutableStateOf<List<ChatMessage>>(emptyList())
         }
 
-        LaunchedEffect(rideId, receiverId) {
-            val targetRideId = if (rideId > 0) rideId else conversationId.toIntOrNull() ?: 0
-            val targetReceiverId = if (receiverId > 0) receiverId else 0
-            if (targetRideId > 0 && targetReceiverId > 0) {
-                markChatThreadReadUseCase(rideId = targetRideId, otherUserId = targetReceiverId)
-                getChatHistoryUseCase(rideId = targetRideId, otherUserId = targetReceiverId).onSuccess { remoteMessages ->
-                    messages = remoteMessages
-                    if (remoteMessages.isNotEmpty()) {
-                        coroutineScope.launch {
-                            listState.scrollToItem((messages.size - 1).coerceAtLeast(0))
+        val resolvedRideId = remember(rideId, conversationId) {
+            if (rideId > 0) {
+                rideId
+            } else {
+                val clean = conversationId.removePrefix("chat_").removePrefix("passenger_").removePrefix("pass_")
+                val parts = clean.split("_")
+                parts.firstOrNull()?.toIntOrNull() ?: 0
+            }
+        }
+
+        val resolvedReceiverId = remember(receiverId, conversationId) {
+            if (receiverId > 0) {
+                receiverId
+            } else {
+                val clean = conversationId.removePrefix("chat_").removePrefix("passenger_").removePrefix("pass_")
+                val parts = clean.split("_")
+                if (parts.size >= 2) parts[1].toIntOrNull() ?: 0 else 0
+            }
+        }
+
+        LaunchedEffect(resolvedRideId, resolvedReceiverId) {
+            if (resolvedRideId > 0 && resolvedReceiverId > 0) {
+                markChatThreadReadUseCase(rideId = resolvedRideId, otherUserId = resolvedReceiverId)
+                while (isActive) {
+                    getChatHistoryUseCase(rideId = resolvedRideId, otherUserId = resolvedReceiverId).onSuccess { remoteMessages ->
+                        if (remoteMessages.isNotEmpty()) {
+                            val wasAtBottom = messages.isEmpty() || (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= (messages.size - 2).coerceAtLeast(0)
+                            messages = remoteMessages
+                            if (wasAtBottom) {
+                                coroutineScope.launch {
+                                    listState.scrollToItem((remoteMessages.size - 1).coerceAtLeast(0))
+                                }
+                            }
                         }
+                    }.onFailure { err ->
+                        JukoLogger.e("ChatScreen", "getChatHistory failed: ${err.message}")
                     }
+                    delay(5000)
                 }
+            } else {
+                JukoLogger.w("ChatScreen", "Cannot load chat history: resolvedRideId=$resolvedRideId, resolvedReceiverId=$resolvedReceiverId (conversationId=$conversationId)")
             }
         }
 
@@ -128,7 +159,9 @@ data class ChatScreen(
                                                 PublicUserProfileScreen(
                                                     userName = participantName,
                                                     userAvatar = participantAvatar,
-                                                    role = participantRole
+                                                    role = participantRole,
+                                                    userId = resolvedReceiverId,
+                                                    rideId = resolvedRideId
                                                 )
                                             )
                                         }
@@ -149,29 +182,31 @@ data class ChatScreen(
                         }
 
                         // Ride Context Banner
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = Color(0xFFF1F3FF)
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = spacing.edgeMargin, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                        if (routeInfo.isNotBlank()) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                color = Color(0xFFF1F3FF)
                             ) {
-                                Icon(
-                                    Icons.Outlined.DirectionsCar,
-                                    contentDescription = null,
-                                    tint = primaryBlue,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = routeInfo,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = primaryBlue,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = spacing.edgeMargin, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.xs)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.DirectionsCar,
+                                        contentDescription = null,
+                                        tint = primaryBlue,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = routeInfo,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = primaryBlue,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                     }
@@ -229,17 +264,19 @@ data class ChatScreen(
                                     messageText = ""
                                     coroutineScope.launch {
                                         listState.animateScrollToItem(messages.size - 1)
-                                        val targetRideId = if (rideId > 0) rideId else conversationId.toIntOrNull() ?: 0
-                                        val targetReceiverId = if (receiverId > 0) receiverId else 0
-                                        if (targetRideId > 0 && targetReceiverId > 0) {
+                                        if (resolvedRideId > 0 && resolvedReceiverId > 0) {
                                             val result = sendMessageUseCase(
-                                                rideId = targetRideId,
-                                                receiverId = targetReceiverId,
+                                                rideId = resolvedRideId,
+                                                receiverId = resolvedReceiverId,
                                                 text = textToSend
                                             )
                                             result.onSuccess { remoteMsg ->
                                                 messages = messages.map { if (it.id == tempMsg.id) remoteMsg else it }
+                                            }.onFailure { err ->
+                                                JukoLogger.e("ChatScreen", "sendMessage failed: ${err.message}")
                                             }
+                                        } else {
+                                            JukoLogger.w("ChatScreen", "Cannot send message to backend: resolvedRideId=$resolvedRideId, resolvedReceiverId=$resolvedReceiverId")
                                         }
                                     }
                                 }

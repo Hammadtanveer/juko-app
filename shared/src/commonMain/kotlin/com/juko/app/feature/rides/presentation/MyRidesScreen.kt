@@ -38,6 +38,8 @@ import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -61,14 +63,23 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             selectedTab = activeTabFromManager
         }
 
-        LaunchedEffect(selectedTab) {
-            if (selectedTab == 0) {
-                val rides = rideRepository.getPublishedRides()
-                rides.forEach { r ->
-                    bookingRepository.getDriverRideBookings(r.id)
+        var isRefreshing by remember { mutableStateOf(false) }
+
+        suspend fun refreshData(showIndicator: Boolean = false) {
+            if (showIndicator) isRefreshing = true
+            try {
+                if (selectedTab == 0) {
+                    val rides = rideRepository.getPublishedRides()
+                    rides.forEach { r ->
+                        bookingRepository.getDriverRideBookings(r.id)
+                    }
+                } else if (selectedTab == 1) {
+                    bookingRepository.getCustomerBookings()
                 }
-            } else if (selectedTab == 1) {
-                bookingRepository.getCustomerBookings()
+            } catch (_: Exception) {
+                // Silently handle transient network errors during auto-sync
+            } finally {
+                if (showIndicator) isRefreshing = false
             }
         }
 
@@ -83,6 +94,17 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
         var reviewTargetRide by remember { mutableStateOf<HistoryRideModel?>(null) }
         var statusFilter by remember { mutableStateOf("All") }
         var showStatusFilterMenu by remember { mutableStateOf(false) }
+
+        // Auto-refresh: Poll every 12 seconds while screen is open, pausing when passenger dialog is open
+        LaunchedEffect(selectedTab, selectedRideForPassengers) {
+            refreshData(showIndicator = false)
+            while (isActive) {
+                delay(12_000L)
+                if (selectedRideForPassengers == null) {
+                    refreshData(showIndicator = false)
+                }
+            }
+        }
 
         val primaryBlue = Color(0xFF0052CC)
 
@@ -132,34 +154,67 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Box(contentAlignment = Alignment.TopEnd) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 IconButton(
                                     onClick = {
-                                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                        coroutineScope.launch {
+                                            refreshData(showIndicator = true)
+                                            snackbarHostState.showSnackbar("Rides updated")
+                                        }
                                     },
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surfaceContainer)
                                 ) {
-                                    Icon(
-                                        Icons.Outlined.Notifications,
-                                        contentDescription = "Notifications",
-                                        tint = primaryBlue,
-                                        modifier = Modifier.size(20.dp)
+                                    if (isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = primaryBlue
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Outlined.Refresh,
+                                            contentDescription = "Refresh",
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                Box(contentAlignment = Alignment.TopEnd) {
+                                    IconButton(
+                                        onClick = {
+                                            navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                        },
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Notifications,
+                                            contentDescription = "Notifications",
+                                            tint = primaryBlue,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    // Unread notification dot badge
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 6.dp, end = 6.dp)
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.surface)
+                                            .padding(1.5.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xFFEF4444))
                                     )
                                 }
-                                // Unread notification dot badge
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 6.dp, end = 6.dp)
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(1.5.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFFEF4444))
-                                )
                             }
                         }
 
@@ -289,12 +344,16 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             navigator.push(BookedRideDetailScreen(booking.id))
                                         },
                                         onChat = {
+                                            val parsedRideId = booking.rideId.toIntOrNull() ?: 0
                                             navigator.push(
                                                 ChatScreen(
-                                                    conversationId = "chat_${booking.id}",
+                                                    conversationId = "chat_${parsedRideId}_${booking.driverId}",
                                                     participantName = booking.driverName,
                                                     participantAvatar = booking.driverAvatar,
-                                                    routeInfo = "${booking.boardingStop} → ${booking.destination}"
+                                                    routeInfo = "${booking.boardingStop} → ${booking.destination}",
+                                                    participantRole = ProfileRole.DRIVER,
+                                                    rideId = parsedRideId,
+                                                    receiverId = booking.driverId
                                                 )
                                             )
                                         },
@@ -310,7 +369,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                                     userName = booking.driverName,
                                                     userAvatar = booking.driverAvatar,
                                                     role = ProfileRole.DRIVER,
-                                                    vehicleModel = booking.vehicleName
+                                                    vehicleModel = booking.vehicleName,
+                                                    userId = booking.driverId,
+                                                    rideId = booking.rideId.toIntOrNull() ?: 0
                                                 )
                                             )
                                         }
@@ -336,29 +397,37 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
         // View Passengers Bottom Sheet
         if (selectedRideForPassengers != null) {
+            val currentPublishedRide = selectedRideForPassengers!!
             ViewPassengersDialog(
-                ride = selectedRideForPassengers!!,
+                ride = currentPublishedRide,
                 onDismiss = { selectedRideForPassengers = null },
-                onChatPassenger = { passengerName ->
+                onChatPassenger = { passenger ->
                     selectedRideForPassengers = null
+                    val targetRideId = if (passenger.rideId > 0) passenger.rideId else (currentPublishedRide.id.toIntOrNull() ?: 0)
                     navigator.push(
                         ChatScreen(
-                            conversationId = "chat_pass_$passengerName",
-                            participantName = passengerName,
-                            participantAvatar = null,
-                            routeInfo = "Confirmed passenger on your ride"
+                            conversationId = "chat_${targetRideId}_${passenger.customerId}",
+                            participantName = passenger.name,
+                            participantAvatar = passenger.avatar,
+                            routeInfo = "${passenger.boardingStop} → ${passenger.destination.ifBlank { currentPublishedRide.destination }}",
+                            participantRole = ProfileRole.PASSENGER,
+                            rideId = targetRideId,
+                            receiverId = passenger.customerId
                         )
                     )
                 },
                 onViewPassengerProfile = { passenger ->
                     selectedRideForPassengers = null
+                    val targetRideId = if (passenger.rideId > 0) passenger.rideId else (currentPublishedRide.id.toIntOrNull() ?: 0)
                     navigator.push(
                         PublicUserProfileScreen(
                             userName = passenger.name,
                             userAvatar = passenger.avatar,
                             role = ProfileRole.PASSENGER,
                             boardingStop = passenger.boardingStop,
-                            seatsBooked = passenger.seats
+                            seatsBooked = passenger.seats,
+                            userId = passenger.customerId,
+                            rideId = targetRideId
                         )
                     )
                 }
@@ -1149,7 +1218,7 @@ private fun BookingRequestCard(
 private fun ViewPassengersDialog(
     ride: PublishedRideModel,
     onDismiss: () -> Unit,
-    onChatPassenger: (String) -> Unit,
+    onChatPassenger: (PassengerEntry) -> Unit,
     onViewPassengerProfile: (PassengerEntry) -> Unit = {}
 ) {
     val primaryBlue = Color(0xFF0052CC)
@@ -1242,17 +1311,28 @@ private fun ViewPassengersDialog(
                                         }
                                     }
 
-                                    Surface(
-                                        color = Color(0xFFFEF3C7),
-                                        shape = RoundedCornerShape(percent = 50)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
-                                        Text(
-                                            text = "REQUESTED",
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFB45309)
-                                        )
+                                        Surface(
+                                            color = Color(0xFFFEF3C7),
+                                            shape = RoundedCornerShape(percent = 50)
+                                        ) {
+                                            Text(
+                                                text = "REQUESTED",
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB45309)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onChatPassenger(p) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
 
@@ -1378,7 +1458,7 @@ private fun ViewPassengersDialog(
                                         )
                                     }
                                 }
-                                IconButton(onClick = { onChatPassenger(p.name) }) {
+                                IconButton(onClick = { onChatPassenger(p) }) {
                                     Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = "Chat", tint = primaryBlue, modifier = Modifier.size(20.dp))
                                 }
                             }

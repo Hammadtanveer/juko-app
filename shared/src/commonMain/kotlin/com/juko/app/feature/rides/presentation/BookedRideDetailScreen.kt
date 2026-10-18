@@ -144,12 +144,16 @@ data class BookedRideDetailScreen(
 
                             Button(
                                 onClick = {
+                                    val parsedRideId = booking.rideId.toIntOrNull() ?: 0
                                     navigator.push(
                                         ChatScreen(
-                                            conversationId = "chat_${booking.id}",
+                                            conversationId = "chat_${parsedRideId}_${booking.driverId}",
                                             participantName = booking.driverName,
                                             participantAvatar = booking.driverAvatar,
-                                            routeInfo = "${booking.boardingStop} → ${booking.destination}"
+                                            routeInfo = "${booking.boardingStop} → ${booking.destination}",
+                                            participantRole = ProfileRole.DRIVER,
+                                            rideId = parsedRideId,
+                                            receiverId = booking.driverId
                                         )
                                     )
                                 },
@@ -490,7 +494,9 @@ data class BookedRideDetailScreen(
                                                 userName = booking.driverName,
                                                 userAvatar = booking.driverAvatar,
                                                 role = ProfileRole.DRIVER,
-                                                vehicleModel = booking.vehicleName
+                                                vehicleModel = booking.vehicleName,
+                                                userId = booking.driverId,
+                                                rideId = booking.rideId.toIntOrNull() ?: 0
                                             )
                                         )
                                     },
@@ -539,7 +545,9 @@ data class BookedRideDetailScreen(
                                                 userName = booking.driverName,
                                                 userAvatar = booking.driverAvatar,
                                                 role = ProfileRole.DRIVER,
-                                                vehicleModel = booking.vehicleName
+                                                vehicleModel = booking.vehicleName,
+                                                userId = booking.driverId,
+                                                rideId = booking.rideId.toIntOrNull() ?: 0
                                             )
                                         )
                                     },

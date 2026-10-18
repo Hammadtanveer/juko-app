@@ -17,7 +17,8 @@ data class CustomerBookingModel(
     val seatsBooked: Int,
     val totalFare: Int,
     val boardingPin: String = "",
-    val status: String = "Confirmed"
+    val status: String = "Confirmed",
+    val driverId: Int = 0
 )
 
 /**
@@ -33,7 +34,9 @@ data class PassengerEntry(
     val avatar: String? = null,
     val status: String = "Confirmed",
     val bookingStatus: Int = 2,
-    val destination: String = ""
+    val destination: String = "",
+    val customerId: Int = 0,
+    val rideId: Int = 0
 )
 
 /**
@@ -63,7 +66,9 @@ data class PublishedRideModel(
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120,
     val frontSeatIsAvailable: Boolean = true,
-    val autoAcceptBooking: Boolean = false
+    val frontSeatPrice: Int = 0,
+    val autoAcceptBooking: Boolean = false,
+    val driverId: Int = 0
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
@@ -134,5 +139,7 @@ data class SearchRideItem(
     val departureDistanceKm: Double = 0.5,
     val arrivalDistanceKm: Double = 0.5,
     val durationMinutes: Int = 120,
-    val frontSeatIsAvailable: Boolean = true
+    val frontSeatIsAvailable: Boolean = true,
+    val frontSeatPrice: Int = 0,
+    val driverId: Int = 0
 )

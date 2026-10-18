@@ -31,7 +31,7 @@ data class PostRideState(
 
     // Step 2: Preferences & Seats (Seats 1 to 6)
     val selectedVehicle: VehicleItem? = null,
-    val vehicleName: String = "Toyota Camry - ABC-1234",
+    val vehicleName: String = "Car",
     val maxAvailableSeats: Int = 6, // Global fixed range: min 1, max 6
     val availableSeats: Int = 3,
 
@@ -44,7 +44,7 @@ data class PostRideState(
     val autoAccept: Boolean = false,
     val isSeatPreferencesEnabled: Boolean = false,
     val frontSeatPrice: Int = 50,
-    val windowSeatPrice: Int = 30,
+    val windowSeatPrice: Int = 0,
     val isWholeCarBookingEnabled: Boolean = false,
     val wholeCarPrice: Int = 1200,
     val notes: String = "",

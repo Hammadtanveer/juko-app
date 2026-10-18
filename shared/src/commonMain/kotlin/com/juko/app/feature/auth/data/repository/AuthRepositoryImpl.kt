@@ -238,14 +238,13 @@ class AuthRepositoryImpl(
                 }
 
                 val userData = otpResponse?.data?.user
-                val tokens = otpResponse?.data?.tokens
-                val accessToken = tokens?.accessToken
-                val refreshToken = tokens?.refreshToken
+                val accessToken = otpResponse?.accessToken ?: otpResponse?.data?.tokens?.accessToken
+                val refreshToken = otpResponse?.refreshToken ?: otpResponse?.data?.tokens?.refreshToken
 
-                if (accessToken != null) {
+                if (!accessToken.isNullOrBlank()) {
                     tokenManager.saveAccessToken(accessToken)
                 }
-                if (refreshToken != null) {
+                if (!refreshToken.isNullOrBlank()) {
                     tokenManager.saveRefreshToken(refreshToken)
                 }
 

@@ -21,7 +21,7 @@ data class CreateBookingInputDto(
     @SerialName("ride") val ride: Int,
     @SerialName("seats_booked") val seatsBooked: Int,
     @SerialName("booking_type") val bookingType: Int = 1,
-    @SerialName("seat_type") val seatType: Int = 1,
+    @SerialName("seat_type") val seatType: Int = 0,
     @SerialName("source") val source: String,
     @SerialName("destination") val destination: String,
     @SerialName("pickup_latitude") val pickupLatitude: String,
@@ -227,7 +227,8 @@ fun BookingDetailOutputDto.toDomain(
     departureTimeFallback: String = "08:00 AM",
     driverNameFallback: String = "Driver",
     driverAvatarFallback: String? = null,
-    vehicleNameFallback: String = "Car"
+    vehicleNameFallback: String = "Car",
+    driverIdFallback: Int = 0
 ): CustomerBookingModel {
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
@@ -247,7 +248,8 @@ fun BookingDetailOutputDto.toDomain(
         seatsBooked = seatsBooked,
         totalFare = fareInt,
         boardingPin = pin,
-        status = bookingStatus.toBookingStatusString()
+        status = bookingStatus.toBookingStatusString(),
+        driverId = driverIdFallback
     )
 }
 
@@ -258,7 +260,7 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         ?: totalAmount?.toIntOrNull()
         ?: existingBooking?.totalFare
         ?: 0
-    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "1234")
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "")
     val departureDisplay = formatIsoDisplayTime(ride?.startTime)
     val departureDateDisplay = formatIsoDisplayDate(ride?.startTime)
     val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.model, ride?.vehicle?.plateNumber)
@@ -278,6 +280,10 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
     }
 
+    val resolvedDriverId = ride?.driver?.id?.takeIf { it > 0 }
+        ?: existingBooking?.driverId
+        ?: 0
+
     return CustomerBookingModel(
         id = id.toString(),
         rideId = (ride?.id ?: existingBooking?.rideId?.toIntOrNull() ?: 0).toString(),
@@ -292,7 +298,8 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         seatsBooked = seatsBooked,
         totalFare = fareInt,
         boardingPin = pin,
-        status = bookingStatus.toBookingStatusString()
+        status = bookingStatus.toBookingStatusString(),
+        driverId = resolvedDriverId
     )
 }
 
@@ -300,7 +307,7 @@ fun DriverRideBookingItemDto.toCustomerBookingModel(rideIdFallback: String = "")
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
         ?: 0
-    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else "1234"
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else ""
     return CustomerBookingModel(
         id = id.toString(),
         rideId = (ride?.toString()) ?: rideIdFallback,
@@ -339,7 +346,9 @@ fun DriverRideBookingItemDto.toPassengerEntry(): PassengerEntry {
         avatar = resolvedAvatar,
         status = bookingStatus.toBookingStatusString(),
         bookingStatus = bookingStatus ?: 1,
-        destination = destination
+        destination = destination,
+        customerId = customer?.id ?: 0,
+        rideId = ride ?: 0
     )
 }
 
@@ -358,7 +367,8 @@ data class CustomerBookingDto(
     @SerialName("seats_booked") val seatsBooked: Int,
     @SerialName("total_fare") val totalFare: Int,
     @SerialName("boarding_pin") val boardingPin: String = "",
-    @SerialName("status") val status: String = "Confirmed"
+    @SerialName("status") val status: String = "Confirmed",
+    @SerialName("driver_id") val driverId: Int = 0
 )
 
 @Serializable
@@ -389,7 +399,8 @@ fun CustomerBookingDto.toDomain(): CustomerBookingModel = CustomerBookingModel(
     seatsBooked = seatsBooked,
     totalFare = totalFare,
     boardingPin = boardingPin,
-    status = status
+    status = status,
+    driverId = driverId
 )
 
 fun CustomerBookingModel.toDto(): CustomerBookingDto = CustomerBookingDto(
@@ -406,5 +417,6 @@ fun CustomerBookingModel.toDto(): CustomerBookingDto = CustomerBookingDto(
     seatsBooked = seatsBooked,
     totalFare = totalFare,
     boardingPin = boardingPin,
-    status = status
+    status = status,
+    driverId = driverId
 )

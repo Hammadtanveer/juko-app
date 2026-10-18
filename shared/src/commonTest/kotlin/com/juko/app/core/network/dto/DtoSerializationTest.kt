@@ -823,6 +823,8 @@ class DtoSerializationTest {
         assertEquals("+919045383489", passenger1.phone)
         assertEquals(1, passenger1.bookingStatus)
         assertEquals("Pending", passenger1.status)
+        assertEquals(35, passenger1.customerId)
+        assertEquals(24007, passenger1.rideId)
         assertNotNull(passenger1.avatar)
         assertTrue(passenger1.avatar.contains("profile_GkgVNhP.jpg"))
 
@@ -832,6 +834,42 @@ class DtoSerializationTest {
         assertEquals("xyz", passenger2.name)
         assertEquals("+919999996358", passenger2.phone)
         assertEquals(530, passenger2.totalFare)
+        assertEquals(33, passenger2.customerId)
+        assertEquals(24007, passenger2.rideId)
+    }
+
+    @Test
+    fun testLenientIntMessagingSerialization() {
+        // Test with string numbers and nested object for sender/receiver
+        val historyWithVariedTypesJson = """
+            {
+              "data": [
+                {
+                  "id": 101,
+                  "ride": "88",
+                  "sender": {"id": 42, "name": "Driver"},
+                  "receiver": "10",
+                  "text": "Hello via object/string format",
+                  "is_read": false,
+                  "date_created": "2026-10-16T12:00:00Z"
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<ChatHistoryResponseDto>(historyWithVariedTypesJson)
+        assertNotNull(parsed.data)
+        assertEquals(1, parsed.data.size)
+        val msg = parsed.data[0]
+        assertEquals(88, msg.ride)
+        assertEquals(42, msg.sender)
+        assertEquals(10, msg.receiver)
+        assertEquals("Hello via object/string format", msg.text)
+
+        val chatMsg = msg.toChatMessage(otherUserId = 42)
+        assertEquals(false, chatMsg.isFromMe)
+        assertEquals("Hello via object/string format", chatMsg.text)
     }
 }
 
