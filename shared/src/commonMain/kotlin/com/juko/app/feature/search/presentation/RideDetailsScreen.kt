@@ -252,6 +252,10 @@ data class RideDetailsScreen(
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
+                                        bookingRepository.selectRidesTab(1)
+                                        coroutineScope.launch {
+                                            bookingRepository.getCustomerBookings()
+                                        }
                                         showBookingSuccessDialog = true
                                     }.onFailure { error ->
                                         snackbarHostState.showSnackbar(error.message ?: "Booking failed")
@@ -662,9 +666,21 @@ data class RideDetailsScreen(
                     Button(
                         onClick = {
                             showBookingSuccessDialog = false
-                            navigator.pop()
+                            bookingRepository.selectRidesTab(1)
+                            navigator.push(com.juko.app.feature.rides.presentation.MyRidesScreen(initialTab = 1))
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                    ) {
+                        Text("View Bookings")
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            showBookingSuccessDialog = false
+                            bookingRepository.selectRidesTab(1)
+                            navigator.pop()
+                        }
                     ) {
                         Text("Done")
                     }

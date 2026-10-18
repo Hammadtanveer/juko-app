@@ -119,8 +119,6 @@ class RideRepositoryImpl(
                             frontSeatIsAvailable = existing.frontSeatIsAvailable,
                             frontSeatPrice = existing.frontSeatPrice
                         )
-                    } else if (baseModel.frontSeatPrice > 0) {
-                        baseModel.copy(frontSeatIsAvailable = true)
                     } else {
                         baseModel
                     }

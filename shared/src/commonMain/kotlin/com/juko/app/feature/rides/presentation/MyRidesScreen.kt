@@ -75,8 +75,16 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                     rides.forEach { r ->
                         bookingRepository.getDriverRideBookings(r.id)
                     }
+                    bookingRepository.getCustomerBookings()
                 } else if (selectedTab == 1) {
                     bookingRepository.getCustomerBookings()
+                    val rides = rideRepository.getPublishedRides()
+                    rides.forEach { r ->
+                        bookingRepository.getDriverRideBookings(r.id)
+                    }
+                } else {
+                    bookingRepository.getCustomerBookings()
+                    rideRepository.getPublishedRides()
                 }
             } catch (_: Exception) {
                 // Silently handle transient network errors during auto-sync

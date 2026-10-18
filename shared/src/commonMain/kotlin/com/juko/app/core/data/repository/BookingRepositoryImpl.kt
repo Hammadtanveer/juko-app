@@ -461,25 +461,7 @@ class BookingRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("BookingAPI", "Create booking error: ${e.message}")
-            // Fallback to local state if offline or during testing without active backend server
-            val localResult = RideStateManager.bookRide(
-                rideId = rideId,
-                pickupStopIndex = pickupStopIndex,
-                seats = seats,
-                isFrontSeat = isFrontSeat,
-                isWindowSeat = isWindowSeat,
-                passengerName = passengerName,
-                driverName = resolvedDriverName,
-                driverAvatar = resolvedDriverAvatar,
-                vehicleName = resolvedVehicleName,
-                departureDate = resolvedDepartureDate,
-                departureTime = resolvedDepartureTime
-            )
-            if (localResult.isSuccess) {
-                localResult
-            } else {
-                Result.failure(e)
-            }
+            Result.failure(e)
         }
     }
 
