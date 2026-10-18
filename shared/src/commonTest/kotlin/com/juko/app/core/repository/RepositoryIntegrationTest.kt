@@ -1064,7 +1064,7 @@ class RepositoryIntegrationTest {
         val conversations = result.getOrThrow()
         assertEquals(1, conversations.size)
         val firstConv = conversations[0]
-        assertEquals("10", firstConv.id)
+        assertEquals("chat_88_42", firstConv.id)
         assertEquals("Vikram Singh", firstConv.participantName)
         assertEquals("Delhi → Jaipur", firstConv.route)
         assertEquals("Hello, see you at the pickup point!", firstConv.lastMessage)
@@ -1424,5 +1424,214 @@ class RepositoryIntegrationTest {
         assertEquals("999", rideItem.id)
         assertFalse(rideItem.frontSeatIsAvailable, "Front seat should not be available when seat_options are empty")
         assertEquals(0, rideItem.frontSeatPrice, "Front seat price must default to 0 when seat_options are empty")
+    }
+
+    @Test
+    fun searchRidesFromOtherDriverWithFrontSeatPriceEnablesFrontSeatAvailability() = runTest {
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/search/") {
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "id": 1234,
+                                      "driver": {
+                                        "id": 88,
+                                        "name": "Other Driver",
+                                        "email": "driver@example.com"
+                                      },
+                                      "source": "Delhi",
+                                      "destination": "Dehradun",
+                                      "start_time": "2026-10-18T09:00:00Z",
+                                      "end_time": "2026-10-18T14:00:00Z",
+                                      "price_per_seat": "600.00",
+                                      "available_seats": 2,
+                                      "front_seat_price": "150.00",
+                                      "stops": []
+                                    }
+                                  ]
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val searchRepo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = searchRepo.searchRidesSync(
+            origin = "Delhi",
+            destination = "Dehradun",
+            date = "Today",
+            time = "09:00 AM",
+            seats = 1
+        )
+
+        assertEquals(1, results.size)
+        val rideItem = results[0]
+        assertEquals("1234", rideItem.id)
+        assertEquals("Other Driver", rideItem.driverName)
+        assertTrue(rideItem.frontSeatIsAvailable, "Front seat should be available when front_seat_price > 0")
+        assertEquals(150, rideItem.frontSeatPrice)
+    }
+
+    @Test
+    fun searchRidesWithNestedRideObjectParsesFrontSeatDetails() = runTest {
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/search/") {
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "id": 1,
+                                      "ride": {
+                                        "id": 7777,
+                                        "source": "Mumbai",
+                                        "destination": "Pune",
+                                        "start_time": "2026-10-18T06:00:00Z",
+                                        "end_time": "2026-10-18T09:00:00Z",
+                                        "price_per_seat": "300.00",
+                                        "available_seats": 3,
+                                        "front_seat_is_available": true,
+                                        "front_seat_price": "100.00",
+                                        "seat_options": [
+                                          {
+                                            "id": 1,
+                                            "seat_type": 1,
+                                            "additional_price": "100.00"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val searchRepo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = searchRepo.searchRidesSync(
+            origin = "Mumbai",
+            destination = "Pune",
+            date = "Today",
+            time = "06:00 AM",
+            seats = 1
+        )
+
+        assertEquals(1, results.size)
+        val rideItem = results[0]
+        assertEquals("7777", rideItem.id)
+        assertTrue(rideItem.frontSeatIsAvailable)
+        assertEquals(100, rideItem.frontSeatPrice)
+    }
+
+    @Test
+    fun publishRideWithSeatPreferencesSendsFrontSeatOptionsAndSetsAvailability() = runTest {
+        var postRideRequestBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/create/") {
+                        postRideRequestBody = (request.body as? io.ktor.http.content.OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString()
+                        respond(
+                            content = """
+                                {
+                                  "data": {
+                                    "id": 555,
+                                    "source": "Delhi",
+                                    "destination": "Agra",
+                                    "start_time": "2026-10-18T08:00:00Z",
+                                    "end_time": "2026-10-18T12:00:00Z",
+                                    "price_per_seat": "1000.00",
+                                    "available_seats": 3,
+                                    "seat_options": [
+                                      {
+                                        "id": 1,
+                                        "seat_type": 1,
+                                        "additional_price": "100.00"
+                                      }
+                                    ],
+                                    "stops": [],
+                                    "front_seat_is_available": true
+                                  },
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val rideRepo = RideRepositoryImpl(mockClient, AppConfig)
+
+        val published = rideRepo.publishRide(
+            origin = "Delhi",
+            destination = "Agra",
+            stops = emptyList(),
+            departureDate = "2026-10-18",
+            departureTime = "08:00 AM",
+            arrivalDate = "2026-10-18",
+            arrivalTime = "12:00 PM",
+            totalSeats = 3,
+            pricePerSeat = 1000,
+            destinationPrices = emptyMap(),
+            vehicleName = "Honda City",
+            isDraft = false,
+            originLocation = null,
+            destinationLocation = null,
+            pickupLocations = emptyList(),
+            allowFullVehicle = false,
+            wholeCarPrice = null,
+            autoAcceptBooking = false,
+            hasRoofRack = false,
+            isSeatPreferencesEnabled = true,
+            frontSeatPrice = 100,
+            windowSeatPrice = 0
+        )
+
+        val body = postRideRequestBody
+        assertNotNull(body)
+        assertTrue(body.contains("\"seat_type\":1"))
+        assertTrue(body.contains("\"additional_price\":\"100\""))
+        assertTrue(body.contains("\"front_seat_is_available\":true"))
+        assertTrue(published.frontSeatIsAvailable)
+        assertEquals(100, published.frontSeatPrice)
     }
 }

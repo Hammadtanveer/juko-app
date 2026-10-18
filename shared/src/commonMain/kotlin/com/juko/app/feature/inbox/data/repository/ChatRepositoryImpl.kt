@@ -61,8 +61,9 @@ class ChatRepositoryImpl(
                 val items = inboxResponse.data?.map { it.toConversationItem() } ?: emptyList()
                 Result.success(items)
             } else {
-                JukoLogger.e("MessagingAPI", "getInbox failed (${response.status.value}): $responseText")
-                Result.failure(Exception("Failed to fetch inbox: HTTP ${response.status.value}"))
+                val errorMsg = extractErrorMessage(responseText)
+                JukoLogger.e("MessagingAPI", "getInbox failed (${response.status.value}): $errorMsg")
+                Result.failure(Exception(errorMsg.ifBlank { "HTTP ${response.status.value}" }))
             }
         } catch (e: Exception) {
             JukoLogger.e("MessagingAPI", "getInbox error: ${e.message}")
@@ -115,8 +116,9 @@ class ChatRepositoryImpl(
                     )
                 }
             } else {
-                JukoLogger.e("MessagingAPI", "sendMessage failed (${response.status.value}): $responseText")
-                Result.failure(Exception("Failed to send message: HTTP ${response.status.value}"))
+                val errorMsg = extractErrorMessage(responseText)
+                JukoLogger.e("MessagingAPI", "sendMessage failed (${response.status.value}): $errorMsg")
+                Result.failure(Exception(errorMsg.ifBlank { "HTTP ${response.status.value}" }))
             }
         } catch (e: Exception) {
             JukoLogger.e("MessagingAPI", "sendMessage error: ${e.message}")
@@ -155,8 +157,9 @@ class ChatRepositoryImpl(
                 val items = historyResponse.data?.map { it.toChatMessage(otherUserId = otherUserId) } ?: emptyList()
                 Result.success(items)
             } else {
-                JukoLogger.e("MessagingAPI", "getChatHistory failed (${response.status.value}): $responseText")
-                Result.failure(Exception("Failed to fetch chat history: HTTP ${response.status.value}"))
+                val errorMsg = extractErrorMessage(responseText)
+                JukoLogger.e("MessagingAPI", "getChatHistory failed (${response.status.value}): $errorMsg")
+                Result.failure(Exception(errorMsg.ifBlank { "HTTP ${response.status.value}" }))
             }
         } catch (e: Exception) {
             JukoLogger.e("MessagingAPI", "getChatHistory error: ${e.message}")
@@ -187,6 +190,38 @@ class ChatRepositoryImpl(
         } catch (e: Exception) {
             JukoLogger.e("MessagingAPI", "markChatThreadRead error: ${e.message}")
             false
+        }
+    }
+
+    private fun extractErrorMessage(responseBody: String): String {
+        return try {
+            val jsonElement = json.parseToJsonElement(responseBody)
+            if (jsonElement is kotlinx.serialization.json.JsonObject) {
+                val errors = jsonElement["errors"]
+                if (errors is kotlinx.serialization.json.JsonObject) {
+                    val messages = mutableListOf<String>()
+                    errors.forEach { (field, errVal) ->
+                        when (errVal) {
+                            is kotlinx.serialization.json.JsonArray -> {
+                                val errList = errVal.mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                                messages.add("$field: ${errList.joinToString(", ")}")
+                            }
+                            is kotlinx.serialization.json.JsonPrimitive -> messages.add("$field: ${errVal.content}")
+                            else -> messages.add("$field: $errVal")
+                        }
+                    }
+                    if (messages.isNotEmpty()) return messages.joinToString("\n")
+                } else if (errors is kotlinx.serialization.json.JsonPrimitive && errors.content.isNotBlank()) {
+                    return errors.content
+                }
+                val detail = (jsonElement["detail"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                if (!detail.isNullOrBlank()) return detail
+                val message = (jsonElement["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                if (!message.isNullOrBlank()) return message
+            }
+            responseBody.take(200)
+        } catch (_: Exception) {
+            responseBody.take(200)
         }
     }
 }

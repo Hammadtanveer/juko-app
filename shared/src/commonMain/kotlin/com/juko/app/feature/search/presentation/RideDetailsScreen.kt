@@ -56,16 +56,19 @@ data class RideDetailsScreen(
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
 
-        var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable) }
+        var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable || ride.frontSeatPrice > 0) }
         var frontSeatPrice by remember { mutableStateOf(ride.frontSeatPrice) }
 
         LaunchedEffect(ride.id) {
             try {
                 val latest = rideRepository.getRideById(ride.id)
                 if (latest != null) {
-                    isFrontSeatAvailable = latest.frontSeatIsAvailable
+                    if (latest.frontSeatIsAvailable) {
+                        isFrontSeatAvailable = true
+                    }
                     if (latest.frontSeatPrice > 0) {
                         frontSeatPrice = latest.frontSeatPrice
+                        isFrontSeatAvailable = true
                     }
                 }
             } catch (_: Exception) {}
@@ -106,7 +109,7 @@ data class RideDetailsScreen(
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0) frontSeatPrice else 0
+        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -199,7 +202,7 @@ data class RideDetailsScreen(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
                                         seats = selectedSeats,
-                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0,
+                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable,
                                         isWindowSeat = false,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
@@ -514,8 +517,8 @@ data class RideDetailsScreen(
                                 }
                             }
 
-                            // Seat Add-on Options (Only shown if front seat is configured with price and available)
-                            if (isFrontSeatAvailable && frontSeatPrice > 0) {
+                            // Seat Add-on Options (Shown if front seat is available)
+                            if (isFrontSeatAvailable) {
                                 HorizontalDivider(color = Color(0xFFF1F3FF))
 
                                 Row(
@@ -525,7 +528,8 @@ data class RideDetailsScreen(
                                 ) {
                                     Column {
                                         Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text("+₹$frontSeatPrice extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                        val subtitle = if (frontSeatPrice > 0) "+₹$frontSeatPrice extra comfort" else "Included"
+                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
                                     }
                                     Switch(
                                         checked = isFrontSeatSelected,

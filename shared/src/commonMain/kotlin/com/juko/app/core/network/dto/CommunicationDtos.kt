@@ -93,6 +93,7 @@ fun ConversationItem.toDto(): ConversationDto = ConversationDto(
  */
 @Serializable
 data class InboxUserDto(
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("id") val id: Int = 0,
     @SerialName("name") val name: String = "",
     @SerialName("profile_image") val profileImage: String? = null
@@ -103,6 +104,7 @@ data class InboxUserDto(
  */
 @Serializable
 data class InboxRideDto(
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("id") val id: Int = 0,
     @SerialName("source") val source: String = "",
     @SerialName("destination") val destination: String = "",
@@ -114,11 +116,14 @@ data class InboxRideDto(
  */
 @Serializable
 data class InboxOutputDto(
+    @Serializable(with = LenientIntSerializer::class)
     @SerialName("id") val id: Int = 0,
     @SerialName("text") val text: String = "",
     @SerialName("date_created") val dateCreated: String? = null,
     @SerialName("is_read") val isRead: Boolean = false,
     @SerialName("user") val user: InboxUserDto? = null,
+    @SerialName("sender") val sender: InboxUserDto? = null,
+    @SerialName("receiver") val receiver: InboxUserDto? = null,
     @SerialName("ride") val ride: InboxRideDto? = null
 )
 
@@ -157,20 +162,26 @@ fun formatIsoTimeAgo(isoString: String?): String {
  * Convert InboxOutputDto to domain ConversationItem
  */
 fun InboxOutputDto.toConversationItem(): ConversationItem {
+    val resolvedUser = user ?: sender ?: receiver
     val src = ride?.source?.takeIf { it.isNotBlank() } ?: "Source"
     val dest = ride?.destination?.takeIf { it.isNotBlank() } ?: "Destination"
     val routeStr = "$src → $dest"
-    val userName = user?.name?.takeIf { it.isNotBlank() } ?: if ((user?.id ?: 0) > 0) "User #${user?.id}" else "Chat Partner"
+    val userName = resolvedUser?.name?.takeIf { it.isNotBlank() }
+        ?: if ((resolvedUser?.id ?: 0) > 0) "User #${resolvedUser?.id}" else "Chat Partner"
     val timeAgoStr = formatIsoTimeAgo(dateCreated)
-    val rawAvatar = user?.profileImage?.takeIf { it.isNotBlank() }
+    val rawAvatar = resolvedUser?.profileImage?.takeIf { it.isNotBlank() }
     val resolvedAvatar = when {
         rawAvatar.isNullOrBlank() -> null
         rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
         else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
     }
 
+    val safeRideId = ride?.id ?: 0
+    val safeUserId = resolvedUser?.id ?: 0
+    val convId = if (safeRideId > 0 && safeUserId > 0) "chat_${safeRideId}_${safeUserId}" else id.toString()
+
     return ConversationItem(
-        id = id.toString(),
+        id = convId,
         participantName = userName,
         avatarUrl = resolvedAvatar,
         route = routeStr,
@@ -178,8 +189,8 @@ fun InboxOutputDto.toConversationItem(): ConversationItem {
         timeAgo = timeAgoStr,
         isUnread = !isRead,
         isOnline = false,
-        rideId = ride?.id,
-        userId = user?.id
+        rideId = safeRideId,
+        userId = safeUserId
     )
 }
 

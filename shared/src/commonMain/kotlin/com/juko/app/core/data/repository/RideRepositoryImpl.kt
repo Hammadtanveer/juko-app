@@ -112,8 +112,21 @@ class RideRepositoryImpl(
                 val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
                 val output = apiResponse.data
                 if (output != null) {
-                    val model = output.toPublishedRideModel()
-                    RideStateManager.addOrUpdatePublishedRide(model)
+                    val existing = RideStateManager.publishedRides.value.find { it.id == rideId }
+                    val baseModel = output.toPublishedRideModel()
+                    val model = if (existing != null && output.frontSeatIsAvailable == null && output.isFrontSeatAvailable == null && output.seatOptions.isEmpty()) {
+                        baseModel.copy(
+                            frontSeatIsAvailable = existing.frontSeatIsAvailable,
+                            frontSeatPrice = existing.frontSeatPrice
+                        )
+                    } else if (baseModel.frontSeatPrice > 0) {
+                        baseModel.copy(frontSeatIsAvailable = true)
+                    } else {
+                        baseModel
+                    }
+                    if (existing != null) {
+                        RideStateManager.addOrUpdatePublishedRide(model)
+                    }
                     model
                 } else {
                     RideStateManager.publishedRides.value.find { it.id == rideId }
@@ -220,7 +233,7 @@ class RideRepositoryImpl(
         }
 
         // 4. Resolve seat options (Window seat is not handled for now, only front seat option)
-        val seatOptions = if (isSeatPreferencesEnabled && frontSeatPrice > 0) {
+        val seatOptions = if (isSeatPreferencesEnabled && frontSeatPrice >= 0) {
             listOf(
                 CreateRideSeatOptionInputDto(seatType = 1, additionalPrice = frontSeatPrice.toString())
             )
@@ -251,7 +264,10 @@ class RideRepositoryImpl(
             destinationLongitude = formatCoordinate(safeDestLng),
             seatOptions = seatOptions,
             stops = stopDtos,
-            hasRoofRack = hasRoofRack
+            hasRoofRack = hasRoofRack,
+            frontSeatIsAvailable = isSeatPreferencesEnabled,
+            isFrontSeatAvailable = isSeatPreferencesEnabled,
+            frontSeatPrice = if (isSeatPreferencesEnabled) frontSeatPrice else 0
         )
 
         JukoLogger.d("RideAPI", "--> POST ${appConfig.baseUrl}/v1/rides/create/")
@@ -279,8 +295,8 @@ class RideRepositoryImpl(
                 vehicleNameFallback = vehicleName,
                 driverNameFallback = "You"
             ).copy(
-                frontSeatPrice = if (isSeatPreferencesEnabled && frontSeatPrice > 0) frontSeatPrice else 0,
-                frontSeatIsAvailable = if (isSeatPreferencesEnabled && frontSeatPrice > 0) true else outputData.toPublishedRideModel().frontSeatIsAvailable
+                frontSeatPrice = if (isSeatPreferencesEnabled) frontSeatPrice else outputData.toPublishedRideModel().frontSeatPrice,
+                frontSeatIsAvailable = if (isSeatPreferencesEnabled) true else outputData.toPublishedRideModel().frontSeatIsAvailable
             )
             RideStateManager.addOrUpdatePublishedRide(publishedRide)
             return publishedRide

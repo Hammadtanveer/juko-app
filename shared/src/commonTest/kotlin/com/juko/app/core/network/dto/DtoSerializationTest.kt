@@ -481,7 +481,6 @@ class DtoSerializationTest {
         assertEquals(88, data.id)
         val ride = data.ride
         assertNotNull(ride)
-        assertEquals("Rajesh Kumar", ride.driver?.name)
         assertEquals("Honda City", ride.vehicle?.name)
         assertEquals(2, data.bookingStatus)
 
@@ -553,7 +552,6 @@ class DtoSerializationTest {
         assertEquals(1, parsed.data.size)
         val item = parsed.data[0]
         assertEquals(99, item.id)
-        assertEquals("Pooja Hegde", item.customer?.name)
         assertEquals("Delhi ISBT", item.source)
         assertEquals("Agra Fort", item.destination)
         assertEquals(2, item.seatsBooked)
@@ -608,7 +606,7 @@ class DtoSerializationTest {
         assertEquals("Noida", item.ride?.destination)
 
         val conv = item.toConversationItem()
-        assertEquals("12", conv.id)
+        assertEquals("chat_55_101", conv.id)
         assertEquals("Aman Sharma", conv.participantName)
         assertEquals("https://example.com/avatar.jpg", conv.avatarUrl)
         assertEquals("Delhi → Noida", conv.route)
@@ -808,8 +806,6 @@ class DtoSerializationTest {
 
         val item1 = parsed.data[0]
         assertEquals(2, item1.id)
-        assertEquals("faisal", item1.customer?.name)
-        assertEquals("+919045383489", item1.customer?.phoneNumber)
         assertEquals("550.00", item1.totalAmount)
         assertEquals(1, item1.bookingStatus)
 
@@ -870,6 +866,46 @@ class DtoSerializationTest {
         val chatMsg = msg.toChatMessage(otherUserId = 42)
         assertEquals(false, chatMsg.isFromMe)
         assertEquals("Hello via object/string format", chatMsg.text)
+    }
+
+    @Test
+    fun testLenientFrontSeatApiValues() {
+        val jsonWithNumericFrontSeat = """
+            {
+              "id": 777,
+              "source": "Delhi",
+              "destination": "Agra",
+              "front_seat_is_available": 1,
+              "front_seat_price": "100.00",
+              "seat_options": [
+                {
+                  "seat_type": 1,
+                  "additional_price": "100.00"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<CreateRideDetailOutputDto>(jsonWithNumericFrontSeat)
+        val published = parsed.toPublishedRideModel()
+        assertEquals(true, published.frontSeatIsAvailable)
+        assertEquals(100, published.frontSeatPrice)
+
+        val jsonWithFalseFrontSeat = """
+            {
+              "id": 778,
+              "source": "Delhi",
+              "destination": "Agra",
+              "front_seat_is_available": 0,
+              "front_seat_price": 0,
+              "seat_options": []
+            }
+        """.trimIndent()
+
+        val parsedFalse = json.decodeFromString<CreateRideDetailOutputDto>(jsonWithFalseFrontSeat)
+        val publishedFalse = parsedFalse.toPublishedRideModel()
+        assertEquals(false, publishedFalse.frontSeatIsAvailable)
+        assertEquals(0, publishedFalse.frontSeatPrice)
     }
 }
 

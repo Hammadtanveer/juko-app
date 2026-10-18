@@ -15,8 +15,14 @@ import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
 
 @Serializable
 data class RouteLocationDto(
@@ -102,6 +108,84 @@ object LenientStringSerializer : KSerializer<String> {
 }
 
 /**
+ * Lenient deserializer for booleans that can handle true/false, "true"/"false", 1/0, "1"/"0".
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+object LenientBooleanSerializer : KSerializer<Boolean?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientBoolean", PrimitiveKind.BOOLEAN)
+
+    override fun serialize(encoder: Encoder, value: Boolean?) {
+        if (value != null) {
+            encoder.encodeBoolean(value)
+        } else {
+            encoder.encodeNull()
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): Boolean? {
+        return if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            when (element) {
+                is JsonNull -> null
+                is JsonPrimitive -> {
+                    element.booleanOrNull
+                        ?: element.content.toBooleanStrictOrNull()
+                        ?: when (element.content.trim().lowercase()) {
+                            "1", "true", "yes", "t" -> true
+                            "0", "false", "no", "f" -> false
+                            else -> null
+                        }
+                }
+                else -> null
+            }
+        } else {
+            try {
+                decoder.decodeBoolean()
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
+
+/**
+ * Lenient deserializer for integers that can handle numbers, numeric strings, or nulls.
+ */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+object LenientIntOrNullSerializer : KSerializer<Int?> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientIntOrNull", PrimitiveKind.INT)
+
+    override fun serialize(encoder: Encoder, value: Int?) {
+        if (value != null) {
+            encoder.encodeInt(value)
+        } else {
+            encoder.encodeNull()
+        }
+    }
+
+    override fun deserialize(decoder: Decoder): Int? {
+        return if (decoder is JsonDecoder) {
+            val element = decoder.decodeJsonElement()
+            when (element) {
+                is JsonNull -> null
+                is JsonPrimitive -> {
+                    element.intOrNull
+                        ?: element.content.toDoubleOrNull()?.toInt()
+                        ?: element.content.toIntOrNull()
+                }
+                else -> null
+            }
+        } else {
+            try {
+                decoder.decodeInt()
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+}
+
+/**
  * Request DTO for POST /v1/rides/search/ (Swagger PostGIS match)
  */
 @Serializable
@@ -165,13 +249,80 @@ data class SearchRideItemResponseDto(
     @SerialName("average_rating") val averageRating: String? = "0.0",
     @SerialName("stops") val stops: List<SearchRideStopDto> = emptyList(),
     @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
+    @Serializable(with = LenientBooleanSerializer::class)
     @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean? = null,
-    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null
+    @Serializable(with = LenientBooleanSerializer::class)
+    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("front_seat_price") val frontSeatPrice: Int? = null,
+    @SerialName("additional_data") val additionalData: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("ride") val ride: kotlinx.serialization.json.JsonObject? = null
 ) {
+    val frontSeatPriceResolved: Int
+        get() {
+            val nestedRide = ride
+            val nestedAdditional = (nestedRide?.get("additional_data") as? JsonObject)
+            val fromSeatOptions = seatOptions.firstOrNull { it.seatType == 1 }
+                ?.additionalPrice?.toDoubleOrNull()?.toInt()
+            val fromNestedSeatOptions = (nestedRide?.get("seat_options") as? JsonArray)?.mapNotNull { it as? JsonObject }
+                ?.firstOrNull { (it["seat_type"] as? JsonPrimitive)?.content?.toIntOrNull() == 1 }
+                ?.get("additional_price")?.let { (it as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() }
+            val fromAdditional = (additionalData as? JsonObject)?.let { addObj ->
+                (addObj["front_seat_price"] as? JsonPrimitive)?.intOrNull
+                    ?: (addObj["front_seat_price"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                    ?: (addObj["front_seat_price"] as? JsonPrimitive)?.content?.toIntOrNull()
+            }
+            val fromNestedAdditional = nestedAdditional?.let { addObj ->
+                (addObj["front_seat_price"] as? JsonPrimitive)?.intOrNull
+                    ?: (addObj["front_seat_price"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                    ?: (addObj["front_seat_price"] as? JsonPrimitive)?.content?.toIntOrNull()
+            }
+            val fromNestedPrice = (nestedRide?.get("front_seat_price") as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                ?: (nestedRide?.get("front_seat_price") as? JsonPrimitive)?.content?.toIntOrNull()
+
+            return fromSeatOptions
+                ?: fromNestedSeatOptions
+                ?: frontSeatPrice
+                ?: fromNestedPrice
+                ?: fromAdditional
+                ?: fromNestedAdditional
+                ?: 0
+        }
+
     val frontSeatAvailableResolved: Boolean
-        get() = frontSeatIsAvailable
-            ?: isFrontSeatAvailable
-            ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else false
+        get() {
+            val nestedRide = ride
+            val nestedAdditional = (nestedRide?.get("additional_data") as? JsonObject)
+            fun parseBool(elem: JsonElement?): Boolean? {
+                val prim = elem as? JsonPrimitive ?: return null
+                prim.booleanOrNull?.let { return it }
+                return when (prim.content.trim().lowercase()) {
+                    "true", "1", "yes", "t" -> true
+                    "false", "0", "no", "f" -> false
+                    else -> null
+                }
+            }
+
+            val direct = frontSeatIsAvailable
+                ?: isFrontSeatAvailable
+                ?: parseBool(nestedRide?.get("front_seat_is_available"))
+                ?: parseBool(nestedRide?.get("is_front_seat_available"))
+                ?: parseBool((additionalData as? JsonObject)?.get("front_seat_is_available"))
+                ?: parseBool((additionalData as? JsonObject)?.get("is_front_seat_available"))
+                ?: parseBool(nestedAdditional?.get("front_seat_is_available"))
+                ?: parseBool(nestedAdditional?.get("is_front_seat_available"))
+
+            if (direct != null) return direct
+
+            val hasFrontSeatOption = seatOptions.any { it.seatType == 1 } ||
+                ((nestedRide?.get("seat_options") as? JsonArray)?.any { opt ->
+                    (opt as? JsonObject)?.get("seat_type")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() == 1 } == true
+                } == true)
+
+            return if (hasFrontSeatOption) true
+            else if (frontSeatPriceResolved > 0) true
+            else false
+        }
 }
 
 
@@ -397,14 +548,20 @@ fun calculateIsoDurationMinutes(startIso: String?, endIso: String?): Int {
 
 // Mappings: SearchRideItemResponseDto -> SearchRideItem
 fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
-    val departureDisplay = formatIsoDisplayTime(startTime)
-    val arrivalDisplay = formatIsoDisplayTime(endTime)
-    val priceInt = pricePerSeat?.toDoubleOrNull()?.toInt()
-        ?: pricePerSeat?.toIntOrNull()
+    val effectiveId = (ride?.get("id") as? JsonPrimitive)?.content
+        ?: (ride?.get("ride_id") as? JsonPrimitive)?.content
+        ?: id
+    val effectiveStartTime = startTime ?: (ride?.get("start_time") as? JsonPrimitive)?.content
+    val effectiveEndTime = endTime ?: (ride?.get("end_time") as? JsonPrimitive)?.content
+    val effectivePricePerSeat = pricePerSeat ?: (ride?.get("price_per_seat") as? JsonPrimitive)?.content
+    val departureDisplay = formatIsoDisplayTime(effectiveStartTime)
+    val arrivalDisplay = formatIsoDisplayTime(effectiveEndTime)
+    val priceInt = effectivePricePerSeat?.toDoubleOrNull()?.toInt()
+        ?: effectivePricePerSeat?.toIntOrNull()
         ?: 0
     val rating = averageRating?.toDoubleOrNull() ?: 5.0
     val stopNames = stops.mapNotNull { it.location?.ifBlank { null } ?: it.sourcePoint?.ifBlank { null } }
-    val durMinutes = calculateIsoDurationMinutes(startTime, endTime)
+    val durMinutes = calculateIsoDurationMinutes(effectiveStartTime, effectiveEndTime)
     val durationStr = if (durMinutes > 0) {
         val hrs = durMinutes / 60
         val mins = durMinutes % 60
@@ -413,7 +570,7 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         "2h"
     }
 
-    val parsedVehicleName = when (val v = vehicle) {
+    val parsedVehicleName = when (val v = vehicle ?: ride?.get("vehicle")) {
         is kotlinx.serialization.json.JsonObject -> (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: "Car"
@@ -421,7 +578,7 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         else -> "Car"
     }
 
-    val parsedVehicleModel = when (val v = vehicle) {
+    val parsedVehicleModel = when (val v = vehicle ?: ride?.get("vehicle")) {
         is kotlinx.serialization.json.JsonObject -> (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: parsedVehicleName
@@ -429,15 +586,25 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         else -> parsedVehicleName
     }
 
-    val parsedVehiclePlate = when (val v = vehicle) {
+    val parsedVehiclePlate = when (val v = vehicle ?: ride?.get("vehicle")) {
         is kotlinx.serialization.json.JsonObject -> (v["plate_number"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: (v["plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
             ?: ""
         else -> ""
     }
 
-    val sourceName = source.ifBlank { sourcePoint ?: "Pickup" }
-    val destName = destination.ifBlank { destinationPoint ?: "Destination" }
+    val sourceName = source.ifBlank {
+        (ride?.get("source") as? JsonPrimitive)?.content
+            ?: (ride?.get("origin") as? JsonPrimitive)?.content
+            ?: sourcePoint
+            ?: "Pickup"
+    }
+    val destName = destination.ifBlank {
+        (ride?.get("destination") as? JsonPrimitive)?.content
+            ?: (ride?.get("to") as? JsonPrimitive)?.content
+            ?: destinationPoint
+            ?: "Destination"
+    }
 
     val routeLocs = buildList {
         add(RouteLocation(id = "start", name = sourceName, order = 0, isSource = true))
@@ -447,8 +614,12 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         add(RouteLocation(id = "dest", name = destName, order = stopNames.size + 1, isDestination = true))
     }
 
+    val effectiveSeats = (ride?.get("available_seats") as? JsonPrimitive)?.content?.toIntOrNull()
+        ?: (ride?.get("seats") as? JsonPrimitive)?.content?.toIntOrNull()
+        ?: availableSeats
+
     return SearchRideItem(
-        id = id,
+        id = effectiveId,
         departureTime = departureDisplay.ifBlank { "08:00 AM" },
         departureLocation = sourceName,
         viaStops = if (stopNames.isNotEmpty()) stopNames.joinToString(", ") else "Direct",
@@ -469,9 +640,7 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
         frontSeatIsAvailable = frontSeatAvailableResolved,
-        frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
-            ?.additionalPrice?.toDoubleOrNull()?.toInt()
-            ?: 0,
+        frontSeatPrice = frontSeatPriceResolved,
         driverId = driver?.id?.toIntOrNull() ?: 0
     )
 }
@@ -513,7 +682,10 @@ data class CreateRideDetailInputDto(
     @SerialName("destination_longitude") val destinationLongitude: String,
     @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
     @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList(),
-    @SerialName("has_roof_rack") val hasRoofRack: Boolean = false
+    @SerialName("has_roof_rack") val hasRoofRack: Boolean = false,
+    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true,
+    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean = true,
+    @SerialName("front_seat_price") val frontSeatPrice: Int? = null
 )
 
 @Serializable
@@ -563,8 +735,12 @@ data class CreateRideDetailOutputDto(
     @SerialName("status") val status: Int? = null,
     @SerialName("seat_options") val seatOptions: List<RideSeatOptionResponseDto> = emptyList(),
     @SerialName("stops") val stops: List<RideStopResponseDto> = emptyList(),
+    @Serializable(with = LenientBooleanSerializer::class)
     @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean? = null,
-    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null
+    @Serializable(with = LenientBooleanSerializer::class)
+    @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("front_seat_price") val frontSeatPrice: Int? = null
 )
 
 @Serializable
@@ -626,7 +802,13 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     }
 
     val parsedDriverId = when (val d = driver) {
-        is kotlinx.serialization.json.JsonObject -> (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+        is kotlinx.serialization.json.JsonObject -> {
+            val userObj = d["user"] as? kotlinx.serialization.json.JsonObject
+            (userObj?.get("id") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                ?: (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                ?: (d["user_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                ?: 0
+        }
         is kotlinx.serialization.json.JsonPrimitive -> d.content.toIntOrNull() ?: 0
         else -> 0
     }
@@ -639,6 +821,32 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         is kotlinx.serialization.json.JsonPrimitive -> if (v.isString && v.content.isNotBlank()) v.content else vehicleNameFallback
         else -> vehicleNameFallback
     }
+
+    val parsedAdditionalData = additionalData as? JsonObject
+    val fromSeatOptionsPrice = seatOptions.firstOrNull { it.seatType == 1 }
+        ?.additionalPrice?.toDoubleOrNull()?.toInt()
+    val fromAdditionalPrice = parsedAdditionalData?.let { addObj ->
+        (addObj["front_seat_price"] as? JsonPrimitive)?.intOrNull
+            ?: (addObj["front_seat_price"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+            ?: (addObj["front_seat_price"] as? JsonPrimitive)?.content?.toIntOrNull()
+    }
+    val resolvedFrontSeatPrice = fromSeatOptionsPrice
+        ?: frontSeatPrice
+        ?: fromAdditionalPrice
+        ?: 0
+
+    val fromAdditionalAvail = parsedAdditionalData?.let { addObj ->
+        (addObj["front_seat_is_available"] as? JsonPrimitive)?.booleanOrNull
+            ?: (addObj["front_seat_is_available"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+            ?: (addObj["is_front_seat_available"] as? JsonPrimitive)?.booleanOrNull
+            ?: (addObj["is_front_seat_available"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+    }
+    val resolvedFrontSeatAvailable = frontSeatIsAvailable
+        ?: isFrontSeatAvailable
+        ?: fromAdditionalAvail
+        ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 }
+           else if (resolvedFrontSeatPrice > 0) true
+           else false
 
     return PublishedRideModel(
         id = id.toString(),
@@ -663,10 +871,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
-        frontSeatIsAvailable = frontSeatIsAvailable ?: isFrontSeatAvailable ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 } else false,
-        frontSeatPrice = seatOptions.firstOrNull { it.seatType == 1 }
-            ?.additionalPrice?.toDoubleOrNull()?.toInt()
-            ?: 0,
+        frontSeatIsAvailable = resolvedFrontSeatAvailable,
+        frontSeatPrice = resolvedFrontSeatPrice,
         autoAcceptBooking = autoAcceptBooking,
         driverId = parsedDriverId
     )
