@@ -33,6 +33,7 @@ data class RouteLocationDto(
     @SerialName("is_destination") val isDestination: Boolean = false,
     @SerialName("estimated_time") val estimatedTime: String = "",
     @SerialName("price_from_previous") val priceFromPrevious: Int = 0,
+    @SerialName("price_per_seat") val pricePerSeat: Int? = null,
     @SerialName("latitude") val latitude: Double? = null,
     @SerialName("longitude") val longitude: Double? = null
 )
@@ -224,7 +225,13 @@ data class SearchRideStopDto(
     @SerialName("id") val id: String? = "0",
     @SerialName("source_point") val sourcePoint: String? = null,
     @SerialName("uuid") val uuid: String? = null,
-    @SerialName("location") val location: String? = null
+    @SerialName("location") val location: String? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("price_per_seat") val pricePerSeat: Int? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("price") val price: Int? = null,
+    @SerialName("sequence") val sequence: Int? = null,
+    @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null
 )
 
 @Serializable
@@ -335,6 +342,7 @@ fun RouteLocationDto.toDomain(): RouteLocation = RouteLocation(
     isDestination = isDestination,
     estimatedTime = estimatedTime,
     priceFromPrevious = priceFromPrevious,
+    pricePerSeat = pricePerSeat,
     latitude = latitude,
     longitude = longitude
 )
@@ -347,6 +355,7 @@ fun RouteLocation.toDto(): RouteLocationDto = RouteLocationDto(
     isDestination = isDestination,
     estimatedTime = estimatedTime,
     priceFromPrevious = priceFromPrevious,
+    pricePerSeat = pricePerSeat,
     latitude = latitude,
     longitude = longitude
 )
@@ -459,7 +468,8 @@ fun RideDto.toSearchRideItem(): SearchRideItem = SearchRideItem(
     durationMinutes = durationMinutes,
     frontSeatIsAvailable = frontSeatIsAvailable,
     frontSeatPrice = frontSeatPrice,
-    driverId = driverId?.toIntOrNull() ?: 0
+    driverId = driverId?.toIntOrNull() ?: 0,
+    destinationPrices = destinationPrices
 )
 
 private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -560,7 +570,26 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         ?: effectivePricePerSeat?.toIntOrNull()
         ?: 0
     val rating = averageRating?.toDoubleOrNull() ?: 5.0
-    val stopNames = stops.mapNotNull { it.location?.ifBlank { null } ?: it.sourcePoint?.ifBlank { null } }
+    val effectiveStops = if (stops.isNotEmpty()) stops else {
+        (ride?.get("stops") as? JsonArray)?.mapNotNull { stopElem ->
+            (stopElem as? JsonObject)?.let { stopObj ->
+                val sLoc = (stopObj["location"] as? JsonPrimitive)?.content
+                    ?: (stopObj["source_point"] as? JsonPrimitive)?.content
+                    ?: (stopObj["name"] as? JsonPrimitive)?.content
+                val sPrice = (stopObj["price_per_seat"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                    ?: (stopObj["price_per_seat"] as? JsonPrimitive)?.content?.toIntOrNull()
+                    ?: (stopObj["price"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                    ?: (stopObj["price"] as? JsonPrimitive)?.content?.toIntOrNull()
+                val sTime = (stopObj["estimated_pickup_time"] as? JsonPrimitive)?.content
+                SearchRideStopDto(
+                    location = sLoc,
+                    pricePerSeat = sPrice,
+                    estimatedPickupTime = sTime
+                )
+            }
+        } ?: emptyList()
+    }
+    val stopNames = effectiveStops.mapNotNull { it.location?.ifBlank { null } ?: it.sourcePoint?.ifBlank { null } }
     val durMinutes = calculateIsoDurationMinutes(effectiveStartTime, effectiveEndTime)
     val durationStr = if (durMinutes > 0) {
         val hrs = durMinutes / 60
@@ -606,12 +635,53 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
             ?: "Destination"
     }
 
-    val routeLocs = buildList {
-        add(RouteLocation(id = "start", name = sourceName, order = 0, isSource = true))
-        stopNames.forEachIndexed { index, stop ->
-            add(RouteLocation(id = "stop_$index", name = stop, order = index + 1))
+    val destPricesMap = buildMap {
+        put(sourceName, priceInt)
+        effectiveStops.forEach { s ->
+            val loc = s.location ?: s.sourcePoint
+            if (!loc.isNullOrBlank()) {
+                val p = s.pricePerSeat ?: s.price ?: priceInt
+                put(loc, p)
+            }
         }
-        add(RouteLocation(id = "dest", name = destName, order = stopNames.size + 1, isDestination = true))
+    }
+
+    val routeLocs = buildList {
+        add(
+            RouteLocation(
+                id = "start",
+                name = sourceName,
+                order = 0,
+                isSource = true,
+                pricePerSeat = priceInt,
+                priceFromPrevious = priceInt,
+                estimatedTime = departureDisplay
+            )
+        )
+        effectiveStops.forEachIndexed { index, stopDto ->
+            val loc = stopDto.location ?: stopDto.sourcePoint ?: "Stop ${index + 1}"
+            val p = stopDto.pricePerSeat ?: stopDto.price ?: priceInt
+            val estTime = formatIsoDisplayTime(stopDto.estimatedPickupTime)
+            add(
+                RouteLocation(
+                    id = "stop_$index",
+                    name = loc,
+                    order = index + 1,
+                    pricePerSeat = p,
+                    priceFromPrevious = p,
+                    estimatedTime = estTime
+                )
+            )
+        }
+        add(
+            RouteLocation(
+                id = "dest",
+                name = destName,
+                order = effectiveStops.size + 1,
+                isDestination = true,
+                estimatedTime = arrivalDisplay
+            )
+        )
     }
 
     val effectiveSeats = (ride?.get("available_seats") as? JsonPrimitive)?.content?.toIntOrNull()
@@ -641,7 +711,8 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         durationMinutes = durMinutes,
         frontSeatIsAvailable = frontSeatAvailableResolved,
         frontSeatPrice = frontSeatPriceResolved,
-        driverId = driver?.id?.toIntOrNull() ?: 0
+        driverId = driver?.id?.toIntOrNull() ?: 0,
+        destinationPrices = destPricesMap
     )
 }
 
@@ -706,6 +777,7 @@ data class RideStopResponseDto(
     @SerialName("location") val location: String? = null,
     @SerialName("sequence") val sequence: Int? = null,
     @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
     @SerialName("price_per_seat") val pricePerSeat: Int? = null,
     @SerialName("ride") val ride: Int? = null
 )
@@ -768,12 +840,52 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         ?: 0
     val stopNames = stops.mapNotNull { it.location?.ifBlank { null } }
 
-    val routeLocs = buildList {
-        add(RouteLocation(id = "start", name = source, order = 0, isSource = true))
-        stopNames.forEachIndexed { index, stop ->
-            add(RouteLocation(id = "stop_$index", name = stop, order = index + 1))
+    val destPricesMap = buildMap {
+        put(source, priceInt)
+        stops.forEach { stop ->
+            val loc = stop.location
+            if (!loc.isNullOrBlank()) {
+                put(loc, stop.pricePerSeat ?: priceInt)
+            }
         }
-        add(RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
+    }
+
+    val routeLocs = buildList {
+        add(
+            RouteLocation(
+                id = "start",
+                name = source,
+                order = 0,
+                isSource = true,
+                pricePerSeat = priceInt,
+                priceFromPrevious = priceInt,
+                estimatedTime = departureDisplay
+            )
+        )
+        stops.forEachIndexed { index, stopDto ->
+            val stopName = stopDto.location?.ifBlank { null } ?: "Stop ${index + 1}"
+            val stopFare = stopDto.pricePerSeat ?: priceInt
+            val stopTime = formatIsoDisplayTime(stopDto.estimatedPickupTime)
+            add(
+                RouteLocation(
+                    id = "stop_$index",
+                    name = stopName,
+                    order = index + 1,
+                    pricePerSeat = stopFare,
+                    priceFromPrevious = stopFare,
+                    estimatedTime = stopTime
+                )
+            )
+        }
+        add(
+            RouteLocation(
+                id = "dest",
+                name = destination,
+                order = stops.size + 1,
+                isDestination = true,
+                estimatedTime = formatIsoDisplayTime(endTime)
+            )
+        )
     }
 
     val computedFromSeats = if (totalOfferSeats != null && totalOfferSeats > availableSeats) {
@@ -865,7 +977,7 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         driverAvatar = parsedDriverAvatar,
         driverRating = 5.0,
         routeLocations = routeLocs,
-        destinationPrices = stops.associate { (it.location ?: "") to (it.pricePerSeat ?: priceInt) },
+        destinationPrices = destPricesMap,
         passengersList = emptyList(),
         isDriverVerified = true,
         departureDistanceKm = 0.5,

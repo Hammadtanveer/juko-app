@@ -326,8 +326,11 @@ class SearchRepositoryImpl(
                     }
 
                     val stopNames = mutableListOf<String>()
-                    val stopsElem = obj["stops"]
-                    if (stopsElem is kotlinx.serialization.json.JsonArray) {
+                    val stopPrices = mutableMapOf<String, Int>()
+                    val stopTimes = mutableMapOf<String, String>()
+                    val stopsElem = (targetObj["stops"] as? kotlinx.serialization.json.JsonArray)
+                        ?: (obj["stops"] as? kotlinx.serialization.json.JsonArray)
+                    if (stopsElem != null) {
                         for (s in stopsElem) {
                             when (s) {
                                 is kotlinx.serialization.json.JsonPrimitive -> if (s.content.isNotBlank()) stopNames.add(s.content)
@@ -335,7 +338,20 @@ class SearchRepositoryImpl(
                                     val loc = (s["location"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                         ?: (s["source_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                         ?: (s["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
-                                    if (!loc.isNullOrBlank()) stopNames.add(loc)
+                                    if (!loc.isNullOrBlank()) {
+                                        stopNames.add(loc)
+                                        val sPrice = (s["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                                            ?: (s["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                                            ?: (s["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                                            ?: (s["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                                        if (sPrice != null) {
+                                            stopPrices[loc] = sPrice
+                                        }
+                                        val sTime = (s["estimated_pickup_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                        if (!sTime.isNullOrBlank()) {
+                                            stopTimes[loc] = sTime
+                                        }
+                                    }
                                 }
                                 else -> {}
                             }
@@ -353,12 +369,48 @@ class SearchRepositoryImpl(
                         "2h"
                     }
 
-                    val routeLocs = buildList {
-                        add(com.juko.app.core.model.RouteLocation(id = "start", name = source, order = 0, isSource = true))
-                        stopNames.forEachIndexed { sIdx, stop ->
-                            add(com.juko.app.core.model.RouteLocation(id = "stop_$sIdx", name = stop, order = sIdx + 1))
+                    val destPricesMap = buildMap {
+                        put(source, priceInt)
+                        stopNames.forEach { sName ->
+                            put(sName, stopPrices[sName] ?: priceInt)
                         }
-                        add(com.juko.app.core.model.RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
+                    }
+
+                    val routeLocs = buildList {
+                        add(
+                            com.juko.app.core.model.RouteLocation(
+                                id = "start",
+                                name = source,
+                                order = 0,
+                                isSource = true,
+                                pricePerSeat = priceInt,
+                                priceFromPrevious = priceInt,
+                                estimatedTime = departureDisplay
+                            )
+                        )
+                        stopNames.forEachIndexed { sIdx, stop ->
+                            val sPrice = stopPrices[stop] ?: priceInt
+                            val sTime = formatIsoDisplayTime(stopTimes[stop])
+                            add(
+                                com.juko.app.core.model.RouteLocation(
+                                    id = "stop_$sIdx",
+                                    name = stop,
+                                    order = sIdx + 1,
+                                    pricePerSeat = sPrice,
+                                    priceFromPrevious = sPrice,
+                                    estimatedTime = sTime
+                                )
+                            )
+                        }
+                        add(
+                            com.juko.app.core.model.RouteLocation(
+                                id = "dest",
+                                name = destination,
+                                order = stopNames.size + 1,
+                                isDestination = true,
+                                estimatedTime = arrivalDisplay
+                            )
+                        )
                     }
 
                     val seatOptionsArr = (targetObj["seat_options"] as? kotlinx.serialization.json.JsonArray)
@@ -445,7 +497,8 @@ class SearchRepositoryImpl(
                             durationMinutes = durMinutes,
                             frontSeatIsAvailable = resolvedFrontSeatAvailable,
                             frontSeatPrice = frontSeatPrice,
-                            driverId = parsedDriverId
+                            driverId = parsedDriverId,
+                            destinationPrices = destPricesMap
                         )
                     )
                 } catch (itemEx: Exception) {

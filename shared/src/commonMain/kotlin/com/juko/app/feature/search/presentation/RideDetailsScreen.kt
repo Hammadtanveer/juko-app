@@ -59,6 +59,21 @@ data class RideDetailsScreen(
         var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable || ride.frontSeatPrice > 0) }
         var frontSeatPrice by remember { mutableStateOf(ride.frontSeatPrice) }
 
+        var currentRouteLocations by remember(ride) {
+            mutableStateOf(
+                if (ride.routeLocations.isNotEmpty()) {
+                    ride.routeLocations
+                } else {
+                    listOf(
+                        RouteLocation(id = "loc_start", name = ride.departureLocation, order = 0, isSource = true, estimatedTime = ride.departureTime),
+                        RouteLocation(id = "loc_end", name = ride.arrivalLocation, order = 1, isDestination = true, estimatedTime = ride.arrivalTime)
+                    )
+                }
+            )
+        }
+        var destinationPrices by remember(ride) { mutableStateOf(ride.destinationPrices) }
+        var currentBasePrice by remember(ride) { mutableStateOf(ride.price) }
+
         LaunchedEffect(ride.id) {
             try {
                 val latest = rideRepository.getRideById(ride.id)
@@ -70,25 +85,22 @@ data class RideDetailsScreen(
                         frontSeatPrice = latest.frontSeatPrice
                         isFrontSeatAvailable = true
                     }
+                    if (latest.routeLocations.isNotEmpty()) {
+                        currentRouteLocations = latest.routeLocations
+                    }
+                    if (latest.destinationPrices.isNotEmpty()) {
+                        destinationPrices = latest.destinationPrices
+                    }
+                    if (latest.pricePerSeat > 0) {
+                        currentBasePrice = latest.pricePerSeat
+                    }
                 }
             } catch (_: Exception) {}
         }
 
         val primaryBlue = Color(0xFF0052CC)
 
-        // Route locations list (fallback if empty)
-        val routeLocations = remember(ride) {
-            if (ride.routeLocations.isNotEmpty()) {
-                ride.routeLocations
-            } else {
-                listOf(
-                    RouteLocation(id = "loc_start", name = ride.departureLocation, order = 0, isSource = true, estimatedTime = ride.departureTime),
-                    RouteLocation(id = "loc_end", name = ride.arrivalLocation, order = 1, isDestination = true, estimatedTime = ride.arrivalTime)
-                )
-            }
-        }
-
-        val maxPickupIndex = (routeLocations.size - 2).coerceAtLeast(0)
+        val maxPickupIndex = (currentRouteLocations.size - 2).coerceAtLeast(0)
         var selectedPickupIndex by remember {
             mutableStateOf(ride.initialSelectedStopIndex.coerceIn(0, maxPickupIndex))
         }
@@ -97,15 +109,15 @@ data class RideDetailsScreen(
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
-        val routeStates = remember(routeLocations, selectedPickupIndex) {
-            RouteHelper.getRouteLocationStates(routeLocations, selectedPickupIndex)
+        val routeStates = remember(currentRouteLocations, selectedPickupIndex) {
+            RouteHelper.getRouteLocationStates(currentRouteLocations, selectedPickupIndex)
         }
 
-        val selectedPickupLocation = routeLocations.getOrNull(selectedPickupIndex) ?: routeLocations.first()
-        val destinationLocation = routeLocations.last()
+        val selectedPickupLocation = currentRouteLocations.getOrNull(selectedPickupIndex) ?: currentRouteLocations.first()
+        val destinationLocation = currentRouteLocations.last()
 
-        val currentPricePerSeat = remember(routeLocations, selectedPickupIndex, ride.price) {
-            RouteHelper.calculateRidePrice(routeLocations, selectedPickupIndex, ride.price)
+        val currentPricePerSeat = remember(currentRouteLocations, selectedPickupIndex, currentBasePrice, destinationPrices) {
+            RouteHelper.calculateRidePrice(currentRouteLocations, selectedPickupIndex, currentBasePrice, destinationPrices)
         }
 
         val basePrice = currentPricePerSeat * selectedSeats

@@ -907,5 +907,94 @@ class DtoSerializationTest {
         assertEquals(false, publishedFalse.frontSeatIsAvailable)
         assertEquals(0, publishedFalse.frontSeatPrice)
     }
+
+    @Test
+    fun testPickupStopPricesConsistencyAcrossSearchAndRideDetails() {
+        val searchJson = """
+            {
+              "data": [
+                {
+                  "id": 999,
+                  "source": "Seohara",
+                  "destination": "Delhi",
+                  "price_per_seat": "600",
+                  "available_seats": 4,
+                  "stops": [
+                    {
+                      "location": "Noorpur",
+                      "price_per_seat": 500
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<SearchRidesApiResponseDto>(searchJson)
+        val searchItem = parsed.data[0].toSearchRideItem()
+
+        assertEquals(600, searchItem.price)
+        assertEquals(3, searchItem.routeLocations.size)
+        assertEquals(600, searchItem.destinationPrices["Seohara"])
+        assertEquals(500, searchItem.destinationPrices["Noorpur"])
+        assertEquals(500, searchItem.routeLocations[1].pricePerSeat)
+
+        // Boarding at Origin (Seohara): ₹600 per seat, ₹1200 for 2 seats
+        val originPrice = com.juko.app.core.model.RouteHelper.calculateRidePrice(
+            routeLocations = searchItem.routeLocations,
+            selectedPickupIndex = 0,
+            baseFullPrice = searchItem.price,
+            destinationPrices = searchItem.destinationPrices
+        )
+        assertEquals(600, originPrice)
+        assertEquals(1200, originPrice * 2)
+
+        // Boarding at intermediate stop (Noorpur): ₹500 per seat, ₹1000 for 2 seats
+        val stopPrice = com.juko.app.core.model.RouteHelper.calculateRidePrice(
+            routeLocations = searchItem.routeLocations,
+            selectedPickupIndex = 1,
+            baseFullPrice = searchItem.price,
+            destinationPrices = searchItem.destinationPrices
+        )
+        assertEquals(500, stopPrice)
+        assertEquals(1000, stopPrice * 2)
+    }
+
+    @Test
+    fun testRetrieveRideOutputDtoMapsExactStopPrices() {
+        val retrieveJson = """
+            {
+              "id": 1001,
+              "source": "Seohara",
+              "destination": "Delhi",
+              "price_per_seat": "600",
+              "available_seats": 4,
+              "stops": [
+                {
+                  "id": 1,
+                  "location": "Noorpur",
+                  "price_per_seat": "500.00"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val outputDto = json.decodeFromString<CreateRideDetailOutputDto>(retrieveJson)
+        val published = outputDto.toPublishedRideModel()
+
+        assertEquals(600, published.pricePerSeat)
+        assertEquals(600, published.destinationPrices["Seohara"])
+        assertEquals(500, published.destinationPrices["Noorpur"])
+        assertEquals(500, published.routeLocations[1].pricePerSeat)
+
+        val stopPrice = com.juko.app.core.model.RouteHelper.calculateRidePrice(
+            routeLocations = published.routeLocations,
+            selectedPickupIndex = 1,
+            baseFullPrice = published.pricePerSeat,
+            destinationPrices = published.destinationPrices
+        )
+        assertEquals(500, stopPrice)
+        assertEquals(1000, stopPrice * 2)
+    }
 }
 
