@@ -463,7 +463,7 @@ class SearchRepositoryImpl(
                             }
                         }
 
-                    val resolvedFrontSeatAvailable = frontSeatAvailable || (frontSeatPrice > 0)
+                    val resolvedFrontSeatAvailable = frontSeatAvailable
 
                     val parsedDriverId = when (val d = targetObj["driver"] ?: obj["driver"]) {
                         is kotlinx.serialization.json.JsonObject -> (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0

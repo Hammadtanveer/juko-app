@@ -56,8 +56,9 @@ data class RideDetailsScreen(
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
 
-        var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable || ride.frontSeatPrice > 0) }
-        var frontSeatPrice by remember { mutableStateOf(ride.frontSeatPrice) }
+        var isFrontSeatAvailable by remember(ride) { mutableStateOf(ride.frontSeatIsAvailable) }
+        var frontSeatPrice by remember(ride) { mutableStateOf(ride.frontSeatPrice) }
+        var isFrontSeatSelected by remember { mutableStateOf(false) }
 
         var currentRouteLocations by remember(ride) {
             mutableStateOf(
@@ -78,12 +79,10 @@ data class RideDetailsScreen(
             try {
                 val latest = rideRepository.getRideById(ride.id)
                 if (latest != null) {
-                    if (latest.frontSeatIsAvailable) {
-                        isFrontSeatAvailable = true
-                    }
-                    if (latest.frontSeatPrice > 0) {
-                        frontSeatPrice = latest.frontSeatPrice
-                        isFrontSeatAvailable = true
+                    isFrontSeatAvailable = latest.frontSeatIsAvailable
+                    frontSeatPrice = latest.frontSeatPrice
+                    if (!latest.frontSeatIsAvailable) {
+                        isFrontSeatSelected = false
                     }
                     if (latest.routeLocations.isNotEmpty()) {
                         currentRouteLocations = latest.routeLocations
@@ -105,7 +104,6 @@ data class RideDetailsScreen(
             mutableStateOf(ride.initialSelectedStopIndex.coerceIn(0, maxPickupIndex))
         }
         var selectedSeats by remember { mutableStateOf(1) }
-        var isFrontSeatSelected by remember { mutableStateOf(false) }
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
