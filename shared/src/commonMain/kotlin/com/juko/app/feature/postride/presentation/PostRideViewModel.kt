@@ -360,21 +360,13 @@ class PostRideViewModel(
         _state.update { current ->
             val boardingPoints = listOf(current.origin) + current.pickupPoints.map { it.name }.filter { it.isNotBlank() }
             val updatedMap = mutableMapOf<String, Int>()
-            val totalPoints = boardingPoints.size
 
             boardingPoints.forEachIndexed { index, point ->
                 val existing = current.destinationPrices[point]
-                if (existing != null) {
+                if (existing != null && existing > 0) {
                     updatedMap[point] = existing
                 } else {
-                    // Default staggered calculation decreasing towards final destination
-                    val calculated = if (index == 0) {
-                        current.pricePerSeat
-                    } else {
-                        val fraction = (totalPoints - index).toFloat() / totalPoints.toFloat()
-                        ((current.pricePerSeat * fraction) / 10).toInt() * 10
-                    }.coerceAtLeast(50)
-                    updatedMap[point] = calculated
+                    updatedMap[point] = current.pricePerSeat
                 }
             }
 

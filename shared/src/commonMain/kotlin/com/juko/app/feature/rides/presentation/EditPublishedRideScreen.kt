@@ -103,19 +103,14 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
             existingMap: Map<String, Int> = emptyMap()
         ): Map<String, Int> {
             val boardingPoints = listOf(currentOrigin) + currentStops.filter { it.isNotBlank() }
-            val totalPoints = boardingPoints.size
             val map = mutableMapOf<String, Int>()
 
             boardingPoints.forEachIndexed { index, point ->
                 val existing = existingMap[point]
-                if (existing != null && index != 0) {
+                if (existing != null && existing > 0) {
                     map[point] = existing
-                } else if (index == 0) {
-                    map[point] = baseFare
                 } else {
-                    val fraction = (totalPoints - index).toFloat() / totalPoints.toFloat()
-                    val calc = ((baseFare * fraction) / 10).toInt() * 10
-                    map[point] = calc.coerceAtLeast(50)
+                    map[point] = baseFare
                 }
             }
             return map
@@ -135,16 +130,14 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         fun onBasePriceChanged(newBase: Int) {
             pricePerSeat = newBase.toString()
             val boardingPoints = listOf(origin) + intermediateStops.filter { it.isNotBlank() }
-            val totalPoints = boardingPoints.size
             val updated = mutableMapOf<String, Int>()
 
             boardingPoints.forEachIndexed { index, point ->
                 if (index == 0) {
                     updated[point] = newBase
                 } else {
-                    val fraction = (totalPoints - index).toFloat() / totalPoints.toFloat()
-                    val calc = ((newBase * fraction) / 10).toInt() * 10
-                    updated[point] = calc.coerceAtLeast(50)
+                    val current = destinationPrices[point]
+                    updated[point] = if (current != null && current > 0) current else newBase
                 }
             }
             destinationPrices = updated

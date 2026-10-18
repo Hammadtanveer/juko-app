@@ -279,16 +279,28 @@ class BookingRepositoryImpl(
         } else {
             Pair(pickupLatitude, pickupLongitude)
         }
-        val safePickupLat = resolvedPickupCoords?.first ?: 28.6139
-        val safePickupLng = resolvedPickupCoords?.second ?: 77.2090
+        val safePickupLat = resolvedPickupCoords?.first
+            ?: publishedRide?.routeLocations?.firstOrNull { it.name.equals(finalSource, ignoreCase = true) }?.latitude
+            ?: publishedRide?.routeLocations?.firstOrNull { it.isSource }?.latitude
+            ?: 28.6139
+        val safePickupLng = resolvedPickupCoords?.second
+            ?: publishedRide?.routeLocations?.firstOrNull { it.name.equals(finalSource, ignoreCase = true) }?.longitude
+            ?: publishedRide?.routeLocations?.firstOrNull { it.isSource }?.longitude
+            ?: 77.2090
 
         val resolvedDestCoords = if (destinationLatitude == null || destinationLongitude == null) {
             placesService.resolveCoordinatesForPlace(finalDestination)
         } else {
             Pair(destinationLatitude, destinationLongitude)
         }
-        val safeDestLat = resolvedDestCoords?.first ?: 28.5355
-        val safeDestLng = resolvedDestCoords?.second ?: 77.3910
+        val safeDestLat = resolvedDestCoords?.first
+            ?: publishedRide?.routeLocations?.firstOrNull { it.name.equals(finalDestination, ignoreCase = true) }?.latitude
+            ?: publishedRide?.routeLocations?.firstOrNull { it.isDestination }?.latitude
+            ?: 28.5355
+        val safeDestLng = resolvedDestCoords?.second
+            ?: publishedRide?.routeLocations?.firstOrNull { it.name.equals(finalDestination, ignoreCase = true) }?.longitude
+            ?: publishedRide?.routeLocations?.firstOrNull { it.isDestination }?.longitude
+            ?: 77.3910
 
         val hasSpecialSeatAddon = isFrontSeat
         val isMultiSeatWithAddon = hasSpecialSeatAddon && seats > 1
@@ -838,6 +850,16 @@ class BookingRepositoryImpl(
                     if (messages.isNotEmpty()) return messages.joinToString("\n")
                 } else if (errors is JsonPrimitive && errors.content.isNotBlank()) {
                     return errors.content
+                } else if (errors is JsonArray) {
+                    val errList = errors.mapNotNull { (it as? JsonPrimitive)?.content }
+                    if (errList.isNotEmpty()) return errList.joinToString(", ")
+                }
+                val nonField = jsonElement["non_field_errors"]
+                if (nonField is JsonArray) {
+                    val errList = nonField.mapNotNull { (it as? JsonPrimitive)?.content }
+                    if (errList.isNotEmpty()) return errList.joinToString(", ")
+                } else if (nonField is JsonPrimitive && nonField.content.isNotBlank()) {
+                    return nonField.content
                 }
                 val detail = (jsonElement["detail"] as? JsonPrimitive)?.content
                 if (!detail.isNullOrBlank()) return detail

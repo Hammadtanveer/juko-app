@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
 @Serializable
@@ -223,7 +224,7 @@ data class SearchRideDriverDto(
 data class SearchRideStopDto(
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("id") val id: String? = "0",
-    @SerialName("source_point") val sourcePoint: String? = null,
+    @SerialName("source_point") val sourcePoint: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("uuid") val uuid: String? = null,
     @SerialName("location") val location: String? = null,
     @Serializable(with = LenientIntOrNullSerializer::class)
@@ -231,7 +232,9 @@ data class SearchRideStopDto(
     @Serializable(with = LenientIntOrNullSerializer::class)
     @SerialName("price") val price: Int? = null,
     @SerialName("sequence") val sequence: Int? = null,
-    @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null
+    @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
+    @SerialName("latitude") val latitude: String? = null,
+    @SerialName("longitude") val longitude: String? = null
 )
 
 @Serializable
@@ -250,8 +253,12 @@ data class SearchRideItemResponseDto(
     @SerialName("allow_full_vehicle") val allowFullVehicle: Boolean = false,
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("whole_car_price") val wholeCarPrice: String? = null,
-    @SerialName("source_point") val sourcePoint: String? = null,
-    @SerialName("destination_point") val destinationPoint: String? = null,
+    @SerialName("source_point") val sourcePoint: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("destination_point") val destinationPoint: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("pickup_latitude") val pickupLatitude: String? = null,
+    @SerialName("pickup_longitude") val pickupLongitude: String? = null,
+    @SerialName("destination_latitude") val destinationLatitude: String? = null,
+    @SerialName("destination_longitude") val destinationLongitude: String? = null,
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("average_rating") val averageRating: String? = "0.0",
     @SerialName("stops") val stops: List<SearchRideStopDto> = emptyList(),
@@ -556,6 +563,38 @@ fun calculateIsoDurationMinutes(startIso: String?, endIso: String?): Int {
     }
 }
 
+fun parseCoordinatesFromJsonElement(element: JsonElement?): Pair<Double, Double>? {
+    if (element == null || element is JsonNull) return null
+    if (element is JsonObject) {
+        val lat = (element["latitude"] as? JsonPrimitive)?.doubleOrNull
+            ?: (element["latitude"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+            ?: (element["lat"] as? JsonPrimitive)?.doubleOrNull
+            ?: (element["lat"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+        val lng = (element["longitude"] as? JsonPrimitive)?.doubleOrNull
+            ?: (element["longitude"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+            ?: (element["lng"] as? JsonPrimitive)?.doubleOrNull
+            ?: (element["lng"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+            ?: (element["long"] as? JsonPrimitive)?.doubleOrNull
+            ?: (element["long"] as? JsonPrimitive)?.content?.toDoubleOrNull()
+        if (lat != null && lng != null) {
+            return Pair(lat, lng)
+        }
+    } else if (element is JsonPrimitive && element.isString) {
+        val str = element.content.trim()
+        if (str.contains(",")) {
+            val parts = str.split(",")
+            if (parts.size == 2) {
+                val lat = parts[0].trim().toDoubleOrNull()
+                val lng = parts[1].trim().toDoubleOrNull()
+                if (lat != null && lng != null) {
+                    return Pair(lat, lng)
+                }
+            }
+        }
+    }
+    return null
+}
+
 // Mappings: SearchRideItemResponseDto -> SearchRideItem
 fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
     val effectiveId = (ride?.get("id") as? JsonPrimitive)?.content
@@ -574,8 +613,8 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         (ride?.get("stops") as? JsonArray)?.mapNotNull { stopElem ->
             (stopElem as? JsonObject)?.let { stopObj ->
                 val sLoc = (stopObj["location"] as? JsonPrimitive)?.content
-                    ?: (stopObj["source_point"] as? JsonPrimitive)?.content
                     ?: (stopObj["name"] as? JsonPrimitive)?.content
+                    ?: (stopObj["source_point"] as? JsonPrimitive)?.content
                 val sPrice = (stopObj["price_per_seat"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
                     ?: (stopObj["price_per_seat"] as? JsonPrimitive)?.content?.toIntOrNull()
                     ?: (stopObj["price"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
@@ -583,13 +622,14 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
                 val sTime = (stopObj["estimated_pickup_time"] as? JsonPrimitive)?.content
                 SearchRideStopDto(
                     location = sLoc,
+                    sourcePoint = stopObj["source_point"],
                     pricePerSeat = sPrice,
                     estimatedPickupTime = sTime
                 )
             }
         } ?: emptyList()
     }
-    val stopNames = effectiveStops.mapNotNull { it.location?.ifBlank { null } ?: it.sourcePoint?.ifBlank { null } }
+    val stopNames = effectiveStops.mapNotNull { it.location?.ifBlank { null } ?: (it.sourcePoint as? JsonPrimitive)?.content?.ifBlank { null } }
     val durMinutes = calculateIsoDurationMinutes(effectiveStartTime, effectiveEndTime)
     val durationStr = if (durMinutes > 0) {
         val hrs = durMinutes / 60
@@ -625,26 +665,31 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
     val sourceName = source.ifBlank {
         (ride?.get("source") as? JsonPrimitive)?.content
             ?: (ride?.get("origin") as? JsonPrimitive)?.content
-            ?: sourcePoint
+            ?: (sourcePoint as? JsonPrimitive)?.content
             ?: "Pickup"
     }
     val destName = destination.ifBlank {
         (ride?.get("destination") as? JsonPrimitive)?.content
             ?: (ride?.get("to") as? JsonPrimitive)?.content
-            ?: destinationPoint
+            ?: (destinationPoint as? JsonPrimitive)?.content
             ?: "Destination"
     }
 
     val destPricesMap = buildMap {
         put(sourceName, priceInt)
         effectiveStops.forEach { s ->
-            val loc = s.location ?: s.sourcePoint
+            val loc = s.location ?: (s.sourcePoint as? JsonPrimitive)?.content
             if (!loc.isNullOrBlank()) {
                 val p = s.pricePerSeat ?: s.price ?: priceInt
                 put(loc, p)
             }
         }
     }
+
+    val parsedSourceCoords = parseCoordinatesFromJsonElement(sourcePoint ?: ride?.get("source_point"))
+        ?: if (pickupLatitude != null && pickupLongitude != null) Pair(pickupLatitude.toDoubleOrNull() ?: 0.0, pickupLongitude.toDoubleOrNull() ?: 0.0) else null
+    val parsedDestCoords = parseCoordinatesFromJsonElement(destinationPoint ?: ride?.get("destination_point"))
+        ?: if (destinationLatitude != null && destinationLongitude != null) Pair(destinationLatitude.toDoubleOrNull() ?: 0.0, destinationLongitude.toDoubleOrNull() ?: 0.0) else null
 
     val routeLocs = buildList {
         add(
@@ -655,13 +700,21 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
                 isSource = true,
                 pricePerSeat = priceInt,
                 priceFromPrevious = priceInt,
-                estimatedTime = departureDisplay
+                estimatedTime = departureDisplay,
+                latitude = parsedSourceCoords?.first,
+                longitude = parsedSourceCoords?.second
             )
         )
         effectiveStops.forEachIndexed { index, stopDto ->
-            val loc = stopDto.location ?: stopDto.sourcePoint ?: "Stop ${index + 1}"
+            val loc = stopDto.location ?: (stopDto.sourcePoint as? JsonPrimitive)?.content ?: "Stop ${index + 1}"
             val p = stopDto.pricePerSeat ?: stopDto.price ?: priceInt
             val estTime = formatIsoDisplayTime(stopDto.estimatedPickupTime)
+            val stopCoords = parseCoordinatesFromJsonElement(stopDto.sourcePoint)
+                ?: if (stopDto.latitude != null && stopDto.longitude != null) {
+                    val lat = stopDto.latitude.toDoubleOrNull()
+                    val lng = stopDto.longitude.toDoubleOrNull()
+                    if (lat != null && lng != null) Pair(lat, lng) else null
+                } else null
             add(
                 RouteLocation(
                     id = "stop_$index",
@@ -669,7 +722,9 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
                     order = index + 1,
                     pricePerSeat = p,
                     priceFromPrevious = p,
-                    estimatedTime = estTime
+                    estimatedTime = estTime,
+                    latitude = stopCoords?.first,
+                    longitude = stopCoords?.second
                 )
             )
         }
@@ -679,7 +734,9 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
                 name = destName,
                 order = effectiveStops.size + 1,
                 isDestination = true,
-                estimatedTime = arrivalDisplay
+                estimatedTime = arrivalDisplay,
+                latitude = parsedDestCoords?.first,
+                longitude = parsedDestCoords?.second
             )
         )
     }
@@ -779,6 +836,8 @@ data class RideStopResponseDto(
     @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
     @Serializable(with = LenientIntOrNullSerializer::class)
     @SerialName("price_per_seat") val pricePerSeat: Int? = null,
+    @SerialName("latitude") val latitude: String? = null,
+    @SerialName("longitude") val longitude: String? = null,
     @SerialName("ride") val ride: Int? = null
 )
 
@@ -800,6 +859,10 @@ data class CreateRideDetailOutputDto(
     @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false,
     @SerialName("source_point") val sourcePoint: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("destination_point") val destinationPoint: kotlinx.serialization.json.JsonElement? = null,
+    @SerialName("pickup_latitude") val pickupLatitude: String? = null,
+    @SerialName("pickup_longitude") val pickupLongitude: String? = null,
+    @SerialName("destination_latitude") val destinationLatitude: String? = null,
+    @SerialName("destination_longitude") val destinationLongitude: String? = null,
     @SerialName("additional_data") val additionalData: kotlinx.serialization.json.JsonElement? = null,
     @SerialName("total_offer_seats") val totalOfferSeats: Int? = null,
     @SerialName("seats_booked") val seatsBooked: Int? = null,
@@ -850,6 +913,11 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         }
     }
 
+    val parsedSourceCoords = parseCoordinatesFromJsonElement(sourcePoint)
+        ?: if (pickupLatitude != null && pickupLongitude != null) Pair(pickupLatitude.toDoubleOrNull() ?: 0.0, pickupLongitude.toDoubleOrNull() ?: 0.0) else null
+    val parsedDestCoords = parseCoordinatesFromJsonElement(destinationPoint)
+        ?: if (destinationLatitude != null && destinationLongitude != null) Pair(destinationLatitude.toDoubleOrNull() ?: 0.0, destinationLongitude.toDoubleOrNull() ?: 0.0) else null
+
     val routeLocs = buildList {
         add(
             RouteLocation(
@@ -859,13 +927,21 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
                 isSource = true,
                 pricePerSeat = priceInt,
                 priceFromPrevious = priceInt,
-                estimatedTime = departureDisplay
+                estimatedTime = departureDisplay,
+                latitude = parsedSourceCoords?.first,
+                longitude = parsedSourceCoords?.second
             )
         )
         stops.forEachIndexed { index, stopDto ->
             val stopName = stopDto.location?.ifBlank { null } ?: "Stop ${index + 1}"
             val stopFare = stopDto.pricePerSeat ?: priceInt
             val stopTime = formatIsoDisplayTime(stopDto.estimatedPickupTime)
+            val stopCoords = parseCoordinatesFromJsonElement(stopDto.sourcePoint)
+                ?: if (stopDto.latitude != null && stopDto.longitude != null) {
+                    val lat = stopDto.latitude.toDoubleOrNull()
+                    val lng = stopDto.longitude.toDoubleOrNull()
+                    if (lat != null && lng != null) Pair(lat, lng) else null
+                } else null
             add(
                 RouteLocation(
                     id = "stop_$index",
@@ -873,7 +949,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
                     order = index + 1,
                     pricePerSeat = stopFare,
                     priceFromPrevious = stopFare,
-                    estimatedTime = stopTime
+                    estimatedTime = stopTime,
+                    latitude = stopCoords?.first,
+                    longitude = stopCoords?.second
                 )
             )
         }
@@ -883,7 +961,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
                 name = destination,
                 order = stops.size + 1,
                 isDestination = true,
-                estimatedTime = formatIsoDisplayTime(endTime)
+                estimatedTime = formatIsoDisplayTime(endTime),
+                latitude = parsedDestCoords?.first,
+                longitude = parsedDestCoords?.second
             )
         )
     }

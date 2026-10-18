@@ -209,7 +209,27 @@ data class RideDetailsScreen(
                                     showAuthRequiredDialog = true
                                     return@Button
                                 }
+                                if (ride.driverId > 0 && com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId == ride.driverId) {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("You cannot book your own ride as the driver.")
+                                    }
+                                    return@Button
+                                }
                                 coroutineScope.launch {
+                                    val resolvedPickupLat = selectedPickupLocation.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.isSource }?.latitude
+                                    val resolvedPickupLng = selectedPickupLocation.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.isSource }?.longitude
+
+                                    val resolvedDestLat = destinationLocation.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.isDestination }?.latitude
+                                    val resolvedDestLng = destinationLocation.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.isDestination }?.longitude
+
                                     val result = bookingRepository.bookRide(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
@@ -220,10 +240,10 @@ data class RideDetailsScreen(
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
                                         source = selectedPickupLocation.name,
                                         destination = destinationLocation.name,
-                                        pickupLatitude = selectedPickupLocation.latitude,
-                                        pickupLongitude = selectedPickupLocation.longitude,
-                                        destinationLatitude = destinationLocation.latitude,
-                                        destinationLongitude = destinationLocation.longitude,
+                                        pickupLatitude = resolvedPickupLat,
+                                        pickupLongitude = resolvedPickupLng,
+                                        destinationLatitude = resolvedDestLat,
+                                        destinationLongitude = resolvedDestLng,
                                         bookingType = 1,
                                         driverName = ride.driverName,
                                         driverAvatar = ride.driverAvatar,
