@@ -327,13 +327,13 @@ class BookingRepositoryImpl(
 
             val specialBooking = specialResult.getOrThrow()
 
-            // Book remaining normal seats (seatType = 0, no addon fee)
+            // Book remaining normal seats (seatType = 2, no addon fee; 0 is invalid in backend)
             val remainingSeats = seats - 1
             val normalInputDto = CreateBookingInputDto(
                 ride = numericRideId,
                 seatsBooked = remainingSeats,
                 bookingType = bookingType,
-                seatType = 0, // 0: Normal seat, no addon fee
+                seatType = 2, // 2: Normal seat, no addon fee
                 source = finalSource,
                 destination = finalDestination,
                 pickupLatitude = formatCoordinate(safePickupLat),
@@ -390,10 +390,10 @@ class BookingRepositoryImpl(
             return Result.success(combinedBooking)
         }
 
-        // 3. Resolve seat type for single seat or standard bookings: 1: Front seat, 0: Normal seat
+        // 3. Resolve seat type for single seat or standard bookings: 1: Front seat, 2: Normal seat
         val seatType = when {
             isFrontSeat -> 1 // 1: Front seat per seat_options
-            else -> 0 // 0: Normal seat without addon fee
+            else -> 2 // 2: Normal seat (0 is not a valid choice in backend)
         }
 
         val inputDto = CreateBookingInputDto(
@@ -771,6 +771,39 @@ class BookingRepositoryImpl(
                 Result.success(domainBooking)
             } else {
                 val errorMsg = extractErrorMessage(responseText)
+                if (errorMsg.contains("seat_type", ignoreCase = true) && (errorMsg.contains("valid", ignoreCase = true) || errorMsg.contains("choice", ignoreCase = true))) {
+                    val fallbackSeatType = if (inputDto.seatType == 2) 1 else 2
+                    JukoLogger.w("BookingAPI", "seat_type ${inputDto.seatType} rejected, retrying with seat_type $fallbackSeatType")
+                    val retryInput = inputDto.copy(seatType = fallbackSeatType)
+                    val retryResponse = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
+                        contentType(ContentType.Application.Json)
+                        header("Product", "ride_sharing")
+                        header("X-Product", "ride_sharing")
+                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                        val token = tokenManager?.getAccessToken()
+                        if (!token.isNullOrBlank()) {
+                            header("Authorization", "Bearer $token")
+                        }
+                        setBody(retryInput)
+                    }
+                    val retryText = retryResponse.bodyAsText()
+                    JukoLogger.response("BookingAPI", retryResponse.status.value, retryText)
+                    if (retryResponse.status.isSuccess()) {
+                        val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(retryText)
+                        val bookingData = apiResponse.data ?: throw IllegalStateException("Empty booking data received from server")
+                        val domainBooking = bookingData.toDomain(
+                            rideOriginFallback = finalSource,
+                            rideDestFallback = finalDestination,
+                            departureDateFallback = resolvedDepartureDate,
+                            departureTimeFallback = resolvedDepartureTime,
+                            driverNameFallback = resolvedDriverName,
+                            driverAvatarFallback = resolvedDriverAvatar,
+                            vehicleNameFallback = resolvedVehicleName,
+                            driverIdFallback = resolvedDriverId
+                        )
+                        return Result.success(domainBooking)
+                    }
+                }
                 JukoLogger.e("BookingAPI", "Create booking failed (${response.status.value}): $errorMsg")
                 Result.failure(Exception(errorMsg))
             }

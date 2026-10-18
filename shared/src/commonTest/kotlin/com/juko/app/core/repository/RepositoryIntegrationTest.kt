@@ -1306,7 +1306,83 @@ class RepositoryIntegrationTest {
         assertTrue(bookingCalls[0].contains("\"seats_booked\":1"), "First request must book 1 seat")
         assertTrue(bookingCalls[0].contains("\"seat_type\":1"), "First request must have seat_type 1 (front seat)")
         assertTrue(bookingCalls[1].contains("\"seats_booked\":1"), "Second request must book remaining 1 seat")
-        assertTrue(bookingCalls[1].contains("\"seat_type\":0"), "Second request must have seat_type 0 (normal seat)")
+        assertTrue(bookingCalls[1].contains("\"seat_type\":2"), "Second request must have seat_type 2 (normal seat; 0 is invalid)")
+    }
+
+    @Test
+    fun bookingRepositoryRetriesWithFallbackSeatTypeWhenInitialSeatTypeRejected() = runTest {
+        var attempts = 0
+        val bookingBodies = mutableListOf<String>()
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        attempts++
+                        val bodyText = (request.body as? TextContent)?.text ?: ""
+                        bookingBodies.add(bodyText)
+                        if (attempts == 1) {
+                            respond(
+                                content = """
+                                    {
+                                      "data": null,
+                                      "errors": {
+                                        "seat_type": ["\"2\" is not a valid choice."]
+                                      }
+                                    }
+                                """.trimIndent(),
+                                status = HttpStatusCode.BadRequest,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                            )
+                        } else {
+                            respond(
+                                content = """
+                                    {
+                                      "data": {
+                                        "id": 101,
+                                        "uuid": "uuid_101",
+                                        "ride": 999,
+                                        "customer": 1,
+                                        "seats_booked": 1,
+                                        "booking_type": 1,
+                                        "seat_type": 1,
+                                        "source": "Delhi",
+                                        "destination": "Agra",
+                                        "total_amount": "400.00",
+                                        "booking_status": 1
+                                      },
+                                      "errors": null
+                                    }
+                                """.trimIndent(),
+                                status = HttpStatusCode.Created,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                            )
+                        }
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 1,
+            isFrontSeat = false,
+            source = "Delhi",
+            destination = "Agra"
+        )
+
+        assertTrue(result.isSuccess, "Booking should succeed after retrying with fallback seat_type")
+        assertEquals(2, attempts, "Should have attempted initial seatType and retried with fallback")
+        assertTrue(bookingBodies[0].contains("\"seat_type\":2"), "Initial attempt should send seat_type 2")
+        assertTrue(bookingBodies[1].contains("\"seat_type\":1"), "Retry attempt should send seat_type 1")
     }
 
     @Test
