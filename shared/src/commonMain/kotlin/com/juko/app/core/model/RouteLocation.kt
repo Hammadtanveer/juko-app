@@ -90,7 +90,7 @@ object RouteHelper {
             return baseFullPrice
         }
 
-        // 4. Sum segment prices if defined
+        // 4. Exact segment price or segment sum returned by backend
         val segmentSum = routeLocations.filterIndexed { index, _ -> index > safeIndex }
             .sumOf { it.priceFromPrevious }
 
@@ -98,11 +98,7 @@ object RouteHelper {
             return segmentSum
         }
 
-        // 5. Proportional fallback based on remaining segment count
-        val totalStops = routeLocations.size - 1
-        if (totalStops <= 0) return baseFullPrice
-        val remainingSegments = totalStops - safeIndex
-        val fraction = remainingSegments.toDouble() / totalStops.toDouble()
-        return (baseFullPrice * fraction).toInt().coerceAtLeast(50)
+        // 5. Always rely on the backend API ride price - never calculate or guess proportional prices on client!
+        return baseFullPrice
     }
 }
