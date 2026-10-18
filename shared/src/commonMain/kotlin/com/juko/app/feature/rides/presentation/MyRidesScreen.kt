@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +46,7 @@ import org.koin.compose.koinInject
 
 class MyRidesScreen(val initialTab: Int = 0) : Screen {
 
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
@@ -158,34 +160,6 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            refreshData(showIndicator = true)
-                                            snackbarHostState.showSnackbar("Rides updated")
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainer)
-                                ) {
-                                    if (isRefreshing) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = primaryBlue
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Outlined.Refresh,
-                                            contentDescription = "Refresh",
-                                            tint = primaryBlue,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-
                                 Box(contentAlignment = Alignment.TopEnd) {
                                     IconButton(
                                         onClick = {
@@ -261,7 +235,13 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { padding ->
-            Box(
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = {
+                    coroutineScope.launch {
+                        refreshData(showIndicator = true)
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
@@ -1626,7 +1606,10 @@ private fun EmptyStateCard(
     subtitle: String
 ) {
     Box(
-        modifier = Modifier.fillMaxSize().padding(32.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(32.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
