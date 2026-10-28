@@ -5,6 +5,7 @@ import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.ForgotPasswordRequestDto
 import com.juko.app.core.network.dto.LoginRequestDto
+import com.juko.app.core.network.dto.ChangePasswordRequestDto
 import com.juko.app.core.network.dto.ResetPasswordRequestDto
 import com.juko.app.core.network.dto.SignupRequestDto
 import com.juko.app.core.network.dto.VerifyOtpRequestDto
@@ -42,8 +43,12 @@ class AuthRepositoryImpl(
 
     override suspend fun login(email: String, password: String): Result<User> {
         return try {
+            // Clean slate: ensure any stale/expired tokens from previous sessions are wiped before logging in
+            tokenManager.clear()
+            AuthStateManager.clearSessionAsync()
+
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/login/")
-            JukoLogger.d("AuthAPI", "Body: email=$email")
+            JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/login/") {
                 contentType(ContentType.Application.Json)
@@ -124,7 +129,7 @@ class AuthRepositoryImpl(
             val formattedPhone = if (phone.startsWith("+")) phone else "+91$phone"
 
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/register/")
-            JukoLogger.d("AuthAPI", "Body: name=${name.trim()}, email=${email.trim()}, phone_number=$formattedPhone, hasImage=${profileImage != null}")
+            JukoLogger.d("AuthAPI", "Body: [REGISTRATION_PII_REDACTED], hasImage=${profileImage != null}")
 
             val response = if (profileImage != null && profileImage.bytes.isNotEmpty()) {
                 httpClient.submitFormWithBinaryData(
@@ -207,7 +212,7 @@ class AuthRepositoryImpl(
     ): Result<User> {
         return try {
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/otp/verify/")
-            JukoLogger.d("AuthAPI", "Body: email=$email, otp=[REDACTED], purpose=$purpose, type=$type")
+            JukoLogger.d("AuthAPI", "Body: [OTP_VERIFY_PAYLOAD_REDACTED], purpose=$purpose, type=$type")
 
             val requestDto = VerifyOtpRequestDto(
                 email = email.trim(),
@@ -285,7 +290,7 @@ class AuthRepositoryImpl(
     ): Result<Unit> {
         return try {
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/otp/resend/")
-            JukoLogger.d("AuthAPI", "Body: email=$email, purpose=$purpose, type=$type")
+            JukoLogger.d("AuthAPI", "Body: [OTP_RESEND_PAYLOAD_REDACTED], purpose=$purpose, type=$type")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/otp/resend/") {
                 contentType(ContentType.Application.Json)
@@ -314,7 +319,7 @@ class AuthRepositoryImpl(
     override suspend fun forgotPassword(email: String): Result<Unit> {
         return try {
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/forgot-password/")
-            JukoLogger.d("AuthAPI", "Body: email=$email")
+            JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/forgot-password/") {
                 contentType(ContentType.Application.Json)
@@ -343,7 +348,7 @@ class AuthRepositoryImpl(
     override suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
         return try {
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/reset-password/")
-            JukoLogger.d("AuthAPI", "Body: email=$email")
+            JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/reset-password/") {
                 contentType(ContentType.Application.Json)
@@ -370,6 +375,45 @@ class AuthRepositoryImpl(
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Reset password exception", e)
             Result.failure(Exception(e.message ?: "Failed to reset password"))
+        }
+    }
+
+    override suspend fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<Unit> {
+        return try {
+            JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/change-password/")
+            JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
+
+            val response = httpClient.post("${appConfig.baseUrl}/v1/users/change-password/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                setBody(
+                    ChangePasswordRequestDto(
+                        currentPassword = currentPassword,
+                        newPassword = newPassword,
+                        confirmPassword = confirmPassword
+                    )
+                )
+            }
+
+            val statusCode = response.status.value
+            val responseText = response.bodyAsText()
+            JukoLogger.response("AuthAPI", statusCode, responseText)
+
+            if (response.status.isSuccess() || statusCode == 204) {
+                Result.success(Unit)
+            } else {
+                val errorMsg = parseErrorMessage(response.status, responseText)
+                Result.failure(Exception(errorMsg))
+            }
+        } catch (e: Exception) {
+            JukoLogger.e("AuthAPI", "Change password exception", e)
+            Result.failure(Exception(e.message ?: "Failed to change password"))
         }
     }
 

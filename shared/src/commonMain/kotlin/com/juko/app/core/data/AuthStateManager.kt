@@ -20,6 +20,9 @@ object AuthStateManager {
     private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
+    private val _currentUserId = MutableStateFlow<Int?>(null)
+    val currentUserId: StateFlow<Int?> = _currentUserId.asStateFlow()
+
     private val _currentUserName = MutableStateFlow<String?>(null)
     val currentUserName: StateFlow<String?> = _currentUserName.asStateFlow()
 
@@ -39,13 +42,15 @@ object AuthStateManager {
         }
     }
 
-    fun setLoggedIn(loggedIn: Boolean, name: String? = null, email: String? = null, avatar: String? = null) {
+    fun setLoggedIn(loggedIn: Boolean, name: String? = null, email: String? = null, avatar: String? = null, userId: Int? = null) {
         _isLoggedIn.value = loggedIn
         if (loggedIn) {
+            if (userId != null) _currentUserId.value = userId
             if (name != null) _currentUserName.value = name
             if (email != null) _currentUserEmail.value = email
             if (avatar != null) _currentUserAvatar.value = avatar
         } else {
+            _currentUserId.value = null
             _currentUserName.value = null
             _currentUserEmail.value = null
             _currentUserAvatar.value = null
@@ -54,6 +59,7 @@ object AuthStateManager {
 
     suspend fun clearSessionAsync() {
         _isLoggedIn.value = false
+        _currentUserId.value = null
         _currentUserName.value = null
         _currentUserEmail.value = null
         _currentUserAvatar.value = null
@@ -70,6 +76,7 @@ object AuthStateManager {
 
     fun logout() {
         _isLoggedIn.value = false
+        _currentUserId.value = null
         _currentUserName.value = null
         _currentUserEmail.value = null
         _currentUserAvatar.value = null

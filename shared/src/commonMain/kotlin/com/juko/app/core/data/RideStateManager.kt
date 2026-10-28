@@ -137,7 +137,7 @@ object RideStateManager {
             ?: "Destination"
 
         val baseFullPrice = ride?.pricePerSeat ?: 450
-        val pricePerSeat = RouteHelper.calculateRidePrice(routeLocations, pickupStopIndex, baseFullPrice)
+        val pricePerSeat = RouteHelper.calculateRidePrice(routeLocations, pickupStopIndex, baseFullPrice, ride?.destinationPrices ?: emptyMap())
         val frontSeatFee = ride?.frontSeatPrice ?: 0
         val extraCost = if (isFrontSeat) frontSeatFee else 0
         val totalFare = (pricePerSeat * seats) + extraCost
@@ -226,14 +226,17 @@ object RideStateManager {
         val newId = "ride_${(1000..9999).random()}"
         val cleanStops = stops.filter { it.isNotBlank() }
 
-        // Build route locations with coordinates
+        // Build route locations with coordinates and exact stop prices
         val routeLocations = mutableListOf<RouteLocation>()
+        val originPrice = destinationPrices[origin] ?: pricePerSeat
         routeLocations.add(
             RouteLocation(
                 id = "loc_${newId}_0",
                 name = origin.ifBlank { "Origin" },
                 order = 0,
                 isSource = true,
+                pricePerSeat = originPrice,
+                priceFromPrevious = originPrice,
                 estimatedTime = departureTime,
                 latitude = originLocation?.latitude,
                 longitude = originLocation?.longitude
@@ -241,11 +244,14 @@ object RideStateManager {
         )
         cleanStops.forEachIndexed { index, stopName ->
             val pickupLoc = pickupLocations.getOrNull(index)
+            val stopPrice = destinationPrices[stopName] ?: pricePerSeat
             routeLocations.add(
                 RouteLocation(
                     id = "loc_${newId}_${index + 1}",
                     name = stopName,
                     order = index + 1,
+                    pricePerSeat = stopPrice,
+                    priceFromPrevious = stopPrice,
                     estimatedTime = calculateEstTime(departureTime, index + 1),
                     latitude = pickupLoc?.latitude,
                     longitude = pickupLoc?.longitude
@@ -439,7 +445,12 @@ object RideStateManager {
                     if (pub.id == booking.rideId) {
                         pub.copy(
                             filledSeats = (pub.filledSeats - booking.seatsBooked).coerceAtLeast(0),
-                            passengersList = pub.passengersList.filter { it.boardingStop != booking.boardingStop }
+                            passengersList = pub.passengersList.filterNot { p ->
+                                val pDigits = p.id.filter { it.isDigit() }
+                                val bDigits = bookingId.filter { it.isDigit() }
+                                p.id == bookingId || p.id == booking.id ||
+                                (pDigits.isNotBlank() && bDigits.isNotBlank() && pDigits == bDigits)
+                            }
                         )
                     } else pub
                 }
@@ -493,21 +504,27 @@ object RideStateManager {
                     val newDestPrices = destinationPrices ?: ride.destinationPrices
 
                     val routeLocations = mutableListOf<RouteLocation>()
+                    val originPrice = newDestPrices[newOrigin] ?: newPrice
                     routeLocations.add(
                         RouteLocation(
                             id = "loc_${rideId}_0",
                             name = newOrigin,
                             order = 0,
                             isSource = true,
+                            pricePerSeat = originPrice,
+                            priceFromPrevious = originPrice,
                             estimatedTime = newTime
                         )
                     )
                     newStops.forEachIndexed { index, stopName ->
+                        val stopPrice = newDestPrices[stopName] ?: newPrice
                         routeLocations.add(
                             RouteLocation(
                                 id = "loc_${rideId}_${index + 1}",
                                 name = stopName,
                                 order = index + 1,
+                                pricePerSeat = stopPrice,
+                                priceFromPrevious = stopPrice,
                                 estimatedTime = calculateEstTime(newTime, index + 1)
                             )
                         )
@@ -661,7 +678,7 @@ object RideStateManager {
         val viaList = route.drop(selectedStopIndex + 1).dropLast(1).map { it.name }
         val viaStops = if (viaList.isNotEmpty()) viaList.joinToString(", ") else "Direct Route"
 
-        val effectivePrice = RouteHelper.calculateRidePrice(route, selectedStopIndex, this.pricePerSeat)
+        val effectivePrice = RouteHelper.calculateRidePrice(route, selectedStopIndex, this.pricePerSeat, this.destinationPrices)
         val durationMins = (route.size - selectedStopIndex).coerceAtLeast(1) * 75
         val durationStr = "${durationMins / 60}h ${if (durationMins % 60 == 0) "00m" else "${durationMins % 60}m"}"
         val seatsRemaining = (this.totalSeats - this.filledSeats).coerceAtLeast(0)
@@ -686,7 +703,10 @@ object RideStateManager {
             departureDistanceKm = if (selectedStopIndex == 0) 0.4 else 1.2,
             arrivalDistanceKm = 0.5,
             durationMinutes = durationMins,
-            frontSeatIsAvailable = this.frontSeatIsAvailable
+            frontSeatIsAvailable = this.frontSeatIsAvailable,
+            frontSeatPrice = this.frontSeatPrice,
+            driverId = this.driverId,
+            destinationPrices = this.destinationPrices
         )
     }
 }

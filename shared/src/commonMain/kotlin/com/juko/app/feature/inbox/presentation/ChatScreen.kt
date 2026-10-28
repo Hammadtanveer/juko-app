@@ -43,7 +43,8 @@ data class ChatMessage(
     val id: String,
     val text: String,
     val timestamp: String,
-    val isFromMe: Boolean
+    val isFromMe: Boolean,
+    val isFailed: Boolean = false
 )
 
 data class ChatScreen(
@@ -67,6 +68,7 @@ data class ChatScreen(
         val getChatHistoryUseCase = koinInject<GetChatHistoryUseCase>()
         val markChatThreadReadUseCase = koinInject<MarkChatThreadReadUseCase>()
 
+        val snackbarHostState = remember { SnackbarHostState() }
         var messageText by remember { mutableStateOf("") }
         var messages by remember {
             mutableStateOf<List<ChatMessage>>(emptyList())
@@ -78,7 +80,7 @@ data class ChatScreen(
             } else {
                 val clean = conversationId.removePrefix("chat_").removePrefix("passenger_").removePrefix("pass_")
                 val parts = clean.split("_")
-                parts.firstOrNull()?.toIntOrNull() ?: 0
+                if (parts.size >= 2) parts[0].toIntOrNull() ?: 0 else 0
             }
         }
 
@@ -88,21 +90,50 @@ data class ChatScreen(
             } else {
                 val clean = conversationId.removePrefix("chat_").removePrefix("passenger_").removePrefix("pass_")
                 val parts = clean.split("_")
-                if (parts.size >= 2) parts[1].toIntOrNull() ?: 0 else 0
+                if (parts.size >= 2) parts[1].toIntOrNull() ?: 0
+                else if (parts.size == 1) parts[0].toIntOrNull() ?: 0
+                else 0
             }
         }
 
-        LaunchedEffect(resolvedRideId, resolvedReceiverId) {
-            if (resolvedRideId > 0 && resolvedReceiverId > 0) {
-                markChatThreadReadUseCase(rideId = resolvedRideId, otherUserId = resolvedReceiverId)
+        // Dynamic fallback from active rides and bookings if any ID is missing
+        val finalRideId = remember(resolvedRideId, resolvedReceiverId) {
+            if (resolvedRideId > 0) {
+                resolvedRideId
+            } else {
+                val fromBooking = com.juko.app.core.data.RideStateManager.customerBookings.value.find { it.driverId == resolvedReceiverId }?.rideId?.toIntOrNull()
+                val fromPublished = com.juko.app.core.data.RideStateManager.publishedRides.value.find { pub ->
+                    pub.passengersList.any { it.customerId == resolvedReceiverId }
+                }?.id?.toIntOrNull()
+                fromBooking ?: fromPublished ?: com.juko.app.core.data.RideStateManager.publishedRides.value.firstOrNull()?.id?.toIntOrNull() ?: 0
+            }
+        }
+
+        val finalReceiverId = remember(resolvedReceiverId, finalRideId) {
+            if (resolvedReceiverId > 0) {
+                resolvedReceiverId
+            } else {
+                val fromBooking = com.juko.app.core.data.RideStateManager.customerBookings.value.find { it.rideId == finalRideId.toString() }?.driverId
+                val fromPublished = com.juko.app.core.data.RideStateManager.publishedRides.value.find { it.id == finalRideId.toString() }?.passengersList?.firstOrNull()?.customerId
+                fromBooking ?: fromPublished ?: 0
+            }
+        }
+
+        LaunchedEffect(finalRideId, finalReceiverId) {
+            if (finalRideId > 0 && finalReceiverId > 0) {
+                markChatThreadReadUseCase(rideId = finalRideId, otherUserId = finalReceiverId)
                 while (isActive) {
-                    getChatHistoryUseCase(rideId = resolvedRideId, otherUserId = resolvedReceiverId).onSuccess { remoteMessages ->
+                    getChatHistoryUseCase(rideId = finalRideId, otherUserId = finalReceiverId).onSuccess { remoteMessages ->
                         if (remoteMessages.isNotEmpty()) {
                             val wasAtBottom = messages.isEmpty() || (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= (messages.size - 2).coerceAtLeast(0)
-                            messages = remoteMessages
+                            // Keep any pending (temp_*) or failed local messages that have not yet appeared in remote history
+                            val pendingOrFailed = messages.filter { local ->
+                                local.id.startsWith("temp_") && remoteMessages.none { rm -> rm.text == local.text }
+                            }
+                            messages = remoteMessages + pendingOrFailed
                             if (wasAtBottom) {
                                 coroutineScope.launch {
-                                    listState.scrollToItem((remoteMessages.size - 1).coerceAtLeast(0))
+                                    listState.scrollToItem((messages.size - 1).coerceAtLeast(0))
                                 }
                             }
                         }
@@ -112,7 +143,7 @@ data class ChatScreen(
                     delay(5000)
                 }
             } else {
-                JukoLogger.w("ChatScreen", "Cannot load chat history: resolvedRideId=$resolvedRideId, resolvedReceiverId=$resolvedReceiverId (conversationId=$conversationId)")
+                JukoLogger.w("ChatScreen", "Cannot load chat history: finalRideId=$finalRideId, finalReceiverId=$finalReceiverId (conversationId=$conversationId)")
             }
         }
 
@@ -125,6 +156,7 @@ data class ChatScreen(
         val primaryBlue = Color(0xFF0052CC)
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -160,8 +192,8 @@ data class ChatScreen(
                                                     userName = participantName,
                                                     userAvatar = participantAvatar,
                                                     role = participantRole,
-                                                    userId = resolvedReceiverId,
-                                                    rideId = resolvedRideId
+                                                    userId = finalReceiverId,
+                                                    rideId = finalRideId
                                                 )
                                             )
                                         }
@@ -254,29 +286,45 @@ data class ChatScreen(
                             onClick = {
                                 if (messageText.isNotBlank()) {
                                     val textToSend = messageText.trim()
+                                    if (finalRideId <= 0 || finalReceiverId <= 0) {
+                                        coroutineScope.launch {
+                                            snackbarHostState.showSnackbar("Cannot send message: recipient or ride could not be identified.")
+                                        }
+                                        return@IconButton
+                                    }
+                                    val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
+                                        ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
+                                        ?: 0
+
+                                    JukoLogger.d("ChatDebug", "Sending message: rideId=$finalRideId, receiverId=$finalReceiverId, myUserId=$myUserId, text='$textToSend'")
+
+                                    val tempId = "temp_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}"
                                     val tempMsg = ChatMessage(
-                                        id = (messages.size + 1).toString(),
+                                        id = tempId,
                                         text = textToSend,
-                                        timestamp = "Just now",
-                                        isFromMe = true
+                                        timestamp = "Sending...",
+                                        isFromMe = true,
+                                        isFailed = false
                                     )
                                     messages = messages + tempMsg
                                     messageText = ""
                                     coroutineScope.launch {
                                         listState.animateScrollToItem(messages.size - 1)
-                                        if (resolvedRideId > 0 && resolvedReceiverId > 0) {
-                                            val result = sendMessageUseCase(
-                                                rideId = resolvedRideId,
-                                                receiverId = resolvedReceiverId,
-                                                text = textToSend
-                                            )
-                                            result.onSuccess { remoteMsg ->
-                                                messages = messages.map { if (it.id == tempMsg.id) remoteMsg else it }
-                                            }.onFailure { err ->
-                                                JukoLogger.e("ChatScreen", "sendMessage failed: ${err.message}")
+                                        val result = sendMessageUseCase(
+                                            rideId = finalRideId,
+                                            receiverId = finalReceiverId,
+                                            text = textToSend
+                                        )
+                                        result.onSuccess { remoteMsg ->
+                                            JukoLogger.d("ChatDebug", "Message sent successfully: id=${remoteMsg.id}")
+                                            messages = messages.map { if (it.id == tempId) remoteMsg else it }
+                                        }.onFailure { err ->
+                                            JukoLogger.e("ChatDebug", "sendMessage failed: ${err.message}")
+                                            // FIX 3: Keep the message with "Failed - tap to retry" state instead of removing silently
+                                            messages = messages.map {
+                                                if (it.id == tempId) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
                                             }
-                                        } else {
-                                            JukoLogger.w("ChatScreen", "Cannot send message to backend: resolvedRideId=$resolvedRideId, resolvedReceiverId=$resolvedReceiverId")
+                                            snackbarHostState.showSnackbar("Failed to send: ${err.message ?: "Network error"}")
                                         }
                                     }
                                 }
@@ -341,7 +389,37 @@ data class ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
                     items(messages) { message ->
-                        ChatBubble(message = message)
+                        ChatBubble(
+                            message = message,
+                            onRetry = if (message.isFailed) {
+                                {
+                                    messages = messages.map {
+                                        if (it.id == message.id) it.copy(timestamp = "Sending...", isFailed = false) else it
+                                    }
+                                    coroutineScope.launch {
+                                        val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
+                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
+                                            ?: 0
+                                        JukoLogger.d("ChatDebug", "Retrying message: rideId=$finalRideId, receiverId=$finalReceiverId, myUserId=$myUserId, text='${message.text}'")
+                                        val result = sendMessageUseCase(
+                                            rideId = finalRideId,
+                                            receiverId = finalReceiverId,
+                                            text = message.text
+                                        )
+                                        result.onSuccess { remoteMsg ->
+                                            JukoLogger.d("ChatDebug", "Retry succeeded: id=${remoteMsg.id}")
+                                            messages = messages.map { if (it.id == message.id) remoteMsg else it }
+                                        }.onFailure { err ->
+                                            JukoLogger.e("ChatDebug", "Retry failed: ${err.message}")
+                                            messages = messages.map {
+                                                if (it.id == message.id) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                            }
+                                            snackbarHostState.showSnackbar("Failed to send: ${err.message ?: "Network error"}")
+                                        }
+                                    }
+                                }
+                            } else null
+                        )
                     }
                 }
             }
@@ -350,7 +428,10 @@ data class ChatScreen(
 }
 
 @Composable
-private fun ChatBubble(message: ChatMessage) {
+private fun ChatBubble(
+    message: ChatMessage,
+    onRetry: (() -> Unit)? = null
+) {
     val primaryBlue = Color(0xFF0052CC)
 
     Column(
@@ -364,21 +445,24 @@ private fun ChatBubble(message: ChatMessage) {
                 bottomStart = if (message.isFromMe) 16.dp else 4.dp,
                 bottomEnd = if (message.isFromMe) 4.dp else 16.dp
             ),
-            color = if (message.isFromMe) primaryBlue else Color.White,
+            color = if (message.isFailed) Color(0xFFFFEBEE) else if (message.isFromMe) primaryBlue else Color.White,
             shadowElevation = 1.dp,
-            border = if (!message.isFromMe) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF)) else null,
-            modifier = Modifier.widthIn(max = 280.dp)
+            border = if (message.isFailed) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEF5350))
+                     else if (!message.isFromMe) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF)) else null,
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .then(if (onRetry != null) Modifier.clickable { onRetry() } else Modifier)
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (message.isFromMe) Color.White else MaterialTheme.colorScheme.onSurface
+                    color = if (message.isFailed) Color(0xFFB71C1C) else if (message.isFromMe) Color.White else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = message.timestamp,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (message.isFromMe) Color.White.copy(alpha = 0.7f) else Color(0xFF737685),
+                    color = if (message.isFailed) Color(0xFFD32F2F) else if (message.isFromMe) Color.White.copy(alpha = 0.7f) else Color(0xFF737685),
                     modifier = Modifier.align(Alignment.End).padding(top = 2.dp)
                 )
             }

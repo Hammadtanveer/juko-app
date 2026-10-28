@@ -65,6 +65,7 @@ data class BookedRideDetailScreen(
         }
 
         var showCancelDialog by remember { mutableStateOf(false) }
+        var isCancelling by remember { mutableStateOf(false) }
 
         val primaryBlue = Color(0xFF0052CC)
 
@@ -585,7 +586,7 @@ data class BookedRideDetailScreen(
         // Cancel Booking Confirmation Dialog
         if (showCancelDialog && booking != null) {
             AlertDialog(
-                onDismissRequest = { showCancelDialog = false },
+                onDismissRequest = { if (!isCancelling) showCancelDialog = false },
                 icon = {
                     Box(
                         modifier = Modifier
@@ -617,21 +618,39 @@ data class BookedRideDetailScreen(
                 },
                 confirmButton = {
                     Button(
+                        enabled = !isCancelling,
                         onClick = {
-                            showCancelDialog = false
+                            isCancelling = true
                             coroutineScope.launch {
-                                bookingRepository.cancelBooking(booking.id)
-                                snackbarHostState.showSnackbar("Booking cancelled successfully")
+                                val success = bookingRepository.cancelBooking(booking.id)
+                                isCancelling = false
+                                if (success) {
+                                    showCancelDialog = false
+                                    snackbarHostState.showSnackbar("Booking cancelled successfully")
+                                    navigator.pop()
+                                } else {
+                                    snackbarHostState.showSnackbar("Failed to cancel booking. Please try again.")
+                                }
                             }
-                            navigator.pop()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Yes, Cancel", color = Color.White)
+                        if (isCancelling) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Yes, Cancel", color = Color.White)
+                        }
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCancelDialog = false }) {
+                    TextButton(
+                        enabled = !isCancelling,
+                        onClick = { showCancelDialog = false }
+                    ) {
                         Text("Keep Booking")
                     }
                 }

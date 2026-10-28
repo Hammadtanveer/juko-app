@@ -21,6 +21,12 @@ object AppConfig {
     var environment: AppEnvironment = AppEnvironment.DEV
 
     /**
+     * Whether the application is running in a debug build.
+     * Controlled by the platform application shell (e.g. BuildConfig.DEBUG on Android).
+     */
+    var isDebug: Boolean = false
+
+    /**
      * Custom override for base URL (e.g. for local testing via 10.0.2.2 or ngrok).
      */
     var customBaseUrl: String? = null

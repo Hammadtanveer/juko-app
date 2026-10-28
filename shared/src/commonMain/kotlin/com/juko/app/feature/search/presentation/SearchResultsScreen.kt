@@ -377,7 +377,9 @@ data class SearchResultsScreen(
                                         role = ProfileRole.DRIVER,
                                         rating = ride.driverRating,
                                         vehicleModel = ride.vehicleModel,
-                                        vehiclePlate = ride.vehiclePlate
+                                        vehiclePlate = ride.vehiclePlate,
+                                        userId = ride.driverId,
+                                        rideId = ride.id.toIntOrNull() ?: 0
                                     )
                                 )
                             }

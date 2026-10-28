@@ -141,5 +141,6 @@ data class SearchRideItem(
     val durationMinutes: Int = 120,
     val frontSeatIsAvailable: Boolean = true,
     val frontSeatPrice: Int = 0,
-    val driverId: Int = 0
+    val driverId: Int = 0,
+    val destinationPrices: Map<String, Int> = emptyMap()
 )

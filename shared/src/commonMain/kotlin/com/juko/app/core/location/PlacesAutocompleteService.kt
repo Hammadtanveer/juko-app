@@ -102,7 +102,7 @@ class DefaultPlacesAutocompleteService(
         val cacheKey = trimmed.lowercase()
         val cached = predictionsCache[cacheKey]
         if (cached != null && (now - cached.timestamp) < PREDICTIONS_CACHE_TTL_MS) {
-            JukoLogger.d("PlacesAPI", "⚡ In-memory cache hit for query: '$trimmed' (0ms, 0 billable calls)")
+            JukoLogger.d("PlacesAPI", "⚡ In-memory cache hit (0ms, 0 billable calls)")
             return (recentMatches + cached.suggestions).distinctBy { it.primaryText.trim().lowercase() }
         }
 
@@ -112,7 +112,7 @@ class DefaultPlacesAutocompleteService(
                 JukoLogger.w("PlacesAPI", "⚠️ Rate limit active (max $MAX_REQUESTS_PER_WINDOW calls / 30s). Serving local recent searches.")
                 return recentMatches
             } else {
-                JukoLogger.d("PlacesAPI", "--> Requesting Google Places predictions for: '$trimmed'")
+                JukoLogger.d("PlacesAPI", "--> Requesting Google Places predictions (length=${trimmed.length})")
                 val remoteResults = dataSource.fetchPredictions(
                     query = trimmed,
                     apiKey = AppConfig.googlePlacesApiKey,
@@ -163,7 +163,7 @@ class DefaultPlacesAutocompleteService(
                 detailsCache[placeId] = remoteDetails
                 // Refresh session token for subsequent searches
                 currentSessionToken = generateSessionToken()
-                JukoLogger.d("PlacesAPI", "<-- Resolved coordinates: ${remoteDetails.latitude}, ${remoteDetails.longitude}")
+                JukoLogger.d("PlacesAPI", "<-- Resolved place coordinates successfully")
                 return remoteDetails
             }
         }
@@ -264,7 +264,7 @@ class DefaultPlacesAutocompleteService(
         // 2. Check local recent searches (saved in local storage with coordinates)
         val recentMatch = RecentSearchesManager.findMatchingPlace(trimmed)
         if (recentMatch != null) {
-            JukoLogger.d("PlacesAPI", "⚡ Instant Cache HIT from Recent Searches for '$trimmed' -> (${recentMatch.second.first}, ${recentMatch.second.second})")
+            JukoLogger.d("PlacesAPI", "⚡ Instant Cache HIT from Recent Searches")
             return recentMatch.second
         }
 

@@ -73,7 +73,7 @@
 - [x] Logout API ready (`POST /auth/logout` via `AuthRepositoryImpl`)
 - [x] Bearer token injection ready (Ktor `Auth` plugin attaching `Authorization: Bearer <token>`)
 - [x] Persistent token storage ready (`AndroidPersistentTokenManager` & `IosPersistentTokenManager`)
-- [ ] Token refresh handling ready (automatic refresh via `refreshTokens` block on `401 Unauthorized`)
+- [x] Token refresh handling ready (automatic refresh via `refreshTokens` block on `401 Unauthorized` with rotation)
 - [x] Global session expiry handling ready (clear tokens and reset `AuthStateManager`)
 
 ### Data Layer
@@ -164,7 +164,7 @@
 | `com/juko/app/feature/sidebar/presentation/RatingsScreen.kt` | `getMockReviews()` | 4 static customer reviews with hardcoded star ratings | `GET /api/v1/users/me/ratings` | 🔴 Hardcoded |
 | `com/juko/app/feature/sidebar/presentation/HelpScreen.kt` | `getMockFaqs()` | 6 static FAQ accordions | `GET /api/v1/content/faqs` (or static asset) | 🟡 Hardcoded |
 | `com/juko/app/feature/notifications/presentation/NotificationsScreen.kt` | `getInitialNotifications()` | 4 static system notifications ("Booking Confirmed", etc.) | `GET /api/v1/notifications` | 🔴 Hardcoded |
-| `com/juko/app/feature/sidebar/presentation/ChangePasswordScreen.kt` | `Content()` | Simulated `delay(1200)` | `PUT /api/v1/users/me/password` | 🔴 Fake |
+| `com/juko/app/feature/sidebar/presentation/ChangePasswordScreen.kt` | `Content()` | Real API call via `ChangePasswordUseCase` | `POST /v1/users/change-password/` | 🟢 Ready |
 
 ---
 

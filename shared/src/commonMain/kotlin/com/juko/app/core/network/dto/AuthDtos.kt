@@ -151,18 +151,64 @@ data class ResetPasswordRequestDto(
 )
 
 @Serializable
+data class ChangePasswordRequestDto(
+    @SerialName("current_password") val currentPassword: String,
+    @SerialName("new_password") val newPassword: String,
+    @SerialName("confirm_password") val confirmPassword: String
+)
+
+@Serializable
+data class ChangePasswordResponseDto(
+    @SerialName("data") val data: JsonElement? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
 data class TokenRefreshRequestDto(
-    @SerialName("refresh") val refresh: String
+    @SerialName("refresh_token") val refreshToken: String
 )
 
 @Serializable
 data class TokenRefreshResponseDto(
-    @SerialName("access") val access: String? = null,
-    @SerialName("access_token") val accessTokenLegacy: String? = null,
-    @SerialName("refresh") val refresh: String? = null,
-    @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
-    @SerialName("data") val data: AuthTokensDto? = null
-) {
-    val effectiveAccess: String? get() = access ?: accessTokenLegacy ?: data?.accessToken
-    val effectiveRefresh: String? get() = refresh ?: refreshTokenLegacy ?: data?.refreshToken
+    @SerialName("data") val data: TokenRefreshDataDto? = null,
+    @SerialName("errors") val errors: JsonElement? = null
+)
+
+@Serializable
+data class TokenRefreshDataDto(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String
+)
+
+
+/**
+ * Formats a raw JSON error element into a readable String message.
+ * Safely handles String primitives, JSON error objects (with 'detail', 'message', or field maps), and JSON arrays.
+ */
+fun formatErrorElement(errors: JsonElement?): String? {
+    if (errors == null) return null
+    return when (errors) {
+        is kotlinx.serialization.json.JsonPrimitive -> errors.content
+        is kotlinx.serialization.json.JsonObject -> {
+            val detail = errors["detail"] ?: errors["message"] ?: errors["error"]
+            if (detail is kotlinx.serialization.json.JsonPrimitive && detail.isString) {
+                detail.content
+            } else if (detail != null) {
+                detail.toString()
+            } else {
+                val entries = errors.entries.map { (key, value) ->
+                    val valueStr = when (value) {
+                        is kotlinx.serialization.json.JsonPrimitive -> value.content
+                        is kotlinx.serialization.json.JsonArray -> value.joinToString(", ") { (it as? kotlinx.serialization.json.JsonPrimitive)?.content ?: it.toString() }
+                        else -> value.toString()
+                    }
+                    "$key: $valueStr"
+                }
+                if (entries.isNotEmpty()) entries.joinToString("\n") else errors.toString()
+            }
+        }
+        is kotlinx.serialization.json.JsonArray -> {
+            errors.joinToString(", ") { (it as? kotlinx.serialization.json.JsonPrimitive)?.content ?: it.toString() }
+        }
+    }
 }

@@ -13,6 +13,7 @@ data class RouteLocation(
     val isDestination: Boolean = false,
     val estimatedTime: String = "",
     val priceFromPrevious: Int = 0,
+    val pricePerSeat: Int? = null,
     val latitude: Double? = null,
     val longitude: Double? = null
 )
@@ -56,20 +57,40 @@ object RouteHelper {
 
     /**
      * Calculates the price from selected pickup index to final destination.
-     * Uses segment prices if provided, otherwise falls back to proportional calculation.
+     * Prioritizes exact driver-configured destinationPrices or stop pricePerSeat,
+     * falls back to segment sum or proportional calculation if not provided.
      */
     fun calculateRidePrice(
         routeLocations: List<RouteLocation>,
         selectedPickupIndex: Int,
-        baseFullPrice: Int
+        baseFullPrice: Int,
+        destinationPrices: Map<String, Int> = emptyMap()
     ): Int {
         if (routeLocations.isEmpty()) return baseFullPrice
-        val totalStops = routeLocations.size - 1
-        if (totalStops <= 0) return baseFullPrice
         val maxPickupIndex = (routeLocations.size - 2).coerceAtLeast(0)
         val safeIndex = selectedPickupIndex.coerceIn(0, maxPickupIndex)
+        val selectedLoc = routeLocations.getOrNull(safeIndex)
 
-        // Sum segment prices if defined
+        // 1. Direct match in driver's destinationPrices map
+        if (selectedLoc != null && destinationPrices.containsKey(selectedLoc.name)) {
+            val configuredPrice = destinationPrices[selectedLoc.name]
+            if (configuredPrice != null && configuredPrice > 0) {
+                return configuredPrice
+            }
+        }
+
+        // 2. Direct configured pricePerSeat on the RouteLocation itself
+        val locPrice = selectedLoc?.pricePerSeat
+        if (locPrice != null && locPrice > 0) {
+            return locPrice
+        }
+
+        // 3. If boarding at origin, full ride price applies
+        if (safeIndex == 0) {
+            return baseFullPrice
+        }
+
+        // 4. Exact segment price or segment sum returned by backend
         val segmentSum = routeLocations.filterIndexed { index, _ -> index > safeIndex }
             .sumOf { it.priceFromPrevious }
 
@@ -77,9 +98,7 @@ object RouteHelper {
             return segmentSum
         }
 
-        // Proportional fallback based on remaining segment count
-        val remainingSegments = totalStops - safeIndex
-        val fraction = remainingSegments.toDouble() / totalStops.toDouble()
-        return (baseFullPrice * fraction).toInt().coerceAtLeast(50)
+        // 5. Always rely on the backend API ride price - never calculate or guess proportional prices on client!
+        return baseFullPrice
     }
 }

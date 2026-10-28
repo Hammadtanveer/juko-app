@@ -6,6 +6,10 @@ import com.juko.app.core.model.PassengerEntry
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 @Serializable
 data class BookingPointDto(
@@ -21,7 +25,7 @@ data class CreateBookingInputDto(
     @SerialName("ride") val ride: Int,
     @SerialName("seats_booked") val seatsBooked: Int,
     @SerialName("booking_type") val bookingType: Int = 1,
-    @SerialName("seat_type") val seatType: Int = 0,
+    @SerialName("seat_type") val seatType: Int = 1,
     @SerialName("source") val source: String,
     @SerialName("destination") val destination: String,
     @SerialName("pickup_latitude") val pickupLatitude: String,
@@ -108,7 +112,8 @@ data class BookingVehicleDto(
 @Serializable
 data class BookingRideDetailDto(
     @SerialName("id") val id: Int = 0,
-    @SerialName("driver") val driver: BookingDriverDto? = null,
+    @SerialName("driver") val driver: JsonElement? = null,
+    @SerialName("driver_id") val driverId: JsonElement? = null,
     @SerialName("vehicle") val vehicle: BookingVehicleDto? = null,
     @SerialName("source") val source: String = "",
     @SerialName("destination") val destination: String = "",
@@ -188,7 +193,7 @@ data class DriverRideBookingItemDto(
     @SerialName("id") val id: Int = 0,
     @SerialName("source_point") val sourcePoint: BookingPointDto? = null,
     @SerialName("destination_point") val destinationPoint: BookingPointDto? = null,
-    @SerialName("customer") val customer: BookingCustomerDto? = null,
+    @SerialName("customer") val customer: JsonElement? = null,
     @SerialName("uuid") val uuid: String = "",
     @SerialName("seats_booked") val seatsBooked: Int = 1,
     @SerialName("booking_type") val bookingType: Int? = 1,
@@ -269,20 +274,44 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         .joinToString(" • ")
         .ifBlank { existingBooking?.vehicleName?.ifBlank { null } ?: "Car" }
 
-    val resolvedDriverName = ride?.driver?.name?.ifBlank { null }
+    val parsedDriverObj = when (val d = ride?.driver) {
+        is JsonObject -> d
+        else -> null
+    }
+
+    val resolvedDriverName = (parsedDriverObj?.get("name") as? JsonPrimitive)?.content?.ifBlank { null }
+        ?: (parsedDriverObj?.get("full_name") as? JsonPrimitive)?.content?.ifBlank { null }
         ?: existingBooking?.driverName?.ifBlank { null }
         ?: "Driver"
 
-    val rawAvatar = ride?.driver?.profileImage ?: existingBooking?.driverAvatar
+    val rawAvatar = (parsedDriverObj?.get("profile_image") as? JsonPrimitive)?.content
+        ?: (parsedDriverObj?.get("avatar") as? JsonPrimitive)?.content
+        ?: existingBooking?.driverAvatar
+
     val resolvedDriverAvatar = when {
         rawAvatar.isNullOrBlank() -> null
         rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
         else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
     }
 
-    val resolvedDriverId = ride?.driver?.id?.takeIf { it > 0 }
-        ?: existingBooking?.driverId
-        ?: 0
+    val resolvedDriverId = when (val d = ride?.driver) {
+        is JsonObject -> {
+            val userObj = d["user"] as? JsonObject
+            (userObj?.get("id") as? JsonPrimitive)?.intOrNull
+                ?: (userObj?.get("id") as? JsonPrimitive)?.content?.toIntOrNull()
+                ?: (d["id"] as? JsonPrimitive)?.intOrNull
+                ?: (d["id"] as? JsonPrimitive)?.content?.toIntOrNull()
+                ?: (d["user_id"] as? JsonPrimitive)?.intOrNull
+                ?: (d["user_id"] as? JsonPrimitive)?.content?.toIntOrNull()
+                ?: existingBooking?.driverId
+                ?: 0
+        }
+        is JsonPrimitive -> d.intOrNull ?: d.content.toIntOrNull() ?: existingBooking?.driverId ?: 0
+        else -> (ride?.driverId as? JsonPrimitive)?.intOrNull
+            ?: (ride?.driverId as? JsonPrimitive)?.content?.toIntOrNull()
+            ?: existingBooking?.driverId
+            ?: 0
+    }
 
     return CustomerBookingModel(
         id = id.toString(),
@@ -330,24 +359,50 @@ fun DriverRideBookingItemDto.toPassengerEntry(): PassengerEntry {
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
         ?: 0
-    val rawAvatar = customer?.profileImage
+    val custObj = when (val c = customer) {
+        is JsonObject -> c
+        else -> null
+    }
+    val custName = (custObj?.get("name") as? JsonPrimitive)?.content?.ifBlank { null }
+        ?: (custObj?.get("full_name") as? JsonPrimitive)?.content?.ifBlank { null }
+        ?: "Passenger"
+    val custPhone = (custObj?.get("phone_number") as? JsonPrimitive)?.content?.ifBlank { null }
+        ?: (custObj?.get("phone") as? JsonPrimitive)?.content?.ifBlank { null }
+        ?: (custObj?.get("email") as? JsonPrimitive)?.content
+        ?: ""
+    val rawAvatar = (custObj?.get("profile_image") as? JsonPrimitive)?.content
+        ?: (custObj?.get("avatar") as? JsonPrimitive)?.content
     val resolvedAvatar = when {
         rawAvatar.isNullOrBlank() -> null
         rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://") -> rawAvatar
         else -> "${AppConfig.baseUrl.trimEnd('/')}/${rawAvatar.trimStart('/')}"
     }
+    val custId = when (val c = customer) {
+        is JsonObject -> {
+            val userObj = c["user"] as? JsonObject
+            (userObj?.get("id") as? JsonPrimitive)?.intOrNull
+                ?: (userObj?.get("id") as? JsonPrimitive)?.content?.toIntOrNull()
+                ?: (c["id"] as? JsonPrimitive)?.intOrNull
+                ?: (c["id"] as? JsonPrimitive)?.content?.toIntOrNull()
+                ?: (c["customer_id"] as? JsonPrimitive)?.intOrNull
+                ?: (c["customer_id"] as? JsonPrimitive)?.content?.toIntOrNull()
+                ?: 0
+        }
+        is JsonPrimitive -> c.intOrNull ?: c.content.toIntOrNull() ?: 0
+        else -> 0
+    }
     return PassengerEntry(
         id = id.toString(),
-        name = customer?.name?.ifBlank { "Passenger" } ?: "Passenger",
+        name = custName,
         boardingStop = source.ifBlank { "Pickup Stop" },
         seats = seatsBooked,
         totalFare = fareInt,
-        phone = customer?.phoneNumber?.ifBlank { customer.email } ?: (customer?.email ?: ""),
+        phone = custPhone,
         avatar = resolvedAvatar,
         status = bookingStatus.toBookingStatusString(),
         bookingStatus = bookingStatus ?: 1,
         destination = destination,
-        customerId = customer?.id ?: 0,
+        customerId = custId,
         rideId = ride ?: 0
     )
 }

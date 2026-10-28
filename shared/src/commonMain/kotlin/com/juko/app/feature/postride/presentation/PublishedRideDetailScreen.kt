@@ -388,11 +388,14 @@ class PublishedRideDetailScreen(
                         ride.passengersList.filter { it.bookingStatus == 2 }
                     }
 
+                    val attemptedAutoAcceptIds = remember(ride.id) { mutableSetOf<String>() }
+
                     LaunchedEffect(ride.id, isAutoAccept, ride.passengersList) {
                         if (isAutoAccept) {
-                            val toAccept = ride.passengersList.filter { it.bookingStatus == 1 }
+                            val toAccept = ride.passengersList.filter { it.bookingStatus == 1 && it.id !in attemptedAutoAcceptIds }
                             if (toAccept.isNotEmpty()) {
                                 toAccept.forEach { p ->
+                                    attemptedAutoAcceptIds.add(p.id)
                                     bookingRepository.acceptRequest(p.id)
                                 }
                                 bookingRepository.getDriverRideBookings(rideId)
@@ -468,7 +471,12 @@ class PublishedRideDetailScreen(
                                                     Button(
                                                         onClick = {
                                                             coroutineScope.launch {
-                                                                bookingRepository.acceptRequest(p.id)
+                                                                val success = bookingRepository.acceptRequest(p.id)
+                                                                if (success) {
+                                                                    snackbarHostState.showSnackbar("Booking accepted")
+                                                                } else {
+                                                                    snackbarHostState.showSnackbar("Failed to accept booking")
+                                                                }
                                                                 bookingRepository.getDriverRideBookings(rideId)
                                                             }
                                                         },
@@ -484,7 +492,12 @@ class PublishedRideDetailScreen(
                                                     OutlinedButton(
                                                         onClick = {
                                                             coroutineScope.launch {
-                                                                bookingRepository.rejectRequest(p.id)
+                                                                val success = bookingRepository.rejectRequest(p.id)
+                                                                if (success) {
+                                                                    snackbarHostState.showSnackbar("Booking declined")
+                                                                } else {
+                                                                    snackbarHostState.showSnackbar("Failed to decline booking")
+                                                                }
                                                                 bookingRepository.getDriverRideBookings(rideId)
                                                             }
                                                         },

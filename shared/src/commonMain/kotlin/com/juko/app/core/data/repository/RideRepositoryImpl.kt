@@ -112,8 +112,19 @@ class RideRepositoryImpl(
                 val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
                 val output = apiResponse.data
                 if (output != null) {
-                    val model = output.toPublishedRideModel()
-                    RideStateManager.addOrUpdatePublishedRide(model)
+                    val existing = RideStateManager.publishedRides.value.find { it.id == rideId }
+                    val baseModel = output.toPublishedRideModel()
+                    val model = if (existing != null && output.frontSeatIsAvailable == null && output.isFrontSeatAvailable == null && output.seatOptions.isEmpty()) {
+                        baseModel.copy(
+                            frontSeatIsAvailable = existing.frontSeatIsAvailable,
+                            frontSeatPrice = existing.frontSeatPrice
+                        )
+                    } else {
+                        baseModel
+                    }
+                    if (existing != null) {
+                        RideStateManager.addOrUpdatePublishedRide(model)
+                    }
                     model
                 } else {
                     RideStateManager.publishedRides.value.find { it.id == rideId }
@@ -220,9 +231,9 @@ class RideRepositoryImpl(
         }
 
         // 4. Resolve seat options (Window seat is not handled for now, only front seat option)
-        val seatOptions = if (isSeatPreferencesEnabled && frontSeatPrice > 0) {
+        val seatOptions = if (isSeatPreferencesEnabled && frontSeatPrice >= 0) {
             listOf(
-                CreateRideSeatOptionInputDto(seatType = 1, additionalPrice = frontSeatPrice.toString())
+                CreateRideSeatOptionInputDto(seatType = 2, additionalPrice = frontSeatPrice.toString())
             )
         } else {
             emptyList()
@@ -251,11 +262,14 @@ class RideRepositoryImpl(
             destinationLongitude = formatCoordinate(safeDestLng),
             seatOptions = seatOptions,
             stops = stopDtos,
-            hasRoofRack = hasRoofRack
+            hasRoofRack = hasRoofRack,
+            frontSeatIsAvailable = isSeatPreferencesEnabled,
+            isFrontSeatAvailable = isSeatPreferencesEnabled,
+            frontSeatPrice = if (isSeatPreferencesEnabled) frontSeatPrice else 0
         )
 
         JukoLogger.d("RideAPI", "--> POST ${appConfig.baseUrl}/v1/rides/create/")
-        JukoLogger.d("RideAPI", "Request: $requestDto")
+        JukoLogger.d("RideAPI", "Request: Create ride (seats=${requestDto.totalOfferSeats})")
 
         val response = httpClient.post("${appConfig.baseUrl}/v1/rides/create/") {
             contentType(ContentType.Application.Json)
@@ -279,18 +293,18 @@ class RideRepositoryImpl(
                 vehicleNameFallback = vehicleName,
                 driverNameFallback = "You"
             ).copy(
-                frontSeatPrice = if (isSeatPreferencesEnabled && frontSeatPrice > 0) frontSeatPrice else 0,
-                frontSeatIsAvailable = if (isSeatPreferencesEnabled && frontSeatPrice > 0) true else outputData.toPublishedRideModel().frontSeatIsAvailable
+                frontSeatPrice = if (isSeatPreferencesEnabled) frontSeatPrice else outputData.toPublishedRideModel().frontSeatPrice,
+                frontSeatIsAvailable = if (isSeatPreferencesEnabled) true else outputData.toPublishedRideModel().frontSeatIsAvailable
             )
             RideStateManager.addOrUpdatePublishedRide(publishedRide)
             return publishedRide
         } else {
-            val errorMsg = extractErrorMessage(responseText)
+            val errorMsg = extractErrorMessage(response.status.value, responseText)
             throw IllegalStateException(errorMsg)
         }
     }
 
-    private fun extractErrorMessage(responseBody: String): String {
+    internal fun extractErrorMessage(statusCode: Int, responseBody: String): String {
         return try {
             val jsonElement = json.parseToJsonElement(responseBody)
             if (jsonElement is JsonObject) {
@@ -310,15 +324,25 @@ class RideRepositoryImpl(
                     if (messages.isNotEmpty()) return messages.joinToString("\n")
                 } else if (errors is JsonPrimitive && errors.content.isNotBlank()) {
                     return errors.content
+                } else if (errors is JsonArray) {
+                    val errList = errors.mapNotNull { (it as? JsonPrimitive)?.content }
+                    if (errList.isNotEmpty()) return errList.joinToString(", ")
+                }
+                val nonField = jsonElement["non_field_errors"]
+                if (nonField is JsonArray) {
+                    val errList = nonField.mapNotNull { (it as? JsonPrimitive)?.content }
+                    if (errList.isNotEmpty()) return errList.joinToString(", ")
+                } else if (nonField is JsonPrimitive && nonField.content.isNotBlank()) {
+                    return nonField.content
                 }
                 val detail = (jsonElement["detail"] as? JsonPrimitive)?.content
                 if (!detail.isNullOrBlank()) return detail
                 val message = (jsonElement["message"] as? JsonPrimitive)?.content
                 if (!message.isNullOrBlank()) return message
             }
-            responseBody.take(200)
+            "Request failed with status $statusCode"
         } catch (_: Exception) {
-            responseBody.take(200)
+            "Request failed with status $statusCode"
         }
     }
 
@@ -517,7 +541,7 @@ class RideRepositoryImpl(
         )
 
         JukoLogger.d("RideAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
-        JukoLogger.d("RideAPI", "Request: $requestDto")
+        JukoLogger.d("RideAPI", "Request: Update ride (seats=${requestDto.totalOfferSeats})")
 
         val response = httpClient.put("${appConfig.baseUrl}/v1/rides/$numericId/update/") {
             contentType(ContentType.Application.Json)
@@ -546,7 +570,7 @@ class RideRepositoryImpl(
             }
             return true
         } else {
-            val errorMsg = extractErrorMessage(responseText)
+            val errorMsg = extractErrorMessage(response.status.value, responseText)
             throw IllegalStateException(errorMsg)
         }
     }
@@ -585,7 +609,7 @@ class RideRepositoryImpl(
                     RideStateManager.deletePublishedRide(rideId)
                     return true
                 } else {
-                    val errorMsg = extractErrorMessage(responseText)
+                    val errorMsg = extractErrorMessage(response.status.value, responseText)
                     JukoLogger.e("RideAPI", "cancelPublishedRide API error (${response.status.value}): $errorMsg")
                     return false
                 }

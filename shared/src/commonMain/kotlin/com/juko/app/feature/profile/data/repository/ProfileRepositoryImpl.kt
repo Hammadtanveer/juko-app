@@ -104,6 +104,7 @@ class ProfileRepositoryImpl(
                     }
 
                     // Sync with DriverProfileManager for app-wide consistency
+                    DriverProfileManager.userId = userData.id
                     DriverProfileManager.fullName = userData.name
                     DriverProfileManager.email = userData.email
                     DriverProfileManager.profileImage = resolvedImage
@@ -153,7 +154,8 @@ class ProfileRepositoryImpl(
                         loggedIn = true,
                         name = userData.name,
                         email = userData.email,
-                        avatar = resolvedImage
+                        avatar = resolvedImage,
+                        userId = userData.id
                     )
 
                     cachedProfile = userData
@@ -183,7 +185,7 @@ class ProfileRepositoryImpl(
 
             val response = if (profileImage != null && profileImage.bytes.isNotEmpty()) {
                 JukoLogger.d("ProfileAPI", "--> PUT (multipart/form-data) ${appConfig.baseUrl}/v1/users/update/")
-                JukoLogger.d("ProfileAPI", "Multipart: name=${name.trim()}, phone=${phoneNumber.trim()}, imageSize=${profileImage.bytes.size} bytes, mime=${profileImage.mimeType}, filename=${profileImage.fileName}")
+                JukoLogger.d("ProfileAPI", "Multipart: [PII_REDACTED], imageSize=${profileImage.bytes.size} bytes, mime=${profileImage.mimeType}")
 
                 httpClient.submitFormWithBinaryData(
                     url = "${appConfig.baseUrl}/v1/users/update/",
@@ -226,7 +228,7 @@ class ProfileRepositoryImpl(
                         put("gender", gender)
                     }
                 }
-                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: [PAYLOAD_DISPATCHED]")
 
                 httpClient.put("${appConfig.baseUrl}/v1/users/update/") {
                     contentType(ContentType.Application.Json)
@@ -355,7 +357,7 @@ class ProfileRepositoryImpl(
                         put("driving_license_number", drivingLicenseNumber.trim())
                     }
                 }
-                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: [PAYLOAD_DISPATCHED]")
 
                 httpClient.post("${appConfig.baseUrl}/v1/drivers/driver-details/create/") {
                     contentType(ContentType.Application.Json)
@@ -478,7 +480,7 @@ class ProfileRepositoryImpl(
                         put("driving_license_number", drivingLicenseNumber.trim())
                     }
                 }
-                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: [PAYLOAD_DISPATCHED]")
 
                 httpClient.put("${appConfig.baseUrl}/v1/drivers/driver-details/update/$id/") {
                     contentType(ContentType.Application.Json)
@@ -593,7 +595,7 @@ class ProfileRepositoryImpl(
                     put("name", name.trim())
                     put("has_roof_rack", hasRoofRack)
                 }
-                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: [PAYLOAD_DISPATCHED]")
 
                 httpClient.post("${appConfig.baseUrl}/v1/drivers/vehicle-details/create/") {
                     contentType(ContentType.Application.Json)
@@ -749,7 +751,7 @@ class ProfileRepositoryImpl(
                     put("name", name.trim())
                     put("has_roof_rack", hasRoofRack)
                 }
-                JukoLogger.d("ProfileAPI", "Request Body: $jsonBody")
+                JukoLogger.d("ProfileAPI", "Request Body: [PAYLOAD_DISPATCHED]")
 
                 httpClient.put("${appConfig.baseUrl}/v1/drivers/vehicle-details/update/$id/") {
                     contentType(ContentType.Application.Json)

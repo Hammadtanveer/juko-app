@@ -1064,7 +1064,7 @@ class RepositoryIntegrationTest {
         val conversations = result.getOrThrow()
         assertEquals(1, conversations.size)
         val firstConv = conversations[0]
-        assertEquals("10", firstConv.id)
+        assertEquals("chat_88_42", firstConv.id)
         assertEquals("Vikram Singh", firstConv.participantName)
         assertEquals("Delhi → Jaipur", firstConv.route)
         assertEquals("Hello, see you at the pickup point!", firstConv.lastMessage)
@@ -1304,9 +1304,195 @@ class RepositoryIntegrationTest {
         // Verify two requests were sent to the backend
         assertEquals(2, bookingCalls.size, "Should make 2 requests: 1 for front seat, 1 for normal seat")
         assertTrue(bookingCalls[0].contains("\"seats_booked\":1"), "First request must book 1 seat")
-        assertTrue(bookingCalls[0].contains("\"seat_type\":1"), "First request must have seat_type 1 (front seat)")
+        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "First request must have seat_type 2 (front seat)")
         assertTrue(bookingCalls[1].contains("\"seats_booked\":1"), "Second request must book remaining 1 seat")
-        assertTrue(bookingCalls[1].contains("\"seat_type\":0"), "Second request must have seat_type 0 (normal seat)")
+        assertTrue(bookingCalls[1].contains("\"seat_type\":1"), "Second request must have seat_type 1 (normal seat; 0 is invalid)")
+    }
+
+    @Test
+    fun bookingRepositoryRetriesWithFallbackSeatTypeWhenInitialSeatTypeRejected() = runTest {
+        var attempts = 0
+        val bookingBodies = mutableListOf<String>()
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        attempts++
+                        val bodyText = (request.body as? TextContent)?.text ?: ""
+                        bookingBodies.add(bodyText)
+                        if (attempts == 1) {
+                            respond(
+                                content = """
+                                    {
+                                      "data": null,
+                                      "errors": {
+                                        "seat_type": ["\"2\" is not a valid choice."]
+                                      }
+                                    }
+                                """.trimIndent(),
+                                status = HttpStatusCode.BadRequest,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                            )
+                        } else {
+                            respond(
+                                content = """
+                                    {
+                                      "data": {
+                                        "id": 101,
+                                        "uuid": "uuid_101",
+                                        "ride": 999,
+                                        "customer": 1,
+                                        "seats_booked": 1,
+                                        "booking_type": 1,
+                                        "seat_type": 1,
+                                        "source": "Delhi",
+                                        "destination": "Agra",
+                                        "total_amount": "400.00",
+                                        "booking_status": 1
+                                      },
+                                      "errors": null
+                                    }
+                                """.trimIndent(),
+                                status = HttpStatusCode.Created,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                            )
+                        }
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 1,
+            isFrontSeat = true,
+            source = "Delhi",
+            destination = "Agra"
+        )
+
+        assertTrue(result.isSuccess, "Booking should succeed after retrying with fallback seat_type")
+        assertEquals(2, attempts, "Should have attempted initial seatType and retried with fallback")
+        assertTrue(bookingBodies[0].contains("\"seat_type\":2"), "Initial attempt should send seat_type 2")
+        assertTrue(bookingBodies[1].contains("\"seat_type\":1"), "Retry attempt should send seat_type 1")
+    }
+
+    @Test
+    fun bookingRepositoryDoesNotFallbackToFrontSeatWhenFrontSeatIsUnavailable() = runTest {
+        var attempts = 0
+        val bookingBodies = mutableListOf<String>()
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        attempts++
+                        val bodyText = (request.body as? TextContent)?.text ?: ""
+                        bookingBodies.add(bodyText)
+                        respond(
+                            content = """
+                                {
+                                  "data": null,
+                                  "errors": {
+                                    "seat_type": ["\"1\" is not a valid choice."]
+                                  }
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.BadRequest,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 1,
+            isFrontSeat = false,
+            source = "Delhi",
+            destination = "Agra",
+            isFrontSeatAvailable = false
+        )
+
+        assertTrue(result.isFailure, "Booking must fail without retrying seat_type 2 when front seat is unavailable")
+        assertEquals(1, attempts, "Should only attempt once and NEVER retry with seat_type 2 when front seat is unavailable")
+        assertTrue(bookingBodies[0].contains("\"seat_type\":1"), "Initial attempt should send seat_type 1")
+    }
+
+    @Test
+    fun bookingRepositorySanitizesBookingTypeToOneForSeatBookings() = runTest {
+        var capturedBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        capturedBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """
+                                {
+                                  "data": {
+                                    "id": 102,
+                                    "uuid": "uuid_102",
+                                    "ride": 999,
+                                    "customer": 1,
+                                    "seats_booked": 1,
+                                    "booking_type": 1,
+                                    "seat_type": 2,
+                                    "source": "Delhi",
+                                    "destination": "Agra",
+                                    "total_amount": "400.00",
+                                    "booking_status": 1
+                                  },
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.Created,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 1,
+            isFrontSeat = false,
+            bookingType = 2, // Caller erroneously passes 2 for seat booking
+            source = "Delhi",
+            destination = "Agra",
+            isFrontSeatAvailable = false
+        )
+
+        assertTrue(result.isSuccess)
+        assertNotNull(capturedBody)
+        assertTrue(capturedBody!!.contains("\"booking_type\":1"), "Booking request must sanitize bookingType 2 to 1 for seat bookings")
     }
 
     @Test
@@ -1424,5 +1610,408 @@ class RepositoryIntegrationTest {
         assertEquals("999", rideItem.id)
         assertFalse(rideItem.frontSeatIsAvailable, "Front seat should not be available when seat_options are empty")
         assertEquals(0, rideItem.frontSeatPrice, "Front seat price must default to 0 when seat_options are empty")
+    }
+
+    @Test
+    fun searchRidesFromOtherDriverWithFrontSeatPriceEnablesFrontSeatAvailability() = runTest {
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/search/") {
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "id": 1234,
+                                      "driver": {
+                                        "id": 88,
+                                        "name": "Other Driver",
+                                        "email": "driver@example.com"
+                                      },
+                                      "source": "Delhi",
+                                      "destination": "Dehradun",
+                                      "start_time": "2026-10-18T09:00:00Z",
+                                      "end_time": "2026-10-18T14:00:00Z",
+                                      "price_per_seat": "600.00",
+                                      "available_seats": 2,
+                                      "front_seat_price": "150.00",
+                                      "stops": []
+                                    }
+                                  ]
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val searchRepo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = searchRepo.searchRidesSync(
+            origin = "Delhi",
+            destination = "Dehradun",
+            date = "Today",
+            time = "09:00 AM",
+            seats = 1
+        )
+
+        assertEquals(1, results.size)
+        val rideItem = results[0]
+        assertEquals("1234", rideItem.id)
+        assertEquals("Other Driver", rideItem.driverName)
+        assertTrue(rideItem.frontSeatIsAvailable, "Front seat should be available when front_seat_price > 0")
+        assertEquals(150, rideItem.frontSeatPrice)
+    }
+
+    @Test
+    fun searchRidesWithNestedRideObjectParsesFrontSeatDetails() = runTest {
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/search/") {
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "id": 1,
+                                      "ride": {
+                                        "id": 7777,
+                                        "source": "Mumbai",
+                                        "destination": "Pune",
+                                        "start_time": "2026-10-18T06:00:00Z",
+                                        "end_time": "2026-10-18T09:00:00Z",
+                                        "price_per_seat": "300.00",
+                                        "available_seats": 3,
+                                        "front_seat_is_available": true,
+                                        "front_seat_price": "100.00",
+                                        "seat_options": [
+                                          {
+                                            "id": 1,
+                                            "seat_type": 1,
+                                            "additional_price": "100.00"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val searchRepo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = searchRepo.searchRidesSync(
+            origin = "Mumbai",
+            destination = "Pune",
+            date = "Today",
+            time = "06:00 AM",
+            seats = 1
+        )
+
+        assertEquals(1, results.size)
+        val rideItem = results[0]
+        assertEquals("7777", rideItem.id)
+        assertTrue(rideItem.frontSeatIsAvailable)
+        assertEquals(100, rideItem.frontSeatPrice)
+    }
+
+    @Test
+    fun publishRideWithSeatPreferencesSendsFrontSeatOptionsAndSetsAvailability() = runTest {
+        var postRideRequestBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/create/") {
+                        postRideRequestBody = (request.body as? io.ktor.http.content.OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString()
+                        respond(
+                            content = """
+                                {
+                                  "data": {
+                                    "id": 555,
+                                    "source": "Delhi",
+                                    "destination": "Agra",
+                                    "start_time": "2026-10-18T08:00:00Z",
+                                    "end_time": "2026-10-18T12:00:00Z",
+                                    "price_per_seat": "1000.00",
+                                    "available_seats": 3,
+                                    "seat_options": [
+                                      {
+                                        "id": 1,
+                                        "seat_type": 1,
+                                        "additional_price": "100.00"
+                                      }
+                                    ],
+                                    "stops": [],
+                                    "front_seat_is_available": true
+                                  },
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val rideRepo = RideRepositoryImpl(mockClient, AppConfig)
+
+        val published = rideRepo.publishRide(
+            origin = "Delhi",
+            destination = "Agra",
+            stops = emptyList(),
+            departureDate = "2026-10-18",
+            departureTime = "08:00 AM",
+            arrivalDate = "2026-10-18",
+            arrivalTime = "12:00 PM",
+            totalSeats = 3,
+            pricePerSeat = 1000,
+            destinationPrices = emptyMap(),
+            vehicleName = "Honda City",
+            isDraft = false,
+            originLocation = null,
+            destinationLocation = null,
+            pickupLocations = emptyList(),
+            allowFullVehicle = false,
+            wholeCarPrice = null,
+            autoAcceptBooking = false,
+            hasRoofRack = false,
+            isSeatPreferencesEnabled = true,
+            frontSeatPrice = 100,
+            windowSeatPrice = 0
+        )
+
+        val body = postRideRequestBody
+        assertNotNull(body)
+        assertTrue(body.contains("\"seat_type\":2"))
+        assertTrue(body.contains("\"additional_price\":\"100\""))
+        assertTrue(body.contains("\"front_seat_is_available\":true"))
+        assertTrue(published.frontSeatIsAvailable)
+        assertEquals(100, published.frontSeatPrice)
+    }
+
+    @Test
+    fun chatRepositoryExtractErrorMessageHandlesAllFormatsSafely() {
+        val chatRepo = ChatRepositoryImpl(createMockHttpClient { respond("") }, AppConfig, InMemoryTokenManager())
+
+        // 1. Recognized JSON error object
+        val objErr = chatRepo.extractErrorMessage(400, "{\"errors\": {\"text\": [\"Message cannot be blank\"]}}")
+        assertEquals("text: Message cannot be blank", objErr)
+
+        // 2. Recognized JSON error string
+        val strErr = chatRepo.extractErrorMessage(400, "{\"errors\": \"Recipient not found\"}")
+        assertEquals("Recipient not found", strErr)
+
+        // 3. Recognized JSON detail
+        val detailErr = chatRepo.extractErrorMessage(403, "{\"detail\": \"Not authorized\"}")
+        assertEquals("Not authorized", detailErr)
+
+        // 4. Recognized JSON message
+        val msgErr = chatRepo.extractErrorMessage(429, "{\"message\": \"Rate limit exceeded\"}")
+        assertEquals("Rate limit exceeded", msgErr)
+
+        // 5. Malformed JSON returns generic status message
+        val malformedErr = chatRepo.extractErrorMessage(400, "{ malformed json content")
+        assertEquals("Request failed with status 400", malformedErr)
+
+        // 6. HTML response returns generic status message
+        val htmlErr = chatRepo.extractErrorMessage(502, "<html><body>502 Bad Gateway</body></html>")
+        assertEquals("Request failed with status 502", htmlErr)
+
+        // 7. Plain text response returns generic status message
+        val plainTextErr = chatRepo.extractErrorMessage(500, "Internal Server Error")
+        assertEquals("Request failed with status 500", plainTextErr)
+
+        // 8. JSON with only unrecognized fields returns generic status message
+        val unrecErr = chatRepo.extractErrorMessage(422, "{\"stack_trace\": \"at line 42\", \"raw_dump\": \"sensitive\"}")
+        assertEquals("Request failed with status 422", unrecErr)
+    }
+
+    @Test
+    fun rideRepositoryExtractErrorMessageHandlesAllFormatsSafely() {
+        val rideRepo = RideRepositoryImpl(createMockHttpClient { respond("") }, AppConfig, InMemoryTokenManager(), com.juko.app.core.location.DefaultPlacesAutocompleteService())
+
+        // 1. Recognized JSON error object
+        val objErr = rideRepo.extractErrorMessage(400, "{\"errors\": {\"origin\": [\"Origin is required\"]}}")
+        assertEquals("origin: Origin is required", objErr)
+
+        // 2. Recognized JSON non_field_errors
+        val nonFieldErr = rideRepo.extractErrorMessage(400, "{\"non_field_errors\": [\"Driver has another active ride\"]}")
+        assertEquals("Driver has another active ride", nonFieldErr)
+
+        // 3. Malformed JSON returns generic status message
+        val malformedErr = rideRepo.extractErrorMessage(400, "{ not json")
+        assertEquals("Request failed with status 400", malformedErr)
+
+        // 4. HTML response returns generic status message
+        val htmlErr = rideRepo.extractErrorMessage(504, "<html><title>504 Gateway Timeout</title></html>")
+        assertEquals("Request failed with status 504", htmlErr)
+
+        // 5. Plain text response returns generic status message
+        val plainTextErr = rideRepo.extractErrorMessage(503, "Service Unavailable")
+        assertEquals("Request failed with status 503", plainTextErr)
+    }
+
+    @Test
+    fun bookingRepositoryExtractErrorMessageHandlesAllFormatsSafely() {
+        val bookingRepo = BookingRepositoryImpl(createMockHttpClient { respond("") }, AppConfig, InMemoryTokenManager())
+
+        // 1. Recognized JSON error object
+        val objErr = bookingRepo.extractErrorMessage(400, "{\"errors\": {\"seats_booked\": [\"Exceeds capacity\"]}}")
+        assertEquals("seats_booked: Exceeds capacity", objErr)
+
+        // 2. Recognized JSON errors array
+        val arrErr = bookingRepo.extractErrorMessage(400, "{\"errors\": [\"Ride has already departed\", \"Booking closed\"]}")
+        assertEquals("Ride has already departed, Booking closed", arrErr)
+
+        // 3. Malformed JSON returns generic status message
+        val malformedErr = bookingRepo.extractErrorMessage(400, "{ bad: json")
+        assertEquals("Request failed with status 400", malformedErr)
+
+        // 4. HTML response returns generic status message
+        val htmlErr = bookingRepo.extractErrorMessage(502, "<html><body><h1>502 Bad Gateway</h1></body></html>")
+        assertEquals("Request failed with status 502", htmlErr)
+
+        // 5. Plain text response returns generic status message
+        val plainTextErr = bookingRepo.extractErrorMessage(500, "Critical Failure")
+        assertEquals("Request failed with status 500", plainTextErr)
+    }
+
+    @Test
+    fun chatRepositoryPropagatesGenericErrorOnHtml502() = runTest {
+        val mockClient = createMockHttpClient {
+            respond(
+                content = "<html><body><h1>502 Bad Gateway</h1><p>proxy failed</p></body></html>",
+                status = HttpStatusCode.BadGateway,
+                headers = headersOf(HttpHeaders.ContentType, "text/html")
+            )
+        }
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+        val chatRepo = ChatRepositoryImpl(mockClient, AppConfig, tokenManager)
+
+        val result = chatRepo.sendMessage(rideId = 1, receiverId = 2, text = "Hello")
+        assertTrue(result.isFailure)
+        val errorMsg = result.exceptionOrNull()?.message
+        assertEquals("Request failed with status 502", errorMsg)
+        assertFalse(errorMsg?.contains("html") == true)
+        assertFalse(errorMsg?.contains("proxy") == true)
+    }
+
+    @Test
+    fun rideRepositoryPropagatesGenericErrorOnPlainText500() = runTest {
+        val mockClient = createMockHttpClient {
+            respond(
+                content = "Internal Server Error: Database unreachable at 192.168.1.100",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, "text/plain")
+            )
+        }
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+        val rideRepo = RideRepositoryImpl(mockClient, AppConfig, tokenManager, com.juko.app.core.location.DefaultPlacesAutocompleteService())
+
+        var thrownException: Throwable? = null
+        try {
+            rideRepo.publishRide(
+                origin = "Delhi",
+                destination = "Agra",
+                stops = emptyList(),
+                departureDate = "2026-10-18",
+                departureTime = "08:00 AM",
+                arrivalDate = "2026-10-18",
+                arrivalTime = "12:00 PM",
+                totalSeats = 3,
+                pricePerSeat = 1000,
+                destinationPrices = emptyMap(),
+                vehicleName = "Honda City",
+                isDraft = false,
+                originLocation = null,
+                destinationLocation = null,
+                pickupLocations = emptyList(),
+                allowFullVehicle = false,
+                wholeCarPrice = null,
+                autoAcceptBooking = false,
+                hasRoofRack = false,
+                isSeatPreferencesEnabled = false,
+                frontSeatPrice = 0,
+                windowSeatPrice = 0
+            )
+        } catch (e: Throwable) {
+            thrownException = e
+        }
+
+        assertNotNull(thrownException)
+        assertEquals("Request failed with status 500", thrownException.message)
+        assertFalse(thrownException.message?.contains("Database") == true)
+        assertFalse(thrownException.message?.contains("192.168") == true)
+    }
+
+    @Test
+    fun bookingRepositoryPropagatesGenericErrorOnMalformedJson400() = runTest {
+        val mockClient = createMockHttpClient {
+            respond(
+                content = "{ corrupted payload without proper json syntax",
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig, tokenManager)
+
+        val result = bookingRepo.bookRide(
+            rideId = "101",
+            pickupStopIndex = 0,
+            seats = 1,
+            isFrontSeat = false,
+            isWindowSeat = false,
+            passengerName = "Test User",
+            destination = "Agra",
+            bookingType = 1,
+            source = "Delhi",
+            driverName = "Driver",
+            driverAvatar = null,
+            vehicleName = "Car",
+            departureDate = "2026-10-18",
+            departureTime = "08:00 AM",
+            driverId = 1
+        )
+
+        assertTrue(result.isFailure)
+        val errorMsg = result.exceptionOrNull()?.message
+        assertEquals("Request failed with status 400", errorMsg)
+        assertFalse(errorMsg?.contains("corrupted") == true)
     }
 }

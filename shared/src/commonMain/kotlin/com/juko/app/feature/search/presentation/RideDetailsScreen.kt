@@ -56,16 +56,50 @@ data class RideDetailsScreen(
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
 
-        var isFrontSeatAvailable by remember { mutableStateOf(ride.frontSeatIsAvailable) }
-        var frontSeatPrice by remember { mutableStateOf(ride.frontSeatPrice) }
+        var isFrontSeatAvailable by remember(ride) { mutableStateOf(ride.frontSeatIsAvailable) }
+        var frontSeatPrice by remember(ride) { mutableStateOf(ride.frontSeatPrice) }
+        var isFrontSeatSelected by remember { mutableStateOf(false) }
+        var selectedSeats by remember { mutableStateOf(1) }
+        var currentAvailableSeats by remember(ride) { mutableStateOf(ride.seatsLeft) }
+
+        var currentRouteLocations by remember(ride) {
+            mutableStateOf(
+                if (ride.routeLocations.isNotEmpty()) {
+                    ride.routeLocations
+                } else {
+                    listOf(
+                        RouteLocation(id = "loc_start", name = ride.departureLocation, order = 0, isSource = true, estimatedTime = ride.departureTime),
+                        RouteLocation(id = "loc_end", name = ride.arrivalLocation, order = 1, isDestination = true, estimatedTime = ride.arrivalTime)
+                    )
+                }
+            )
+        }
+        var destinationPrices by remember(ride) { mutableStateOf(ride.destinationPrices) }
+        var currentBasePrice by remember(ride) { mutableStateOf(ride.price) }
 
         LaunchedEffect(ride.id) {
             try {
                 val latest = rideRepository.getRideById(ride.id)
                 if (latest != null) {
                     isFrontSeatAvailable = latest.frontSeatIsAvailable
-                    if (latest.frontSeatPrice > 0) {
-                        frontSeatPrice = latest.frontSeatPrice
+                    frontSeatPrice = latest.frontSeatPrice
+                    if (!latest.frontSeatIsAvailable) {
+                        isFrontSeatSelected = false
+                    }
+                    if (latest.availableSeats >= 0) {
+                        currentAvailableSeats = latest.availableSeats
+                        if (selectedSeats > latest.availableSeats && latest.availableSeats > 0) {
+                            selectedSeats = latest.availableSeats
+                        }
+                    }
+                    if (latest.routeLocations.isNotEmpty()) {
+                        currentRouteLocations = latest.routeLocations
+                    }
+                    if (latest.destinationPrices.isNotEmpty()) {
+                        destinationPrices = latest.destinationPrices
+                    }
+                    if (latest.pricePerSeat > 0) {
+                        currentBasePrice = latest.pricePerSeat
                     }
                 }
             } catch (_: Exception) {}
@@ -73,40 +107,26 @@ data class RideDetailsScreen(
 
         val primaryBlue = Color(0xFF0052CC)
 
-        // Route locations list (fallback if empty)
-        val routeLocations = remember(ride) {
-            if (ride.routeLocations.isNotEmpty()) {
-                ride.routeLocations
-            } else {
-                listOf(
-                    RouteLocation(id = "loc_start", name = ride.departureLocation, order = 0, isSource = true, estimatedTime = ride.departureTime),
-                    RouteLocation(id = "loc_end", name = ride.arrivalLocation, order = 1, isDestination = true, estimatedTime = ride.arrivalTime)
-                )
-            }
-        }
-
-        val maxPickupIndex = (routeLocations.size - 2).coerceAtLeast(0)
+        val maxPickupIndex = (currentRouteLocations.size - 2).coerceAtLeast(0)
         var selectedPickupIndex by remember {
             mutableStateOf(ride.initialSelectedStopIndex.coerceIn(0, maxPickupIndex))
         }
-        var selectedSeats by remember { mutableStateOf(1) }
-        var isFrontSeatSelected by remember { mutableStateOf(false) }
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
-        val routeStates = remember(routeLocations, selectedPickupIndex) {
-            RouteHelper.getRouteLocationStates(routeLocations, selectedPickupIndex)
+        val routeStates = remember(currentRouteLocations, selectedPickupIndex) {
+            RouteHelper.getRouteLocationStates(currentRouteLocations, selectedPickupIndex)
         }
 
-        val selectedPickupLocation = routeLocations.getOrNull(selectedPickupIndex) ?: routeLocations.first()
-        val destinationLocation = routeLocations.last()
+        val selectedPickupLocation = currentRouteLocations.getOrNull(selectedPickupIndex) ?: currentRouteLocations.first()
+        val destinationLocation = currentRouteLocations.last()
 
-        val currentPricePerSeat = remember(routeLocations, selectedPickupIndex, ride.price) {
-            RouteHelper.calculateRidePrice(routeLocations, selectedPickupIndex, ride.price)
+        val currentPricePerSeat = remember(currentRouteLocations, selectedPickupIndex, currentBasePrice, destinationPrices) {
+            RouteHelper.calculateRidePrice(currentRouteLocations, selectedPickupIndex, currentBasePrice, destinationPrices)
         }
 
         val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0) frontSeatPrice else 0
+        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -194,43 +214,80 @@ data class RideDetailsScreen(
                                     showAuthRequiredDialog = true
                                     return@Button
                                 }
+                                if (ride.driverId > 0 && com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId == ride.driverId) {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("You cannot book your own ride as the driver.")
+                                    }
+                                    return@Button
+                                }
                                 coroutineScope.launch {
+                                    val resolvedPickupLat = selectedPickupLocation.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.isSource }?.latitude
+                                    val resolvedPickupLng = selectedPickupLocation.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.isSource }?.longitude
+
+                                    val resolvedDestLat = destinationLocation.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.latitude
+                                        ?: ride.routeLocations.firstOrNull { it.isDestination }?.latitude
+                                    val resolvedDestLng = destinationLocation.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.longitude
+                                        ?: ride.routeLocations.firstOrNull { it.isDestination }?.longitude
+
                                     val result = bookingRepository.bookRide(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
                                         seats = selectedSeats,
-                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable && frontSeatPrice > 0,
+                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable,
                                         isWindowSeat = false,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
                                         source = selectedPickupLocation.name,
                                         destination = destinationLocation.name,
-                                        pickupLatitude = selectedPickupLocation.latitude,
-                                        pickupLongitude = selectedPickupLocation.longitude,
-                                        destinationLatitude = destinationLocation.latitude,
-                                        destinationLongitude = destinationLocation.longitude,
+                                        pickupLatitude = resolvedPickupLat,
+                                        pickupLongitude = resolvedPickupLng,
+                                        destinationLatitude = resolvedDestLat,
+                                        destinationLongitude = resolvedDestLng,
                                         bookingType = 1,
                                         driverName = ride.driverName,
                                         driverAvatar = ride.driverAvatar,
                                         vehicleName = ride.vehicleName,
                                         departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
                                         departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime },
-                                        driverId = ride.driverId
+                                        driverId = ride.driverId,
+                                        isFrontSeatAvailable = isFrontSeatAvailable
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
+                                        bookingRepository.selectRidesTab(1)
+                                        coroutineScope.launch {
+                                            bookingRepository.getCustomerBookings()
+                                        }
                                         showBookingSuccessDialog = true
                                     }.onFailure { error ->
-                                        snackbarHostState.showSnackbar(error.message ?: "Booking failed")
+                                        val rawMsg = error.message ?: "Booking failed"
+                                        val displayMsg = when {
+                                            rawMsg.contains("front", ignoreCase = true) && rawMsg.contains("available", ignoreCase = true) ->
+                                                "The front seat is no longer available. Please deselect front seat and try again."
+                                            rawMsg.contains("seat", ignoreCase = true) && (rawMsg.contains("cannot be booked", ignoreCase = true) || rawMsg.contains("not available", ignoreCase = true)) ->
+                                                "These seats are no longer available. Please select fewer seats or choose another ride."
+                                            else -> rawMsg
+                                        }
+                                        snackbarHostState.showSnackbar(displayMsg)
                                     }
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                            enabled = currentAvailableSeats > 0,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryBlue,
+                                disabledContainerColor = Color(0xFFC3C6D6)
+                            ),
                             modifier = Modifier.height(48.dp)
                         ) {
                             Text(
-                                text = "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}",
+                                text = if (currentAvailableSeats > 0) "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}" else "Sold Out",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -283,9 +340,9 @@ data class RideDetailsScreen(
                                 }
 
                                 Text(
-                                    text = "${ride.seatsLeft} seats available",
+                                    text = "$currentAvailableSeats seats available",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF006844),
+                                    color = if (currentAvailableSeats > 0) Color(0xFF006844) else Color(0xFFBA1A1A),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -506,16 +563,17 @@ data class RideDetailsScreen(
                                     )
 
                                     IconButton(
-                                        onClick = { if (selectedSeats < ride.seatsLeft) selectedSeats++ },
-                                        modifier = Modifier.background(primaryBlue, CircleShape).size(32.dp)
+                                        onClick = { if (selectedSeats < currentAvailableSeats) selectedSeats++ },
+                                        enabled = selectedSeats < currentAvailableSeats,
+                                        modifier = Modifier.background(if (selectedSeats < currentAvailableSeats) primaryBlue else Color(0xFFC3C6D6), CircleShape).size(32.dp)
                                     ) {
                                         Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = Color.White, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
 
-                            // Seat Add-on Options (Only shown if front seat is configured with price and available)
-                            if (isFrontSeatAvailable && frontSeatPrice > 0) {
+                            // Seat Add-on Options (Shown if front seat is available)
+                            if (isFrontSeatAvailable) {
                                 HorizontalDivider(color = Color(0xFFF1F3FF))
 
                                 Row(
@@ -525,7 +583,8 @@ data class RideDetailsScreen(
                                 ) {
                                     Column {
                                         Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        Text("+₹$frontSeatPrice extra comfort", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                        val subtitle = if (frontSeatPrice > 0) "+₹$frontSeatPrice extra comfort" else "Included"
+                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
                                     }
                                     Switch(
                                         checked = isFrontSeatSelected,
@@ -628,9 +687,21 @@ data class RideDetailsScreen(
                     Button(
                         onClick = {
                             showBookingSuccessDialog = false
-                            navigator.pop()
+                            bookingRepository.selectRidesTab(1)
+                            navigator.push(com.juko.app.feature.rides.presentation.MyRidesScreen(initialTab = 1))
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                    ) {
+                        Text("View Bookings")
+                    }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            showBookingSuccessDialog = false
+                            bookingRepository.selectRidesTab(1)
+                            navigator.pop()
+                        }
                     ) {
                         Text("Done")
                     }

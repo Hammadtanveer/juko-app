@@ -27,6 +27,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
 import com.juko.app.core.util.JukoLogger
 
 /**
@@ -100,7 +101,7 @@ class SearchRepositoryImpl(
                 if (resolved != null) {
                     pickupLat = resolved.first
                     pickupLng = resolved.second
-                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved origin '$origin' -> ($pickupLat, $pickupLng)")
+                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved origin coordinates")
                 }
             }
 
@@ -111,7 +112,7 @@ class SearchRepositoryImpl(
                 if (resolved != null) {
                     destinationLat = resolved.first
                     destinationLng = resolved.second
-                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved destination '$destination' -> ($destinationLat, $destinationLng)")
+                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved destination coordinates")
                 }
             }
 
@@ -129,7 +130,7 @@ class SearchRepositoryImpl(
             val requestBodyString = """{"pickup_latitude":$formattedPickupLat,"pickup_longitude":$formattedPickupLng,"destination_latitude":$formattedDestLat,"destination_longitude":$formattedDestLng,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
 
             JukoLogger.d("SearchAPI", "--> POST ${appConfig.baseUrl}/v1/rides/search/")
-            JukoLogger.d("SearchAPI", "--> Dynamic Payload: $requestBodyString")
+            JukoLogger.d("SearchAPI", "--> Dynamic Payload dispatched (seats=$resolvedSeats, date=$resolvedDate, sort=$resolvedSort)")
 
             val timeMark = TimeSource.Monotonic.markNow()
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/search/") {
@@ -152,8 +153,8 @@ class SearchRepositoryImpl(
                 JukoLogger.d("SearchAPI", "Successfully parsed ${rides.size} ride(s).")
                 rides
             } else {
-                val errorBody = response.bodyAsText()
-                JukoLogger.e("SearchAPI", "Backend request failed with HTTP $statusCode: $errorBody")
+
+                JukoLogger.e("SearchAPI", "Backend request failed with HTTP $statusCode")
                 emptyList()
             }
         } catch (e: Exception) {
@@ -205,39 +206,60 @@ class SearchRepositoryImpl(
             for ((index, elem) in array.withIndex()) {
                 val obj = elem as? kotlinx.serialization.json.JsonObject ?: continue
                 try {
-                    val id = (obj["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val targetObj = (obj["ride"] as? kotlinx.serialization.json.JsonObject) ?: obj
+                    val id = (targetObj["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["ride_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["ride_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: "ride_${index + 1}"
 
-                    val source = (obj["source"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val source = (targetObj["source"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["origin"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["from"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["source_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["source"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["origin"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["from"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["source_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: "Pickup"
 
-                    val destination = (obj["destination"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val destination = (targetObj["destination"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["to"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["destination_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["destination"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["to"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["destination_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: "Destination"
 
-                    val startTime = (obj["start_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val startTime = (targetObj["start_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["departure_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["start_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["departure_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
 
-                    val endTime = (obj["end_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val endTime = (targetObj["end_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["arrival_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["end_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["arrival_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
 
-                    val priceRaw = (obj["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val priceRaw = (targetObj["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: "0"
                     val priceInt = priceRaw.toDoubleOrNull()?.toInt()
                         ?: priceRaw.toIntOrNull()
                         ?: 0
 
-                    val availableSeats = (obj["available_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                    val availableSeats = (targetObj["available_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (targetObj["seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (obj["available_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
                         ?: (obj["seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
                         ?: 2
 
-                    val ratingRaw = (obj["average_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val ratingRaw = (targetObj["average_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (targetObj["avg_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["average_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (obj["avg_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                     val rating = ratingRaw?.toDoubleOrNull() ?: 5.0
@@ -304,8 +326,11 @@ class SearchRepositoryImpl(
                     }
 
                     val stopNames = mutableListOf<String>()
-                    val stopsElem = obj["stops"]
-                    if (stopsElem is kotlinx.serialization.json.JsonArray) {
+                    val stopPrices = mutableMapOf<String, Int>()
+                    val stopTimes = mutableMapOf<String, String>()
+                    val stopsElem = (targetObj["stops"] as? kotlinx.serialization.json.JsonArray)
+                        ?: (obj["stops"] as? kotlinx.serialization.json.JsonArray)
+                    if (stopsElem != null) {
                         for (s in stopsElem) {
                             when (s) {
                                 is kotlinx.serialization.json.JsonPrimitive -> if (s.content.isNotBlank()) stopNames.add(s.content)
@@ -313,7 +338,20 @@ class SearchRepositoryImpl(
                                     val loc = (s["location"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                         ?: (s["source_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                         ?: (s["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
-                                    if (!loc.isNullOrBlank()) stopNames.add(loc)
+                                    if (!loc.isNullOrBlank()) {
+                                        stopNames.add(loc)
+                                        val sPrice = (s["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                                            ?: (s["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                                            ?: (s["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                                            ?: (s["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                                        if (sPrice != null) {
+                                            stopPrices[loc] = sPrice
+                                        }
+                                        val sTime = (s["estimated_pickup_time"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                                        if (!sTime.isNullOrBlank()) {
+                                            stopTimes[loc] = sTime
+                                        }
+                                    }
                                 }
                                 else -> {}
                             }
@@ -331,41 +369,108 @@ class SearchRepositoryImpl(
                         "2h"
                     }
 
-                    val routeLocs = buildList {
-                        add(com.juko.app.core.model.RouteLocation(id = "start", name = source, order = 0, isSource = true))
-                        stopNames.forEachIndexed { sIdx, stop ->
-                            add(com.juko.app.core.model.RouteLocation(id = "stop_$sIdx", name = stop, order = sIdx + 1))
+                    val destPricesMap = buildMap {
+                        put(source, priceInt)
+                        stopNames.forEach { sName ->
+                            put(sName, stopPrices[sName] ?: priceInt)
                         }
-                        add(com.juko.app.core.model.RouteLocation(id = "dest", name = destination, order = stopNames.size + 1, isDestination = true))
                     }
 
-                    val seatOptionsArr = obj["seat_options"] as? kotlinx.serialization.json.JsonArray
-                    val frontSeatAvailable = (obj["front_seat_is_available"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
-                        ?: (obj["is_front_seat_available"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
-                        ?: run {
-                            if (!seatOptionsArr.isNullOrEmpty()) {
-                                seatOptionsArr.any { opt ->
-                                    (opt as? kotlinx.serialization.json.JsonObject)?.get("seat_type")?.let { st ->
-                                        (st as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() == 1
-                                    } == true
-                                }
-                            } else {
-                                true
-                            }
+                    val routeLocs = buildList {
+                        add(
+                            com.juko.app.core.model.RouteLocation(
+                                id = "start",
+                                name = source,
+                                order = 0,
+                                isSource = true,
+                                pricePerSeat = priceInt,
+                                priceFromPrevious = priceInt,
+                                estimatedTime = departureDisplay
+                            )
+                        )
+                        stopNames.forEachIndexed { sIdx, stop ->
+                            val sPrice = stopPrices[stop] ?: priceInt
+                            val sTime = formatIsoDisplayTime(stopTimes[stop])
+                            add(
+                                com.juko.app.core.model.RouteLocation(
+                                    id = "stop_$sIdx",
+                                    name = stop,
+                                    order = sIdx + 1,
+                                    pricePerSeat = sPrice,
+                                    priceFromPrevious = sPrice,
+                                    estimatedTime = sTime
+                                )
+                            )
                         }
+                        add(
+                            com.juko.app.core.model.RouteLocation(
+                                id = "dest",
+                                name = destination,
+                                order = stopNames.size + 1,
+                                isDestination = true,
+                                estimatedTime = arrivalDisplay
+                            )
+                        )
+                    }
+
+                    val seatOptionsArr = (targetObj["seat_options"] as? kotlinx.serialization.json.JsonArray)
+                        ?: (obj["seat_options"] as? kotlinx.serialization.json.JsonArray)
+                    val additionalDataObj = (targetObj["additional_data"] as? kotlinx.serialization.json.JsonObject)
+                        ?: (obj["additional_data"] as? kotlinx.serialization.json.JsonObject)
+
+                    fun parseJsonBool(elem: kotlinx.serialization.json.JsonElement?): Boolean? {
+                        val prim = elem as? kotlinx.serialization.json.JsonPrimitive ?: return null
+                        prim.booleanOrNull?.let { return it }
+                        return when (prim.content.trim().lowercase()) {
+                            "true", "1", "yes", "t" -> true
+                            "false", "0", "no", "f" -> false
+                            else -> null
+                        }
+                    }
 
                     val frontSeatOption = seatOptionsArr?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }?.firstOrNull { opt ->
-                        (opt["seat_type"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() == 1
+                        val st = (opt["seat_type"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                        st == "2" || st == "1" || st.equals("front", ignoreCase = true) || st.equals("front_seat", ignoreCase = true)
                     }
                     val frontSeatPrice = frontSeatOption?.get("additional_price")?.let { priceElem ->
                         (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
                             ?: (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
-                    } ?: (obj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() ?: 0
+                    } ?: (targetObj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                      ?: (targetObj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                      ?: (obj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                      ?: (obj["front_seat_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                      ?: (additionalDataObj?.get("front_seat_price") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
+                      ?: (additionalDataObj?.get("front_seat_price") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                      ?: 0
 
-                    val parsedDriverId = when (val d = obj["driver"]) {
+                    val frontSeatAvailable = parseJsonBool(targetObj["front_seat_is_available"])
+                        ?: parseJsonBool(targetObj["is_front_seat_available"])
+                        ?: parseJsonBool(obj["front_seat_is_available"])
+                        ?: parseJsonBool(obj["is_front_seat_available"])
+                        ?: parseJsonBool(additionalDataObj?.get("front_seat_is_available"))
+                        ?: parseJsonBool(additionalDataObj?.get("is_front_seat_available"))
+                        ?: run {
+                            if (!seatOptionsArr.isNullOrEmpty()) {
+                                seatOptionsArr.any { opt ->
+                                    val st = (opt as? kotlinx.serialization.json.JsonObject)?.get("seat_type")
+                                    val stContent = (st as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                                    stContent == "2" || stContent == "1" || stContent.equals("front", ignoreCase = true) || stContent.equals("front_seat", ignoreCase = true)
+                                }
+                            } else if (frontSeatPrice > 0) {
+                                true
+                            } else {
+                                false
+                            }
+                        }
+
+                    val resolvedFrontSeatAvailable = frontSeatAvailable
+
+                    val parsedDriverId = when (val d = targetObj["driver"] ?: obj["driver"]) {
                         is kotlinx.serialization.json.JsonObject -> (d["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
                         is kotlinx.serialization.json.JsonPrimitive -> d.content.toIntOrNull() ?: 0
-                        else -> (obj["driver_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull() ?: 0
+                        else -> (targetObj["driver_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                            ?: (obj["driver_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                            ?: 0
                     }
 
                     results.add(
@@ -390,9 +495,10 @@ class SearchRepositoryImpl(
                             departureDistanceKm = 0.5,
                             arrivalDistanceKm = 0.5,
                             durationMinutes = durMinutes,
-                            frontSeatIsAvailable = frontSeatAvailable,
+                            frontSeatIsAvailable = resolvedFrontSeatAvailable,
                             frontSeatPrice = frontSeatPrice,
-                            driverId = parsedDriverId
+                            driverId = parsedDriverId,
+                            destinationPrices = destPricesMap
                         )
                     )
                 } catch (itemEx: Exception) {

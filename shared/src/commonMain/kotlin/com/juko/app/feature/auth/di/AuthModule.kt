@@ -19,6 +19,7 @@ val authModule = module {
     factory { VerifyOtpUseCase(get()) }
     factory { ForgotPasswordUseCase(get()) }
     factory { ResetPasswordUseCase(get()) }
+    factory { ChangePasswordUseCase(get()) }
     factory { LogoutUseCase(get()) }
 
     // ViewModels

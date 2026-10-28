@@ -481,7 +481,6 @@ class DtoSerializationTest {
         assertEquals(88, data.id)
         val ride = data.ride
         assertNotNull(ride)
-        assertEquals("Rajesh Kumar", ride.driver?.name)
         assertEquals("Honda City", ride.vehicle?.name)
         assertEquals(2, data.bookingStatus)
 
@@ -553,7 +552,6 @@ class DtoSerializationTest {
         assertEquals(1, parsed.data.size)
         val item = parsed.data[0]
         assertEquals(99, item.id)
-        assertEquals("Pooja Hegde", item.customer?.name)
         assertEquals("Delhi ISBT", item.source)
         assertEquals("Agra Fort", item.destination)
         assertEquals(2, item.seatsBooked)
@@ -608,7 +606,7 @@ class DtoSerializationTest {
         assertEquals("Noida", item.ride?.destination)
 
         val conv = item.toConversationItem()
-        assertEquals("12", conv.id)
+        assertEquals("chat_55_101", conv.id)
         assertEquals("Aman Sharma", conv.participantName)
         assertEquals("https://example.com/avatar.jpg", conv.avatarUrl)
         assertEquals("Delhi → Noida", conv.route)
@@ -808,8 +806,6 @@ class DtoSerializationTest {
 
         val item1 = parsed.data[0]
         assertEquals(2, item1.id)
-        assertEquals("faisal", item1.customer?.name)
-        assertEquals("+919045383489", item1.customer?.phoneNumber)
         assertEquals("550.00", item1.totalAmount)
         assertEquals(1, item1.bookingStatus)
 
@@ -871,5 +867,211 @@ class DtoSerializationTest {
         assertEquals(false, chatMsg.isFromMe)
         assertEquals("Hello via object/string format", chatMsg.text)
     }
-}
 
+    @Test
+    fun testLenientFrontSeatApiValues() {
+        val jsonWithNumericFrontSeat = """
+            {
+              "id": 777,
+              "source": "Delhi",
+              "destination": "Agra",
+              "front_seat_is_available": 1,
+              "front_seat_price": "100.00",
+              "seat_options": [
+                {
+                  "seat_type": 1,
+                  "additional_price": "100.00"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<CreateRideDetailOutputDto>(jsonWithNumericFrontSeat)
+        val published = parsed.toPublishedRideModel()
+        assertEquals(true, published.frontSeatIsAvailable)
+        assertEquals(100, published.frontSeatPrice)
+
+        val jsonWithFalseFrontSeat = """
+            {
+              "id": 778,
+              "source": "Delhi",
+              "destination": "Agra",
+              "front_seat_is_available": 0,
+              "front_seat_price": 0,
+              "seat_options": []
+            }
+        """.trimIndent()
+
+        val parsedFalse = json.decodeFromString<CreateRideDetailOutputDto>(jsonWithFalseFrontSeat)
+        val publishedFalse = parsedFalse.toPublishedRideModel()
+        assertEquals(false, publishedFalse.frontSeatIsAvailable)
+        assertEquals(0, publishedFalse.frontSeatPrice)
+    }
+
+    @Test
+    fun testPickupStopPricesConsistencyAcrossSearchAndRideDetails() {
+        val searchJson = """
+            {
+              "data": [
+                {
+                  "id": 999,
+                  "source": "Seohara",
+                  "destination": "Delhi",
+                  "price_per_seat": "600",
+                  "available_seats": 4,
+                  "stops": [
+                    {
+                      "location": "Noorpur",
+                      "price_per_seat": 500
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = json.decodeFromString<SearchRidesApiResponseDto>(searchJson)
+        val searchItem = parsed.data[0].toSearchRideItem()
+
+        assertEquals(600, searchItem.price)
+        assertEquals(3, searchItem.routeLocations.size)
+        assertEquals(600, searchItem.destinationPrices["Seohara"])
+        assertEquals(500, searchItem.destinationPrices["Noorpur"])
+        assertEquals(500, searchItem.routeLocations[1].pricePerSeat)
+
+        // Boarding at Origin (Seohara): ₹600 per seat, ₹1200 for 2 seats
+        val originPrice = com.juko.app.core.model.RouteHelper.calculateRidePrice(
+            routeLocations = searchItem.routeLocations,
+            selectedPickupIndex = 0,
+            baseFullPrice = searchItem.price,
+            destinationPrices = searchItem.destinationPrices
+        )
+        assertEquals(600, originPrice)
+        assertEquals(1200, originPrice * 2)
+
+        // Boarding at intermediate stop (Noorpur): ₹500 per seat, ₹1000 for 2 seats
+        val stopPrice = com.juko.app.core.model.RouteHelper.calculateRidePrice(
+            routeLocations = searchItem.routeLocations,
+            selectedPickupIndex = 1,
+            baseFullPrice = searchItem.price,
+            destinationPrices = searchItem.destinationPrices
+        )
+        assertEquals(500, stopPrice)
+        assertEquals(1000, stopPrice * 2)
+    }
+
+    @Test
+    fun testRetrieveRideOutputDtoMapsExactStopPrices() {
+        val retrieveJson = """
+            {
+              "id": 1001,
+              "source": "Seohara",
+              "destination": "Delhi",
+              "price_per_seat": "600",
+              "available_seats": 4,
+              "stops": [
+                {
+                  "id": 1,
+                  "location": "Noorpur",
+                  "price_per_seat": "500.00"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val outputDto = json.decodeFromString<CreateRideDetailOutputDto>(retrieveJson)
+        val published = outputDto.toPublishedRideModel()
+
+        assertEquals(600, published.pricePerSeat)
+        assertEquals(600, published.destinationPrices["Seohara"])
+        assertEquals(500, published.destinationPrices["Noorpur"])
+        assertEquals(500, published.routeLocations[1].pricePerSeat)
+
+        val stopPrice = com.juko.app.core.model.RouteHelper.calculateRidePrice(
+            routeLocations = published.routeLocations,
+            selectedPickupIndex = 1,
+            baseFullPrice = published.pricePerSeat,
+            destinationPrices = published.destinationPrices
+        )
+        assertEquals(500, stopPrice)
+        assertEquals(1000, stopPrice * 2)
+    }
+
+    @Test
+    fun tokenRefreshResponseDtoDeserializesWithObjectErrorsWithoutCrashing() {
+        // Django SimpleJWT error response shape
+        val errorJson = """
+            {
+                "detail": "Token is invalid or expired",
+                "code": "token_not_valid",
+                "errors": {
+                    "detail": "Token is invalid or expired",
+                    "code": "token_not_valid"
+                }
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<TokenRefreshResponseDto>(errorJson)
+        val formatted = formatErrorElement(decoded.errors)
+        assertEquals("Token is invalid or expired", formatted)
+    }
+
+    @Test
+    fun tokenRefreshResponseDtoDeserializesWithStringErrors() {
+        val errorJson = """
+            {
+                "data": null,
+                "errors": "Refresh token expired"
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<TokenRefreshResponseDto>(errorJson)
+        val formatted = formatErrorElement(decoded.errors)
+        assertEquals("Refresh token expired", formatted)
+    }
+
+    @Test
+    fun tokenRefreshResponseDtoDeserializesSuccessPayload() {
+        val successJson = """
+            {
+                "data": {
+                    "access_token": "new_access_token_abc",
+                    "refresh_token": "new_refresh_token_xyz"
+                },
+                "errors": null
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<TokenRefreshResponseDto>(successJson)
+        assertNotNull(decoded.data)
+        assertEquals("new_access_token_abc", decoded.data?.accessToken)
+        assertEquals("new_refresh_token_xyz", decoded.data?.refreshToken)
+        assertEquals(null, decoded.errors)
+    }
+
+    @Test
+    fun changePasswordRequestDtoSerializesCorrectly() {
+        val dto = ChangePasswordRequestDto(
+            currentPassword = "OldPassword123!",
+            newPassword = "NewPassword123!",
+            confirmPassword = "NewPassword123!"
+        )
+        val encoded = json.encodeToString(dto)
+        assertTrue(encoded.contains("\"current_password\":\"OldPassword123!\""))
+        assertTrue(encoded.contains("\"new_password\":\"NewPassword123!\""))
+        assertTrue(encoded.contains("\"confirm_password\":\"NewPassword123!\""))
+    }
+
+    @Test
+    fun changePasswordResponseDtoDeserializesCorrectly() {
+        val successJson = """
+            {
+                "data": "Password changed successfully.",
+                "errors": null
+            }
+        """.trimIndent()
+        val decoded = json.decodeFromString<ChangePasswordResponseDto>(successJson)
+        assertNotNull(decoded.data)
+        assertEquals(null, decoded.errors)
+    }
+}

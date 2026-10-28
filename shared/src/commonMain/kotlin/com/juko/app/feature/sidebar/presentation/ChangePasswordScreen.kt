@@ -30,10 +30,9 @@ import androidx.compose.ui.unit.dp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.theme.LocalSpacing
-import com.juko.app.feature.auth.domain.usecase.ResetPasswordUseCase
+import com.juko.app.feature.auth.domain.usecase.ChangePasswordUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -47,8 +46,7 @@ class ChangePasswordScreen : Screen {
         val focusManager = LocalFocusManager.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
-        val resetPasswordUseCase = koinInject<ResetPasswordUseCase>()
-        val currentUserEmail by AuthStateManager.currentUserEmail.collectAsState()
+        val changePasswordUseCase = koinInject<ChangePasswordUseCase>()
         val primaryBlue = Color(0xFF0052CC)
 
         var currentPassword by remember { mutableStateOf("") }
@@ -219,17 +217,13 @@ class ChangePasswordScreen : Screen {
                         }
 
                         if (!hasError) {
-                            val email = currentUserEmail?.trim().orEmpty()
-                            if (email.isBlank()) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar("Unable to identify active user. Please sign in again.")
-                                }
-                                return@JukoButton
-                            }
-
                             coroutineScope.launch {
                                 isLoading = true
-                                val result = resetPasswordUseCase(email, newPassword, confirmPassword)
+                                val result = changePasswordUseCase(
+                                    currentPassword = currentPassword,
+                                    newPassword = newPassword,
+                                    confirmPassword = confirmPassword
+                                )
                                 isLoading = false
                                 result.fold(
                                     onSuccess = {
