@@ -11,9 +11,14 @@ class JukoApplication : Application() {
         super.onCreate()
 
         com.juko.app.core.storage.AndroidPlatformContext.context = this
+        com.juko.app.core.config.AppConfig.isDebug = BuildConfig.DEBUG
 
         val koinApp = startKoin {
-            androidLogger()
+            if (BuildConfig.DEBUG) {
+                androidLogger()
+            } else {
+                androidLogger(org.koin.core.logger.Level.ERROR)
+            }
             androidContext(this@JukoApplication)
             modules(appModule)
         }

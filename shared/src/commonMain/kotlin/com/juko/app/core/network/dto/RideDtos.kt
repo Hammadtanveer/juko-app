@@ -276,10 +276,13 @@ data class SearchRideItemResponseDto(
         get() {
             val nestedRide = ride
             val nestedAdditional = (nestedRide?.get("additional_data") as? JsonObject)
-            val fromSeatOptions = seatOptions.firstOrNull { it.seatType == 1 }
+            val fromSeatOptions = seatOptions.firstOrNull { it.seatType == 2 || it.seatType == 1 }
                 ?.additionalPrice?.toDoubleOrNull()?.toInt()
             val fromNestedSeatOptions = (nestedRide?.get("seat_options") as? JsonArray)?.mapNotNull { it as? JsonObject }
-                ?.firstOrNull { (it["seat_type"] as? JsonPrimitive)?.content?.toIntOrNull() == 1 }
+                ?.firstOrNull { 
+                    val st = (it["seat_type"] as? JsonPrimitive)?.content?.toIntOrNull()
+                    st == 2 || st == 1
+                }
                 ?.get("additional_price")?.let { (it as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() }
             val fromAdditional = (additionalData as? JsonObject)?.let { addObj ->
                 (addObj["front_seat_price"] as? JsonPrimitive)?.intOrNull
@@ -328,9 +331,10 @@ data class SearchRideItemResponseDto(
 
             if (direct != null) return direct
 
-            val hasFrontSeatOption = seatOptions.any { it.seatType == 1 } ||
+            val hasFrontSeatOption = seatOptions.any { it.seatType == 2 || it.seatType == 1 } ||
                 ((nestedRide?.get("seat_options") as? JsonArray)?.any { opt ->
-                    (opt as? JsonObject)?.get("seat_type")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() == 1 } == true
+                    val st = (opt as? JsonObject)?.get("seat_type")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
+                    st == 2 || st == 1
                 } == true)
 
             return if (hasFrontSeatOption) true
@@ -1015,7 +1019,7 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     }
 
     val parsedAdditionalData = additionalData as? JsonObject
-    val fromSeatOptionsPrice = seatOptions.firstOrNull { it.seatType == 1 }
+    val fromSeatOptionsPrice = seatOptions.firstOrNull { it.seatType == 2 || it.seatType == 1 }
         ?.additionalPrice?.toDoubleOrNull()?.toInt()
     val fromAdditionalPrice = parsedAdditionalData?.let { addObj ->
         (addObj["front_seat_price"] as? JsonPrimitive)?.intOrNull
@@ -1036,7 +1040,7 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     val resolvedFrontSeatAvailable = frontSeatIsAvailable
         ?: isFrontSeatAvailable
         ?: fromAdditionalAvail
-        ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 1 }
+        ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 2 || it.seatType == 1 }
            else if (resolvedFrontSeatPrice > 0) true
            else false
 

@@ -119,6 +119,19 @@ class FakeAuthRepository(
         }
     }
 
+    override suspend fun changePassword(
+        currentPassword: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<Unit> {
+        delay(1_000)
+        return if (currentPassword.isNotBlank() && newPassword.length >= 8 && newPassword == confirmPassword) {
+            Result.success(Unit)
+        } else {
+            Result.failure(Exception("Passwords do not match or are invalid"))
+        }
+    }
+
     override suspend fun logout(): Result<Unit> {
         delay(500)
         tokenManager.clear()

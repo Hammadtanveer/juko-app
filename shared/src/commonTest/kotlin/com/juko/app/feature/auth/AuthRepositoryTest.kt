@@ -305,5 +305,50 @@ class AuthRepositoryTest {
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("Passwords do not match") == true)
     }
+
+    @Test
+    fun changePasswordSuccessReturnsSuccessOn200() = runTest {
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/change-password/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            assertEquals("ride_sharing", request.headers["X-Product"])
+            assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            respond(
+                content = """{"data": "Password changed successfully.", "errors": null}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.changePassword("CurrentPass123!", "NewSecret123!", "NewSecret123!")
+
+        assertTrue(result.isSuccess)
+    }
+
+    @Test
+    fun changePasswordFailureReturnsDescriptiveError() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """{"errors": "Invalid current password.", "data": null}""",
+                status = HttpStatusCode.BadRequest,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.changePassword("WrongPass123!", "NewSecret123!", "NewSecret123!")
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("Invalid current password") == true)
+    }
 }
 

@@ -161,8 +161,15 @@ fun formatIsoTimeAgo(isoString: String?): String {
 /**
  * Convert InboxOutputDto to domain ConversationItem
  */
-fun InboxOutputDto.toConversationItem(): ConversationItem {
-    val resolvedUser = user ?: sender ?: receiver
+fun InboxOutputDto.toConversationItem(myUserId: Int? = null): ConversationItem {
+    // FIX 1: Correct partner resolution
+    val resolvedUser = when {
+        user != null -> user
+        myUserId != null && myUserId > 0 && sender?.id == myUserId -> receiver
+        myUserId != null && myUserId > 0 && receiver?.id == myUserId -> sender
+        else -> sender ?: receiver
+    }
+
     val src = ride?.source?.takeIf { it.isNotBlank() } ?: "Source"
     val dest = ride?.destination?.takeIf { it.isNotBlank() } ?: "Destination"
     val routeStr = "$src → $dest"

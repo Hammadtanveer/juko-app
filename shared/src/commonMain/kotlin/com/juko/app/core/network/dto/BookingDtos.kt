@@ -25,7 +25,7 @@ data class CreateBookingInputDto(
     @SerialName("ride") val ride: Int,
     @SerialName("seats_booked") val seatsBooked: Int,
     @SerialName("booking_type") val bookingType: Int = 1,
-    @SerialName("seat_type") val seatType: Int = 2,
+    @SerialName("seat_type") val seatType: Int = 1,
     @SerialName("source") val source: String,
     @SerialName("destination") val destination: String,
     @SerialName("pickup_latitude") val pickupLatitude: String,

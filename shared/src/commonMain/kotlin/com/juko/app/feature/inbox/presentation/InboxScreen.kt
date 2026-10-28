@@ -58,6 +58,7 @@ class InboxScreen : Screen {
         val primaryBlue = Color(0xFF0052CC)
 
         val getInboxUseCase = koinInject<GetInboxUseCase>()
+        val snackbarHostState = remember { SnackbarHostState() }
         var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
         var isLoading by remember { mutableStateOf(false) }
         var isRefreshing by remember { mutableStateOf(false) }
@@ -78,6 +79,7 @@ class InboxScreen : Screen {
         }
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -251,18 +253,34 @@ class InboxScreen : Screen {
                                 ConversationRow(
                                     item = item,
                                     onClick = {
+                                        val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
+                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
+                                            ?: 0
+                                        val targetRideId = item.rideId ?: 0
+                                        val targetReceiverId = item.userId ?: 0
+
+                                        com.juko.app.core.util.JukoLogger.d("ChatDebug", "Inbox item clicked: convId=${item.id}, rideId=$targetRideId, receiverId=$targetReceiverId, myUserId=$myUserId")
+
+                                        if (targetRideId <= 0 || targetReceiverId <= 0 || targetReceiverId == myUserId) {
+                                            com.juko.app.core.util.JukoLogger.e("ChatDebug", "Invalid chat target: rideId=$targetRideId, receiverId=$targetReceiverId, myUserId=$myUserId")
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Unable to open chat: conversation details are incomplete.")
+                                            }
+                                            return@ConversationRow
+                                        }
+
                                         conversations = conversations.map {
                                             if (it.id == item.id) it.copy(isUnread = false) else it
                                         }
-                                        val convId = if ((item.rideId ?: 0) > 0 && (item.userId ?: 0) > 0) "chat_${item.rideId}_${item.userId}" else item.id
+                                        val convId = "chat_${targetRideId}_${targetReceiverId}"
                                         navigator.push(
                                             ChatScreen(
                                                 conversationId = convId,
                                                 participantName = item.participantName,
                                                 participantAvatar = item.avatarUrl,
                                                 routeInfo = item.route,
-                                                rideId = item.rideId ?: 0,
-                                                receiverId = item.userId ?: 0
+                                                rideId = targetRideId,
+                                                receiverId = targetReceiverId
                                             )
                                         )
                                     },

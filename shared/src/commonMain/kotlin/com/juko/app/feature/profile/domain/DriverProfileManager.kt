@@ -10,6 +10,7 @@ import com.juko.app.feature.profile.presentation.VehicleItem
  */
 object DriverProfileManager {
 
+    var userId by mutableStateOf<Int?>(null)
     var fullName by mutableStateOf("")
     var email by mutableStateOf("")
     var phoneCountryCode by mutableStateOf("+91")
@@ -57,6 +58,7 @@ object DriverProfileManager {
     }
 
     fun reset() {
+        userId = null
         fullName = ""
         email = ""
         phoneNumber = ""

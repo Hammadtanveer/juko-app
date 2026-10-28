@@ -52,6 +52,14 @@
 * **Tab 2: HISTORY** (Completed/cancelled rides)
 * When a booking completes, the app automatically selects Tab 1 (`bookingRepository.selectRidesTab(1)`) and refreshes `getCustomerBookings()`.
 
+### Rule 7: Booking Type & Front Seat Retry Guarding
+* For individual seat bookings, `booking_type` must strictly be `1` (`SEAT`). `booking_type = 2` (`WHOLE_CAR`) is reserved strictly for full vehicle bookings.
+* In `BookingRepositoryImpl.kt`, retry logic for `seat_type` must **NEVER** fall back to `seat_type = 1` (Front Seat) when `isFrontSeatAvailable == false` or for subsequent normal seats in split multi-seat bookings.
+
+### Rule 8: Dynamic Seat Count & Availability Sync
+* In `RideDetailsScreen.kt`, available seat counts must not remain frozen to the initial search card value (`ride.seatsLeft`).
+* `currentAvailableSeats` is dynamically updated when `getRideById()` completes, automatically bounding the seat stepper, disabling the booking button ("Sold Out") if capacity reaches 0, and preventing passengers from booking more seats than remaining.
+
 ---
 
 ## 3. Key Backend Endpoints

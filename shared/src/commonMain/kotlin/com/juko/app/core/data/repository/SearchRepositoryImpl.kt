@@ -101,7 +101,7 @@ class SearchRepositoryImpl(
                 if (resolved != null) {
                     pickupLat = resolved.first
                     pickupLng = resolved.second
-                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved origin '$origin' -> ($pickupLat, $pickupLng)")
+                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved origin coordinates")
                 }
             }
 
@@ -112,7 +112,7 @@ class SearchRepositoryImpl(
                 if (resolved != null) {
                     destinationLat = resolved.first
                     destinationLng = resolved.second
-                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved destination '$destination' -> ($destinationLat, $destinationLng)")
+                    JukoLogger.d("SearchAPI", "📍 Dynamically resolved destination coordinates")
                 }
             }
 
@@ -130,7 +130,7 @@ class SearchRepositoryImpl(
             val requestBodyString = """{"pickup_latitude":$formattedPickupLat,"pickup_longitude":$formattedPickupLng,"destination_latitude":$formattedDestLat,"destination_longitude":$formattedDestLng,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
 
             JukoLogger.d("SearchAPI", "--> POST ${appConfig.baseUrl}/v1/rides/search/")
-            JukoLogger.d("SearchAPI", "--> Dynamic Payload: $requestBodyString")
+            JukoLogger.d("SearchAPI", "--> Dynamic Payload dispatched (seats=$resolvedSeats, date=$resolvedDate, sort=$resolvedSort)")
 
             val timeMark = TimeSource.Monotonic.markNow()
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/search/") {
@@ -153,8 +153,8 @@ class SearchRepositoryImpl(
                 JukoLogger.d("SearchAPI", "Successfully parsed ${rides.size} ride(s).")
                 rides
             } else {
-                val errorBody = response.bodyAsText()
-                JukoLogger.e("SearchAPI", "Backend request failed with HTTP $statusCode: $errorBody")
+
+                JukoLogger.e("SearchAPI", "Backend request failed with HTTP $statusCode")
                 emptyList()
             }
         } catch (e: Exception) {
@@ -430,7 +430,7 @@ class SearchRepositoryImpl(
 
                     val frontSeatOption = seatOptionsArr?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }?.firstOrNull { opt ->
                         val st = (opt["seat_type"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
-                        st == "1" || st.equals("front", ignoreCase = true) || st.equals("front_seat", ignoreCase = true)
+                        st == "2" || st == "1" || st.equals("front", ignoreCase = true) || st.equals("front_seat", ignoreCase = true)
                     }
                     val frontSeatPrice = frontSeatOption?.get("additional_price")?.let { priceElem ->
                         (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
@@ -454,7 +454,7 @@ class SearchRepositoryImpl(
                                 seatOptionsArr.any { opt ->
                                     val st = (opt as? kotlinx.serialization.json.JsonObject)?.get("seat_type")
                                     val stContent = (st as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
-                                    stContent == "1" || stContent.equals("front", ignoreCase = true) || stContent.equals("front_seat", ignoreCase = true)
+                                    stContent == "2" || stContent == "1" || stContent.equals("front", ignoreCase = true) || stContent.equals("front_seat", ignoreCase = true)
                                 }
                             } else if (frontSeatPrice > 0) {
                                 true

@@ -445,7 +445,12 @@ object RideStateManager {
                     if (pub.id == booking.rideId) {
                         pub.copy(
                             filledSeats = (pub.filledSeats - booking.seatsBooked).coerceAtLeast(0),
-                            passengersList = pub.passengersList.filter { it.boardingStop != booking.boardingStop }
+                            passengersList = pub.passengersList.filterNot { p ->
+                                val pDigits = p.id.filter { it.isDigit() }
+                                val bDigits = bookingId.filter { it.isDigit() }
+                                p.id == bookingId || p.id == booking.id ||
+                                (pDigits.isNotBlank() && bDigits.isNotBlank() && pDigits == bDigits)
+                            }
                         )
                     } else pub
                 }

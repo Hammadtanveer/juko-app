@@ -43,7 +43,8 @@ data class ChatMessage(
     val id: String,
     val text: String,
     val timestamp: String,
-    val isFromMe: Boolean
+    val isFromMe: Boolean,
+    val isFailed: Boolean = false
 )
 
 data class ChatScreen(
@@ -125,10 +126,14 @@ data class ChatScreen(
                     getChatHistoryUseCase(rideId = finalRideId, otherUserId = finalReceiverId).onSuccess { remoteMessages ->
                         if (remoteMessages.isNotEmpty()) {
                             val wasAtBottom = messages.isEmpty() || (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= (messages.size - 2).coerceAtLeast(0)
-                            messages = remoteMessages
+                            // Keep any pending (temp_*) or failed local messages that have not yet appeared in remote history
+                            val pendingOrFailed = messages.filter { local ->
+                                local.id.startsWith("temp_") && remoteMessages.none { rm -> rm.text == local.text }
+                            }
+                            messages = remoteMessages + pendingOrFailed
                             if (wasAtBottom) {
                                 coroutineScope.launch {
-                                    listState.scrollToItem((remoteMessages.size - 1).coerceAtLeast(0))
+                                    listState.scrollToItem((messages.size - 1).coerceAtLeast(0))
                                 }
                             }
                         }
@@ -287,12 +292,19 @@ data class ChatScreen(
                                         }
                                         return@IconButton
                                     }
+                                    val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
+                                        ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
+                                        ?: 0
+
+                                    JukoLogger.d("ChatDebug", "Sending message: rideId=$finalRideId, receiverId=$finalReceiverId, myUserId=$myUserId, text='$textToSend'")
+
                                     val tempId = "temp_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}"
                                     val tempMsg = ChatMessage(
                                         id = tempId,
                                         text = textToSend,
                                         timestamp = "Sending...",
-                                        isFromMe = true
+                                        isFromMe = true,
+                                        isFailed = false
                                     )
                                     messages = messages + tempMsg
                                     messageText = ""
@@ -304,11 +316,14 @@ data class ChatScreen(
                                             text = textToSend
                                         )
                                         result.onSuccess { remoteMsg ->
+                                            JukoLogger.d("ChatDebug", "Message sent successfully: id=${remoteMsg.id}")
                                             messages = messages.map { if (it.id == tempId) remoteMsg else it }
                                         }.onFailure { err ->
-                                            JukoLogger.e("ChatScreen", "sendMessage failed: ${err.message}")
-                                            messages = messages.filter { it.id != tempId }
-                                            messageText = textToSend
+                                            JukoLogger.e("ChatDebug", "sendMessage failed: ${err.message}")
+                                            // FIX 3: Keep the message with "Failed - tap to retry" state instead of removing silently
+                                            messages = messages.map {
+                                                if (it.id == tempId) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                            }
                                             snackbarHostState.showSnackbar("Failed to send: ${err.message ?: "Network error"}")
                                         }
                                     }
@@ -374,7 +389,37 @@ data class ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(spacing.sm)
                 ) {
                     items(messages) { message ->
-                        ChatBubble(message = message)
+                        ChatBubble(
+                            message = message,
+                            onRetry = if (message.isFailed) {
+                                {
+                                    messages = messages.map {
+                                        if (it.id == message.id) it.copy(timestamp = "Sending...", isFailed = false) else it
+                                    }
+                                    coroutineScope.launch {
+                                        val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
+                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
+                                            ?: 0
+                                        JukoLogger.d("ChatDebug", "Retrying message: rideId=$finalRideId, receiverId=$finalReceiverId, myUserId=$myUserId, text='${message.text}'")
+                                        val result = sendMessageUseCase(
+                                            rideId = finalRideId,
+                                            receiverId = finalReceiverId,
+                                            text = message.text
+                                        )
+                                        result.onSuccess { remoteMsg ->
+                                            JukoLogger.d("ChatDebug", "Retry succeeded: id=${remoteMsg.id}")
+                                            messages = messages.map { if (it.id == message.id) remoteMsg else it }
+                                        }.onFailure { err ->
+                                            JukoLogger.e("ChatDebug", "Retry failed: ${err.message}")
+                                            messages = messages.map {
+                                                if (it.id == message.id) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                            }
+                                            snackbarHostState.showSnackbar("Failed to send: ${err.message ?: "Network error"}")
+                                        }
+                                    }
+                                }
+                            } else null
+                        )
                     }
                 }
             }
@@ -383,7 +428,10 @@ data class ChatScreen(
 }
 
 @Composable
-private fun ChatBubble(message: ChatMessage) {
+private fun ChatBubble(
+    message: ChatMessage,
+    onRetry: (() -> Unit)? = null
+) {
     val primaryBlue = Color(0xFF0052CC)
 
     Column(
@@ -397,21 +445,24 @@ private fun ChatBubble(message: ChatMessage) {
                 bottomStart = if (message.isFromMe) 16.dp else 4.dp,
                 bottomEnd = if (message.isFromMe) 4.dp else 16.dp
             ),
-            color = if (message.isFromMe) primaryBlue else Color.White,
+            color = if (message.isFailed) Color(0xFFFFEBEE) else if (message.isFromMe) primaryBlue else Color.White,
             shadowElevation = 1.dp,
-            border = if (!message.isFromMe) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF)) else null,
-            modifier = Modifier.widthIn(max = 280.dp)
+            border = if (message.isFailed) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFEF5350))
+                     else if (!message.isFromMe) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF)) else null,
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .then(if (onRetry != null) Modifier.clickable { onRetry() } else Modifier)
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text(
                     text = message.text,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (message.isFromMe) Color.White else MaterialTheme.colorScheme.onSurface
+                    color = if (message.isFailed) Color(0xFFB71C1C) else if (message.isFromMe) Color.White else MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = message.timestamp,
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (message.isFromMe) Color.White.copy(alpha = 0.7f) else Color(0xFF737685),
+                    color = if (message.isFailed) Color(0xFFD32F2F) else if (message.isFromMe) Color.White.copy(alpha = 0.7f) else Color(0xFF737685),
                     modifier = Modifier.align(Alignment.End).padding(top = 2.dp)
                 )
             }

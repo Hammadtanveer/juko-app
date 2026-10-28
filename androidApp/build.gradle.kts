@@ -38,7 +38,7 @@ android {
         ?: "YOUR_GOOGLE_PLACES_API_KEY_HERE"
 
     defaultConfig {
-        applicationId = "com.example.juko"
+        applicationId = "in.co.juko"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1

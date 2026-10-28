@@ -47,6 +47,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import com.juko.app.core.util.JukoLogger
+import kotlinx.coroutines.CancellationException
 
 /**
  * Repository implementation for managing passenger bookings, driver requests, and ride reviews.
@@ -213,7 +214,7 @@ class BookingRepositoryImpl(
 
                 domainBookings
             } else {
-                val errorMsg = extractErrorMessage(responseText)
+                val errorMsg = extractErrorMessage(response.status.value, responseText)
                 JukoLogger.e("BookingAPI", "getDriverRideBookings failed (${response.status.value}): $errorMsg")
                 emptyList()
             }
@@ -242,7 +243,8 @@ class BookingRepositoryImpl(
         vehicleName: String?,
         departureDate: String?,
         departureTime: String?,
-        driverId: Int
+        driverId: Int,
+        isFrontSeatAvailable: Boolean
     ): Result<CustomerBookingModel> {
         val numericRideId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
 
@@ -302,17 +304,21 @@ class BookingRepositoryImpl(
             ?: publishedRide?.routeLocations?.firstOrNull { it.isDestination }?.longitude
             ?: 77.3910
 
+        // 3. For individual seat bookings, booking_type must strictly be 1 (SEAT).
+        // booking_type = 2 (WHOLE_CAR) is reserved exclusively for full vehicle bookings.
+        val safeBookingType = if (bookingType == 2) 1 else bookingType
+
         val hasSpecialSeatAddon = isFrontSeat
         val isMultiSeatWithAddon = hasSpecialSeatAddon && seats > 1
 
         if (numericRideId > 0 && isMultiSeatWithAddon) {
             // Front passenger seat option is registered as seatType = 1 in seat_options.
-            // Split into 1 front seat (seatType = 1) and (seats - 1) normal seats (seatType = 0, no extra fee).
+            // Split into 1 front seat (seatType = 2) and (seats - 1) normal seats (seatType = 1, no extra fee).
             val specialInputDto = CreateBookingInputDto(
                 ride = numericRideId,
                 seatsBooked = 1,
-                bookingType = bookingType,
-                seatType = 1, // 1: Front seat option with frontSeatPrice addon
+                bookingType = safeBookingType,
+                seatType = 2, // 2: Front seat per backend Enum (1=Normal, 2=Front, 3=Window)
                 source = finalSource,
                 destination = finalDestination,
                 pickupLatitude = formatCoordinate(safePickupLat),
@@ -330,7 +336,8 @@ class BookingRepositoryImpl(
                 resolvedDriverName = resolvedDriverName,
                 resolvedDriverAvatar = resolvedDriverAvatar,
                 resolvedVehicleName = resolvedVehicleName,
-                resolvedDriverId = resolvedDriverId
+                resolvedDriverId = resolvedDriverId,
+                canFallbackToFrontSeat = false
             )
 
             if (specialResult.isFailure) {
@@ -339,13 +346,13 @@ class BookingRepositoryImpl(
 
             val specialBooking = specialResult.getOrThrow()
 
-            // Book remaining normal seats (seatType = 2, no addon fee; 0 is invalid in backend)
+            // Book remaining normal seats (seatType = 1: Normal seat, no addon fee)
             val remainingSeats = seats - 1
             val normalInputDto = CreateBookingInputDto(
                 ride = numericRideId,
                 seatsBooked = remainingSeats,
-                bookingType = bookingType,
-                seatType = 2, // 2: Normal seat, no addon fee
+                bookingType = safeBookingType,
+                seatType = 1, // 1: Normal seat per backend Enum
                 source = finalSource,
                 destination = finalDestination,
                 pickupLatitude = formatCoordinate(safePickupLat),
@@ -363,14 +370,22 @@ class BookingRepositoryImpl(
                 resolvedDriverName = resolvedDriverName,
                 resolvedDriverAvatar = resolvedDriverAvatar,
                 resolvedVehicleName = resolvedVehicleName,
-                resolvedDriverId = resolvedDriverId
+                resolvedDriverId = resolvedDriverId,
+                canFallbackToFrontSeat = false
             )
 
             if (normalResult.isFailure) {
                 // Rollback the special seat booking so customer doesn't have an orphaned single seat
                 try {
-                    cancelBooking(specialBooking.id, "Multi-seat booking partial failure rollback")
-                } catch (_: Exception) {}
+                    val rollbackSuccess = cancelBooking(specialBooking.id, "Multi-seat booking partial failure rollback")
+                    if (!rollbackSuccess) {
+                        JukoLogger.e("BookingAPI", "Rollback cancelBooking failed for ${specialBooking.id}")
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    JukoLogger.e("BookingAPI", "Exception during rollback cancelBooking for ${specialBooking.id}: ${e.message}")
+                }
                 return normalResult
             }
 
@@ -402,16 +417,16 @@ class BookingRepositoryImpl(
             return Result.success(combinedBooking)
         }
 
-        // 3. Resolve seat type for single seat or standard bookings: 1: Front seat, 2: Normal seat
+        // 3. Resolve seat type for single seat or standard bookings: 1: Normal seat, 2: Front seat
         val seatType = when {
-            isFrontSeat -> 1 // 1: Front seat per seat_options
-            else -> 2 // 2: Normal seat (0 is not a valid choice in backend)
+            isFrontSeat -> 2 // 2: Front seat per backend Enum
+            else -> 1 // 1: Normal seat per backend Enum
         }
 
         val inputDto = CreateBookingInputDto(
             ride = numericRideId,
             seatsBooked = seats,
-            bookingType = bookingType,
+            bookingType = safeBookingType,
             seatType = seatType,
             source = finalSource,
             destination = finalDestination,
@@ -420,6 +435,8 @@ class BookingRepositoryImpl(
             destinationLatitude = formatCoordinate(safeDestLat),
             destinationLongitude = formatCoordinate(safeDestLng)
         )
+
+        val canFallbackToFrontSeat = isFrontSeatAvailable && (publishedRide?.frontSeatIsAvailable ?: true)
 
         return try {
             val result = executeCreateBookingApi(
@@ -431,7 +448,8 @@ class BookingRepositoryImpl(
                 resolvedDriverName = resolvedDriverName,
                 resolvedDriverAvatar = resolvedDriverAvatar,
                 resolvedVehicleName = resolvedVehicleName,
-                resolvedDriverId = resolvedDriverId
+                resolvedDriverId = resolvedDriverId,
+                canFallbackToFrontSeat = canFallbackToFrontSeat
             )
 
             if (result.isSuccess) {
@@ -467,10 +485,8 @@ class BookingRepositoryImpl(
 
     override suspend fun cancelBooking(bookingId: String, reason: String?): Boolean {
         val numericId = bookingId.toIntOrNull() ?: bookingId.filter { it.isDigit() }.toIntOrNull()
-        val localSuccess = RideStateManager.cancelBooking(bookingId)
-
         if (numericId == null) {
-            return localSuccess
+            return RideStateManager.cancelBooking(bookingId)
         }
 
         return try {
@@ -500,22 +516,24 @@ class BookingRepositoryImpl(
                     val domainBooking = bookingData.toDomain()
                     RideStateManager.addCustomerBooking(domainBooking)
                 }
+                RideStateManager.cancelBooking(bookingId)
                 true
             } else {
-                val errorMsg = extractErrorMessage(responseText)
+                val errorMsg = extractErrorMessage(response.status.value, responseText)
                 JukoLogger.e("BookingAPI", "cancelBooking failed (${response.status.value}): $errorMsg")
-                localSuccess
+                false
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             JukoLogger.e("BookingAPI", "cancelBooking error: ${e.message}")
-            localSuccess
+            false
         }
     }
 
     override suspend fun acceptRequest(requestId: String): Boolean {
         val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }
         if (ids.isEmpty()) return false
-        val localAccepted = RideStateManager.acceptRequest(requestId)
 
         var allSuccess = true
         for (singleId in ids) {
@@ -559,23 +577,26 @@ class BookingRepositoryImpl(
                     JukoLogger.response("BookingAPI", response.status.value, responseText)
                 }
 
-                if (!response.status.isSuccess()) {
-                    val errorMsg = extractErrorMessage(responseText)
+                if (response.status.isSuccess()) {
+                    RideStateManager.acceptRequest(singleId)
+                } else {
+                    val errorMsg = extractErrorMessage(response.status.value, responseText)
                     JukoLogger.e("BookingAPI", "acceptRequest failed for $numericId (${response.status.value}): $errorMsg")
                     allSuccess = false
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 JukoLogger.e("BookingAPI", "acceptRequest error for $numericId: ${e.message}")
                 allSuccess = false
             }
         }
-        return localAccepted
+        return allSuccess
     }
 
     override suspend fun rejectRequest(requestId: String, reason: String?): Boolean {
         val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }
         if (ids.isEmpty()) return false
-        val localRejected = RideStateManager.rejectRequest(requestId)
 
         var allSuccess = true
         for (singleId in ids) {
@@ -622,17 +643,21 @@ class BookingRepositoryImpl(
                     JukoLogger.response("BookingAPI", response.status.value, responseText)
                 }
 
-                if (!response.status.isSuccess()) {
-                    val errorMsg = extractErrorMessage(responseText)
+                if (response.status.isSuccess()) {
+                    RideStateManager.rejectRequest(singleId)
+                } else {
+                    val errorMsg = extractErrorMessage(response.status.value, responseText)
                     JukoLogger.e("BookingAPI", "rejectRequest failed for $numericId (${response.status.value}): $errorMsg")
                     allSuccess = false
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 JukoLogger.e("BookingAPI", "rejectRequest error for $numericId: ${e.message}")
                 allSuccess = false
             }
         }
-        return localRejected
+        return allSuccess
     }
 
     override suspend fun submitReview(
@@ -713,7 +738,7 @@ class BookingRepositoryImpl(
                 val listResponse = json.decodeFromString<ListRatingResponseDto>(responseText)
                 listResponse.data?.map { it.toUserReviewItem() } ?: emptyList()
             } else {
-                JukoLogger.e("FeedbackAPI", "getRatings failed (${response.status.value}): $responseText")
+                JukoLogger.e("FeedbackAPI", "getRatings failed with HTTP ${response.status.value}")
                 emptyList()
             }
         } catch (e: Exception) {
@@ -731,7 +756,8 @@ class BookingRepositoryImpl(
         resolvedDriverName: String,
         resolvedDriverAvatar: String?,
         resolvedVehicleName: String,
-        resolvedDriverId: Int
+        resolvedDriverId: Int,
+        canFallbackToFrontSeat: Boolean = true
     ): Result<CustomerBookingModel> {
         return try {
             JukoLogger.d("BookingAPI", "--> POST ${appConfig.baseUrl}/v1/rides/bookings/create/ (seats=${inputDto.seatsBooked}, seatType=${inputDto.seatType})")
@@ -764,38 +790,46 @@ class BookingRepositoryImpl(
                 )
                 Result.success(domainBooking)
             } else {
-                val errorMsg = extractErrorMessage(responseText)
+                val errorMsg = extractErrorMessage(response.status.value, responseText)
                 if (errorMsg.contains("seat_type", ignoreCase = true) && (errorMsg.contains("valid", ignoreCase = true) || errorMsg.contains("choice", ignoreCase = true))) {
-                    val fallbackSeatType = if (inputDto.seatType == 2) 1 else 2
-                    JukoLogger.w("BookingAPI", "seat_type ${inputDto.seatType} rejected, retrying with seat_type $fallbackSeatType")
-                    val retryInput = inputDto.copy(seatType = fallbackSeatType)
-                    val retryResponse = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
-                        contentType(ContentType.Application.Json)
-                        header("Product", "ride_sharing")
-                        header("X-Product", "ride_sharing")
-                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                        val token = tokenManager?.getAccessToken()
-                        if (!token.isNullOrBlank()) {
-                            header("Authorization", "Bearer $token")
-                        }
-                        setBody(retryInput)
+                    // 1 = Normal, 2 = Front. If Front (2) is rejected, fallback to Normal (1).
+                    // If Normal (1) was rejected for some reason, only fallback to Front (2) if front seat is actually available.
+                    val fallbackSeatType = if (inputDto.seatType == 2) {
+                        1 // Fall back to Normal seat
+                    } else {
+                        if (canFallbackToFrontSeat) 2 else null
                     }
-                    val retryText = retryResponse.bodyAsText()
-                    JukoLogger.response("BookingAPI", retryResponse.status.value, retryText)
-                    if (retryResponse.status.isSuccess()) {
-                        val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(retryText)
-                        val bookingData = apiResponse.data ?: throw IllegalStateException("Empty booking data received from server")
-                        val domainBooking = bookingData.toDomain(
-                            rideOriginFallback = finalSource,
-                            rideDestFallback = finalDestination,
-                            departureDateFallback = resolvedDepartureDate,
-                            departureTimeFallback = resolvedDepartureTime,
-                            driverNameFallback = resolvedDriverName,
-                            driverAvatarFallback = resolvedDriverAvatar,
-                            vehicleNameFallback = resolvedVehicleName,
-                            driverIdFallback = resolvedDriverId
-                        )
-                        return Result.success(domainBooking)
+                    if (fallbackSeatType != null) {
+                        JukoLogger.w("BookingAPI", "seat_type ${inputDto.seatType} rejected, retrying with seat_type $fallbackSeatType")
+                        val retryInput = inputDto.copy(seatType = fallbackSeatType)
+                        val retryResponse = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
+                            contentType(ContentType.Application.Json)
+                            header("Product", "ride_sharing")
+                            header("X-Product", "ride_sharing")
+                            header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                            val token = tokenManager?.getAccessToken()
+                            if (!token.isNullOrBlank()) {
+                                header("Authorization", "Bearer $token")
+                            }
+                            setBody(retryInput)
+                        }
+                        val retryText = retryResponse.bodyAsText()
+                        JukoLogger.response("BookingAPI", retryResponse.status.value, retryText)
+                        if (retryResponse.status.isSuccess()) {
+                            val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(retryText)
+                            val bookingData = apiResponse.data ?: throw IllegalStateException("Empty booking data received from server")
+                            val domainBooking = bookingData.toDomain(
+                                rideOriginFallback = finalSource,
+                                rideDestFallback = finalDestination,
+                                departureDateFallback = resolvedDepartureDate,
+                                departureTimeFallback = resolvedDepartureTime,
+                                driverNameFallback = resolvedDriverName,
+                                driverAvatarFallback = resolvedDriverAvatar,
+                                vehicleNameFallback = resolvedVehicleName,
+                                driverIdFallback = resolvedDriverId
+                            )
+                            return Result.success(domainBooking)
+                        }
                     }
                 }
                 JukoLogger.e("BookingAPI", "Create booking failed (${response.status.value}): $errorMsg")
@@ -812,7 +846,7 @@ class BookingRepositoryImpl(
         return rounded.toString()
     }
 
-    private fun extractErrorMessage(responseBody: String): String {
+    internal fun extractErrorMessage(statusCode: Int, responseBody: String): String {
         return try {
             val jsonElement = json.parseToJsonElement(responseBody)
             if (jsonElement is JsonObject) {
@@ -848,9 +882,9 @@ class BookingRepositoryImpl(
                 val message = (jsonElement["message"] as? JsonPrimitive)?.content
                 if (!message.isNullOrBlank()) return message
             }
-            responseBody.take(200)
+            "Request failed with status $statusCode"
         } catch (_: Exception) {
-            responseBody.take(200)
+            "Request failed with status $statusCode"
         }
     }
 }

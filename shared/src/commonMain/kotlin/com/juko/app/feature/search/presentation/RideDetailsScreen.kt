@@ -59,6 +59,8 @@ data class RideDetailsScreen(
         var isFrontSeatAvailable by remember(ride) { mutableStateOf(ride.frontSeatIsAvailable) }
         var frontSeatPrice by remember(ride) { mutableStateOf(ride.frontSeatPrice) }
         var isFrontSeatSelected by remember { mutableStateOf(false) }
+        var selectedSeats by remember { mutableStateOf(1) }
+        var currentAvailableSeats by remember(ride) { mutableStateOf(ride.seatsLeft) }
 
         var currentRouteLocations by remember(ride) {
             mutableStateOf(
@@ -84,6 +86,12 @@ data class RideDetailsScreen(
                     if (!latest.frontSeatIsAvailable) {
                         isFrontSeatSelected = false
                     }
+                    if (latest.availableSeats >= 0) {
+                        currentAvailableSeats = latest.availableSeats
+                        if (selectedSeats > latest.availableSeats && latest.availableSeats > 0) {
+                            selectedSeats = latest.availableSeats
+                        }
+                    }
                     if (latest.routeLocations.isNotEmpty()) {
                         currentRouteLocations = latest.routeLocations
                     }
@@ -103,7 +111,6 @@ data class RideDetailsScreen(
         var selectedPickupIndex by remember {
             mutableStateOf(ride.initialSelectedStopIndex.coerceIn(0, maxPickupIndex))
         }
-        var selectedSeats by remember { mutableStateOf(1) }
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
@@ -248,7 +255,8 @@ data class RideDetailsScreen(
                                         vehicleName = ride.vehicleName,
                                         departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
                                         departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime },
-                                        driverId = ride.driverId
+                                        driverId = ride.driverId,
+                                        isFrontSeatAvailable = isFrontSeatAvailable
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
@@ -258,16 +266,28 @@ data class RideDetailsScreen(
                                         }
                                         showBookingSuccessDialog = true
                                     }.onFailure { error ->
-                                        snackbarHostState.showSnackbar(error.message ?: "Booking failed")
+                                        val rawMsg = error.message ?: "Booking failed"
+                                        val displayMsg = when {
+                                            rawMsg.contains("front", ignoreCase = true) && rawMsg.contains("available", ignoreCase = true) ->
+                                                "The front seat is no longer available. Please deselect front seat and try again."
+                                            rawMsg.contains("seat", ignoreCase = true) && (rawMsg.contains("cannot be booked", ignoreCase = true) || rawMsg.contains("not available", ignoreCase = true)) ->
+                                                "These seats are no longer available. Please select fewer seats or choose another ride."
+                                            else -> rawMsg
+                                        }
+                                        snackbarHostState.showSnackbar(displayMsg)
                                     }
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                            enabled = currentAvailableSeats > 0,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = primaryBlue,
+                                disabledContainerColor = Color(0xFFC3C6D6)
+                            ),
                             modifier = Modifier.height(48.dp)
                         ) {
                             Text(
-                                text = "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}",
+                                text = if (currentAvailableSeats > 0) "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}" else "Sold Out",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -320,9 +340,9 @@ data class RideDetailsScreen(
                                 }
 
                                 Text(
-                                    text = "${ride.seatsLeft} seats available",
+                                    text = "$currentAvailableSeats seats available",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF006844),
+                                    color = if (currentAvailableSeats > 0) Color(0xFF006844) else Color(0xFFBA1A1A),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -543,8 +563,9 @@ data class RideDetailsScreen(
                                     )
 
                                     IconButton(
-                                        onClick = { if (selectedSeats < ride.seatsLeft) selectedSeats++ },
-                                        modifier = Modifier.background(primaryBlue, CircleShape).size(32.dp)
+                                        onClick = { if (selectedSeats < currentAvailableSeats) selectedSeats++ },
+                                        enabled = selectedSeats < currentAvailableSeats,
+                                        modifier = Modifier.background(if (selectedSeats < currentAvailableSeats) primaryBlue else Color(0xFFC3C6D6), CircleShape).size(32.dp)
                                     ) {
                                         Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = Color.White, modifier = Modifier.size(16.dp))
                                     }

@@ -996,5 +996,82 @@ class DtoSerializationTest {
         assertEquals(500, stopPrice)
         assertEquals(1000, stopPrice * 2)
     }
-}
 
+    @Test
+    fun tokenRefreshResponseDtoDeserializesWithObjectErrorsWithoutCrashing() {
+        // Django SimpleJWT error response shape
+        val errorJson = """
+            {
+                "detail": "Token is invalid or expired",
+                "code": "token_not_valid",
+                "errors": {
+                    "detail": "Token is invalid or expired",
+                    "code": "token_not_valid"
+                }
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<TokenRefreshResponseDto>(errorJson)
+        val formatted = formatErrorElement(decoded.errors)
+        assertEquals("Token is invalid or expired", formatted)
+    }
+
+    @Test
+    fun tokenRefreshResponseDtoDeserializesWithStringErrors() {
+        val errorJson = """
+            {
+                "data": null,
+                "errors": "Refresh token expired"
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<TokenRefreshResponseDto>(errorJson)
+        val formatted = formatErrorElement(decoded.errors)
+        assertEquals("Refresh token expired", formatted)
+    }
+
+    @Test
+    fun tokenRefreshResponseDtoDeserializesSuccessPayload() {
+        val successJson = """
+            {
+                "data": {
+                    "access_token": "new_access_token_abc",
+                    "refresh_token": "new_refresh_token_xyz"
+                },
+                "errors": null
+            }
+        """.trimIndent()
+
+        val decoded = json.decodeFromString<TokenRefreshResponseDto>(successJson)
+        assertNotNull(decoded.data)
+        assertEquals("new_access_token_abc", decoded.data?.accessToken)
+        assertEquals("new_refresh_token_xyz", decoded.data?.refreshToken)
+        assertEquals(null, decoded.errors)
+    }
+
+    @Test
+    fun changePasswordRequestDtoSerializesCorrectly() {
+        val dto = ChangePasswordRequestDto(
+            currentPassword = "OldPassword123!",
+            newPassword = "NewPassword123!",
+            confirmPassword = "NewPassword123!"
+        )
+        val encoded = json.encodeToString(dto)
+        assertTrue(encoded.contains("\"current_password\":\"OldPassword123!\""))
+        assertTrue(encoded.contains("\"new_password\":\"NewPassword123!\""))
+        assertTrue(encoded.contains("\"confirm_password\":\"NewPassword123!\""))
+    }
+
+    @Test
+    fun changePasswordResponseDtoDeserializesCorrectly() {
+        val successJson = """
+            {
+                "data": "Password changed successfully.",
+                "errors": null
+            }
+        """.trimIndent()
+        val decoded = json.decodeFromString<ChangePasswordResponseDto>(successJson)
+        assertNotNull(decoded.data)
+        assertEquals(null, decoded.errors)
+    }
+}
