@@ -29,6 +29,8 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.analytics)
+
+    testImplementation(libs.junit)
 }
 
 android {
@@ -63,7 +65,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            buildConfigField("String", "APP_ENVIRONMENT", "\"DEV\"")
+        }
         release {
+            buildConfigField("String", "APP_ENVIRONMENT", "\"PROD\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

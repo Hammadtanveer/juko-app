@@ -2,6 +2,8 @@
 
 Last reviewed: 2026-11-07 (Asia/Calcutta). Repository: `D:\Projects\Juko`.
 
+Environment update (2026-11-08): Android now reads its environment from build-generated configuration: debug selects DEV, release selects PROD. Startup resets custom URL overrides and rejects a non-PROD environment in non-debug builds. See `docs/BUILD_ENVIRONMENTS.md` and the Android variant regression tests. Other sections retain their stated inspection scope.
+
 ## 1. Purpose and evidence
 
 This document is the working context for future development and handover. It combines the owner's supplied handover with inspection of the current frontend source, Gradle configuration, manifest, repositories, and project documentation. Source observations describe implementation, not proof that a feature works against a deployed backend.
@@ -114,7 +116,7 @@ Source: `core/config/AppConfig.kt`, HTTP factories, `JukoApplication.kt`.
 | STAGING | https://staging-api.juko.app |
 | PROD | https://api.juko.app |
 
-**Current Android startup explicitly selects DEV, including when the app is not a debug build.** AppConfig also defaults to DEV. A custom base URL can override the environment through `customBaseUrl` / `setServerUrl()`. These URLs are configuration values; reachability was not tested. Production selection is a concrete release task.
+**Android startup now selects DEV for debug and PROD for release via BuildConfig.APP_ENVIRONMENT.** The shared AppConfig initial default remains DEV; Android applies its build setting before initializing networking. Startup clears an existing custom URL override. Explicit runtime overrides remain available through `customBaseUrl` / `setServerUrl()`. These URLs are configuration values; reachability was not tested. iOS environment selection requires a separate platform review.
 
 Ktor uses OkHttp on Android and Darwin on iOS; JSON parsing tolerates unknown keys, lenient input, default encoding, and coerced input values. Central Bearer auth loads persistent tokens and refreshes through `/v1/users/token/refresh/`. Code distinguishes definitive rejection from transient server/network failures so temporary refresh failures retain credentials. Inspect `HttpClientAuthConsistencyTest.kt` when changing this behavior.
 
@@ -197,7 +199,7 @@ Owner-listed priorities, still pending unless confirmed elsewhere:
 2. Prepare a privacy policy, public account/data-deletion webpage and Google Play Data Safety answers based on verified behavior.
 3. Confirm legal developer name/address, official support email, and any applicable grievance/contact details. `support@juko.app` was an example, not a verified address. Determine legal obligations with current authoritative guidance when undertaking compliance work; the supplied handover is not legal authority.
 4. Resolve seat-type and multi-seat contract conflicts, and exercise availability, pricing, request acceptance/cancellation and concurrent bookings.
-5. Select and validate the production API environment; current Android startup forces DEV.
+5. Android build-specific environment selection is implemented; verify production API availability and release-device behavior. Review iOS selection separately.
 6. Verify FCM server registration and delivery, runtime permissions, deletion cleanup, release signing/shrinking, and device behavior.
 7. Validate iOS on macOS/Xcode and devices; presence of targets and native implementations does not establish App Store readiness.
 

@@ -11,9 +11,7 @@ class JukoApplication : Application() {
         super.onCreate()
 
         com.juko.app.core.storage.AndroidPlatformContext.context = this
-        com.juko.app.core.config.AppConfig.isDebug = BuildConfig.DEBUG
-        // shortcut: devtunnel used while server is being set up. Switch to PROD once server is deployed.
-        com.juko.app.core.config.AppConfig.environment = com.juko.app.core.config.AppEnvironment.DEV
+        configureAppForBuild()
         com.juko.app.core.data.RideStateManager.restoreFromStorage()
 
         val koinApp = startKoin {
