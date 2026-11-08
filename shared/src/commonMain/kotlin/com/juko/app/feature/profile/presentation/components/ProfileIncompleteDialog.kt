@@ -1,4 +1,5 @@
 package com.juko.app.feature.profile.presentation.components
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.profile.domain.DriverProfileManager
 
 @Composable
@@ -27,7 +27,7 @@ fun ProfileIncompleteDialog(
     onCompleteClick: () -> Unit
 ) {
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
     val manager = DriverProfileManager
 
     val isPhoneValid = manager.phoneNumber.length == 10
@@ -42,13 +42,13 @@ fun ProfileIncompleteDialog(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFFFEF3C7)),
+                    .background(com.juko.app.core.presentation.theme.JukoWarningContainer),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Outlined.WarningAmber,
                     contentDescription = null,
-                    tint = Color(0xFFD97706),
+                    tint = com.juko.app.core.presentation.theme.JukoWarning,
                     modifier = Modifier.size(28.dp)
                 )
             }
@@ -75,7 +75,7 @@ fun ProfileIncompleteDialog(
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF1F3FF),
+                    color = JukoSurfaceContainerLow,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -105,7 +105,7 @@ fun ProfileIncompleteDialog(
         confirmButton = {
             Button(
                 onClick = onCompleteClick,
-                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary),
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -138,14 +138,14 @@ fun RequirementItem(
         Icon(
             if (isComplete) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel,
             contentDescription = null,
-            tint = if (isComplete) Color(0xFF006844) else Color(0xFFBA1A1A),
+            tint = if (isComplete) JukoSuccess else com.juko.app.core.presentation.theme.JukoError,
             modifier = Modifier.size(18.dp)
         )
         Text(
             text = title,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (isComplete) FontWeight.Medium else FontWeight.SemiBold,
-            color = if (isComplete) Color(0xFF006844) else Color(0xFFBA1A1A)
+            color = if (isComplete) JukoSuccess else com.juko.app.core.presentation.theme.JukoError
         )
     }
 }

@@ -1,4 +1,5 @@
 package com.juko.app.feature.search.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -32,7 +33,6 @@ import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.RouteLocationState
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
@@ -105,7 +105,7 @@ data class RideDetailsScreen(
             } catch (_: Exception) {}
         }
 
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val maxPickupIndex = (currentRouteLocations.size - 2).coerceAtLeast(0)
         var selectedPickupIndex by remember {
@@ -197,7 +197,7 @@ data class RideDetailsScreen(
                             Text(
                                 text = "TOTAL PRICE",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF737685),
+                                color = JukoOnSurfaceVariant,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
@@ -282,7 +282,7 @@ data class RideDetailsScreen(
                             enabled = currentAvailableSeats > 0,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = primaryBlue,
-                                disabledContainerColor = Color(0xFFC3C6D6)
+                                disabledContainerColor = JukoOutlineVariant
                             ),
                             modifier = Modifier.height(48.dp)
                         ) {
@@ -290,7 +290,7 @@ data class RideDetailsScreen(
                                 text = if (currentAvailableSeats > 0) "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}" else "Sold Out",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = JukoOnPrimary
                             )
                         }
                     }
@@ -313,9 +313,9 @@ data class RideDetailsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(spacing.md),
@@ -327,7 +327,7 @@ data class RideDetailsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = Color(0xFFE8EDFF),
+                                    color = JukoBrandTint,
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Text(
@@ -342,12 +342,12 @@ data class RideDetailsScreen(
                                 Text(
                                     text = "$currentAvailableSeats seats available",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (currentAvailableSeats > 0) Color(0xFF006844) else Color(0xFFBA1A1A),
+                                    color = if (currentAvailableSeats > 0) JukoSuccess else JukoError,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
 
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            HorizontalDivider(color = JukoOutlineVariant)
 
                             // Boarding Point Selection Header
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -360,7 +360,7 @@ data class RideDetailsScreen(
                                 Text(
                                     text = "Tap any stop below to choose your pickup location.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF737685)
+                                    color = JukoOnSurfaceVariant
                                 )
                             }
 
@@ -388,9 +388,9 @@ data class RideDetailsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(spacing.md),
@@ -432,12 +432,12 @@ data class RideDetailsScreen(
                                             Icon(
                                                 Icons.Filled.Star,
                                                 contentDescription = null,
-                                                tint = Color(0xFFF59E0B),
+                                                tint = JukoWarning,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = "${ride.driverRating} · Verified Driver",
+                                                text = "${ride.driverRating} Â· Verified Driver",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -479,7 +479,7 @@ data class RideDetailsScreen(
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            HorizontalDivider(color = JukoOutlineVariant)
 
                             // Vehicle & Amenities
                             Row(
@@ -520,9 +520,9 @@ data class RideDetailsScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(spacing.md),
@@ -542,7 +542,7 @@ data class RideDetailsScreen(
                             ) {
                                 Column {
                                     Text("Number of Seats", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                    Text("₹$currentPricePerSeat per seat from ${selectedPickupLocation.name}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                    Text("₹$currentPricePerSeat per seat from ${selectedPickupLocation.name}", style = MaterialTheme.typography.bodySmall, color = JukoOnSurfaceVariant)
                                 }
 
                                 Row(
@@ -551,7 +551,7 @@ data class RideDetailsScreen(
                                 ) {
                                     IconButton(
                                         onClick = { if (selectedSeats > 1) selectedSeats-- },
-                                        modifier = Modifier.border(1.dp, Color(0xFFC3C6D6), CircleShape).size(32.dp)
+                                        modifier = Modifier.border(1.dp, JukoOutlineVariant, CircleShape).size(32.dp)
                                     ) {
                                         Icon(Icons.Outlined.Remove, contentDescription = "Decrease", modifier = Modifier.size(16.dp))
                                     }
@@ -565,16 +565,16 @@ data class RideDetailsScreen(
                                     IconButton(
                                         onClick = { if (selectedSeats < currentAvailableSeats) selectedSeats++ },
                                         enabled = selectedSeats < currentAvailableSeats,
-                                        modifier = Modifier.background(if (selectedSeats < currentAvailableSeats) primaryBlue else Color(0xFFC3C6D6), CircleShape).size(32.dp)
+                                        modifier = Modifier.background(if (selectedSeats < currentAvailableSeats) primaryBlue else JukoOutlineVariant, CircleShape).size(32.dp)
                                     ) {
-                                        Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = Color.White, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = if (selectedSeats < currentAvailableSeats) JukoOnPrimary else JukoOnSurfaceVariant, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
 
                             // Seat Add-on Options (Shown if front seat is available)
                             if (isFrontSeatAvailable) {
-                                HorizontalDivider(color = Color(0xFFF1F3FF))
+                                HorizontalDivider(color = JukoOutlineVariant)
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -584,7 +584,7 @@ data class RideDetailsScreen(
                                     Column {
                                         Text("Front Seat Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                         val subtitle = if (frontSeatPrice > 0) "+₹$frontSeatPrice extra comfort" else "Included"
-                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = JukoOnSurfaceVariant)
                                     }
                                     Switch(
                                         checked = isFrontSeatSelected,
@@ -602,9 +602,9 @@ data class RideDetailsScreen(
                 item {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFFE8EDFF).copy(alpha = 0.5f),
+                        color = JukoBrandTint.copy(alpha = 0.5f),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFDAE2FF))
+                        border = BorderStroke(1.dp, JukoOutlineVariant)
                     ) {
                         Column(
                             modifier = Modifier.padding(spacing.md),
@@ -618,7 +618,7 @@ data class RideDetailsScreen(
                             Text(
                                 text = "Free cancellation up to 2 hours before departure. Drivers and passengers are verified via Government ID.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF434654)
+                                color = JukoOnSurfaceVariant
                             )
                         }
                     }
@@ -635,7 +635,7 @@ data class RideDetailsScreen(
                         Icon(
                             Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = Color(0xFF006844),
+                            tint = JukoSuccess,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -647,7 +647,7 @@ data class RideDetailsScreen(
                         Text("You have booked $selectedSeats seat(s) with ${ride.driverName} for ₹$totalPrice.")
                         
                         Surface(
-                            color = Color(0xFFE3FCEF),
+                            color = JukoSuccessContainer,
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -659,13 +659,13 @@ data class RideDetailsScreen(
                                 Icon(
                                     Icons.Outlined.Check,
                                     contentDescription = null,
-                                    tint = Color(0xFF006644),
+                                    tint = JukoSuccess,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     "Direct Boarding: No OTP or PIN required. Simply arrive at your boarding stop and board the vehicle!",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF006644),
+                                    color = JukoSuccess,
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -680,7 +680,7 @@ data class RideDetailsScreen(
                             "Drop-off: ${destinationLocation.name} (${destinationLocation.estimatedTime})",
                             fontWeight = FontWeight.SemiBold
                         )
-                        Text("You can chat with your driver anytime from 'Your Rides'.", color = Color(0xFF737685), fontSize = 13.sp)
+                        Text("You can chat with your driver anytime from 'Your Rides'.", color = JukoOnSurfaceVariant, fontSize = 13.sp)
                     }
                 },
                 confirmButton = {
@@ -690,7 +690,7 @@ data class RideDetailsScreen(
                             bookingRepository.selectRidesTab(1)
                             navigator.push(com.juko.app.feature.rides.presentation.MyRidesScreen(initialTab = 1))
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                     ) {
                         Text("View Bookings")
                     }
@@ -718,7 +718,7 @@ data class RideDetailsScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFE8EDFF)),
+                            .background(JukoBrandTint),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -744,7 +744,7 @@ data class RideDetailsScreen(
                             showAuthRequiredDialog = false
                             navigator.push(AuthScreen())
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text("Log In / Sign Up", fontWeight = FontWeight.Bold)
@@ -767,9 +767,9 @@ private fun BoardingStopTimelineRow(
     onSelect: () -> Unit
 ) {
     val loc = stateItem.location
-    val primaryBlue = Color(0xFF0052CC)
-    val passedGray = Color(0xFF9E9E9E)
-    val trackColor = if (stateItem.isDisabled) Color(0xFFE0E0E0) else Color(0xFFD0DCFF)
+    val primaryBlue = JukoPrimary
+    val passedGray = JukoOnSurfaceVariant
+    val trackColor = if (stateItem.isDisabled) JukoSurfaceContainerHighest else JukoOutlineVariant
 
     val isDestination = loc.isDestination
     val isClickable = !isDestination && !stateItem.isSelected
@@ -798,9 +798,9 @@ private fun BoardingStopTimelineRow(
                     .background(
                         when {
                             stateItem.isSelected -> primaryBlue
-                            stateItem.isDisabled -> Color(0xFFEEEEEE)
-                            isDestination -> Color(0xFFE3FCEF)
-                            else -> Color(0xFFE8EDFF)
+                            stateItem.isDisabled -> JukoSurfaceContainerHigh
+                            isDestination -> JukoSuccessContainer
+                            else -> JukoBrandTint
                         }
                     )
                     .border(
@@ -808,7 +808,7 @@ private fun BoardingStopTimelineRow(
                         when {
                             stateItem.isSelected -> primaryBlue
                             stateItem.isDisabled -> passedGray
-                            isDestination -> Color(0xFF36B37E)
+                            isDestination -> JukoSuccess
                             else -> primaryBlue
                         },
                         CircleShape
@@ -816,7 +816,7 @@ private fun BoardingStopTimelineRow(
                 contentAlignment = Alignment.Center
             ) {
                 if (stateItem.isSelected) {
-                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(Color.White))
+                    Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(JukoSurface))
                 } else if (stateItem.isDisabled) {
                     Icon(
                         Icons.Outlined.Close,
@@ -828,7 +828,7 @@ private fun BoardingStopTimelineRow(
                     Icon(
                         Icons.Outlined.LocationOn,
                         contentDescription = null,
-                        tint = Color(0xFF36B37E),
+                        tint = JukoSuccess,
                         modifier = Modifier.size(12.dp)
                     )
                 } else {
@@ -878,7 +878,7 @@ private fun BoardingStopTimelineRow(
 
                         if (loc.isSource) {
                             Surface(
-                                color = Color(0xFFE8EDFF),
+                                color = JukoBrandTint,
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
@@ -891,14 +891,14 @@ private fun BoardingStopTimelineRow(
                             }
                         } else if (isDestination) {
                             Surface(
-                                color = Color(0xFFE3FCEF),
+                                color = JukoSuccessContainer,
                                 shape = RoundedCornerShape(4.dp)
                             ) {
                                 Text(
                                     text = "DESTINATION",
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = Color(0xFF006644),
+                                    color = JukoSuccess,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -908,7 +908,7 @@ private fun BoardingStopTimelineRow(
                     Text(
                         text = if (loc.estimatedTime.isNotBlank()) "Est. time: ${loc.estimatedTime}" else "Scheduled stop",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (stateItem.isDisabled) passedGray else Color(0xFF737685)
+                        color = if (stateItem.isDisabled) passedGray else JukoOnSurfaceVariant
                     )
                 }
 
@@ -924,11 +924,11 @@ private fun BoardingStopTimelineRow(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(Icons.Outlined.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                                Icon(Icons.Outlined.Check, contentDescription = null, tint = JukoOnPrimary, modifier = Modifier.size(12.dp))
                                 Text(
                                     text = "Selected Pickup",
                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                    color = Color.White,
+                                    color = JukoOnPrimary,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -936,7 +936,7 @@ private fun BoardingStopTimelineRow(
                     }
                     stateItem.isDisabled -> {
                         Surface(
-                            color = Color(0xFFF5F5F5),
+                            color = JukoSurfaceContainerLow,
                             shape = RoundedCornerShape(6.dp)
                         ) {
                             Text(
@@ -952,15 +952,15 @@ private fun BoardingStopTimelineRow(
                         Text(
                             text = "Drop-off Only",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF006644),
+                            color = JukoSuccess,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     else -> {
                         Surface(
-                            color = Color(0xFFF1F5FE),
+                            color = JukoBrandTint,
                             shape = RoundedCornerShape(6.dp),
-                            border = BorderStroke(1.dp, Color(0xFFD0DCFF))
+                            border = BorderStroke(1.dp, JukoOutlineVariant)
                         ) {
                             Text(
                                 text = "Tap to Board",
@@ -980,7 +980,7 @@ private fun BoardingStopTimelineRow(
 @Composable
 private fun AmenityBadge(icon: ImageVector, label: String) {
     Surface(
-        color = Color(0xFFF1F3FF),
+        color = JukoSurfaceContainerLow,
         shape = RoundedCornerShape(percent = 50)
     ) {
         Row(
@@ -988,8 +988,8 @@ private fun AmenityBadge(icon: ImageVector, label: String) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = Color(0xFF0052CC), modifier = Modifier.size(14.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF041B3C), fontWeight = FontWeight.Medium)
+            Icon(icon, contentDescription = null, tint = JukoPrimary, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = JukoOnSurface, fontWeight = FontWeight.Medium)
         }
     }
 }

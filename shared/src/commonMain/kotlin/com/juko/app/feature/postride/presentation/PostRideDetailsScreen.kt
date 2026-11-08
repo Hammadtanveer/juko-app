@@ -1,4 +1,5 @@
 package com.juko.app.feature.postride.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -26,7 +27,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
 import org.koin.compose.koinInject
@@ -172,14 +172,14 @@ private fun StepIndicator(step: Int) {
             modifier = Modifier
                 .width(12.dp)
                 .height(1.dp)
-                .background(Color(0xFFC3C6D6))
+                .background(JukoOutlineVariant)
         )
         StepPill(text = "2 DETAILS", isActive = step == 2, modifier = Modifier.weight(1f))
         Box(
             modifier = Modifier
                 .width(12.dp)
                 .height(1.dp)
-                .background(Color(0xFFC3C6D6))
+                .background(JukoOutlineVariant)
         )
         StepPill(text = "3 REVIEW", isActive = step == 3, modifier = Modifier.weight(1f))
     }
@@ -189,14 +189,14 @@ private fun StepIndicator(step: Int) {
 private fun StepPill(text: String, isActive: Boolean, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        color = if (isActive) MaterialTheme.colorScheme.primary else Color(0xFFF4F5F7),
+        color = if (isActive) MaterialTheme.colorScheme.primary else JukoSurfaceContainerHigh,
         shape = RoundedCornerShape(percent = 50)
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (isActive) Color.White else Color(0xFF737685),
+            color = if (isActive) JukoOnPrimary else JukoOnSurfaceVariant,
             fontWeight = FontWeight.Bold,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -212,8 +212,9 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        shadowElevation = 2.dp
+        color = JukoSurfaceContainerLow,
+        border = BorderStroke(1.dp, JukoOutlineVariant),
+        shadowElevation = 0.dp
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
@@ -225,13 +226,13 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                     text = "SEATS OFFERED",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF475569)
+                    color = JukoOnSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "Offer between 1 and 6 passenger seats",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF64748B)
+                    color = JukoOnSurfaceVariant
                 )
             }
             Row(
@@ -244,7 +245,7 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                         .size(38.dp)
                         .border(
                             width = 1.2.dp,
-                            color = if (canDecrease) Color(0xFFB0B8C8) else Color(0xFFE2E8F0),
+                            color = if (canDecrease) JukoSurfaceContainerHigh else JukoSurfaceContainerLow,
                             shape = CircleShape
                         ),
                     enabled = canDecrease
@@ -252,7 +253,7 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                     Icon(
                         Icons.Default.Remove,
                         contentDescription = "Decrease seats",
-                        tint = if (canDecrease) Color(0xFF0F172A) else Color(0xFF94A3B8),
+                        tint = if (canDecrease) JukoOnSurface else JukoOutline,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -261,7 +262,7 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                     text = state.availableSeats.toString(),
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 IconButton(
@@ -269,7 +270,7 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                     modifier = Modifier
                         .size(38.dp)
                         .background(
-                            color = if (canIncrease) primaryColor else Color(0xFFE2E8F0),
+                            color = if (canIncrease) primaryColor else JukoSurfaceContainerLow,
                             shape = CircleShape
                         ),
                     enabled = canIncrease
@@ -277,7 +278,7 @@ private fun CapacityCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                     Icon(
                         Icons.Default.Add,
                         contentDescription = "Increase seats",
-                        tint = if (canIncrease) Color.White else Color(0xFF94A3B8),
+                        tint = if (canIncrease) JukoOnPrimary else JukoOutline,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -291,8 +292,9 @@ private fun SeatPreferencesCard(state: PostRideState, onEvent: (PostRideEvent) -
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        shadowElevation = 2.dp
+        color = JukoSurfaceContainerLow,
+        border = BorderStroke(1.dp, JukoOutlineVariant),
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(
@@ -327,11 +329,11 @@ private fun SeatPreferencesCard(state: PostRideState, onEvent: (PostRideEvent) -
 private fun PriceAdjuster(label: String, price: Int, onPriceChange: (Int) -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        color = Color(0xFFF4F5F7),
+        color = JukoSurfaceContainerHigh,
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -339,7 +341,7 @@ private fun PriceAdjuster(label: String, price: Int, onPriceChange: (Int) -> Uni
             ) {
                 IconButton(
                     onClick = { if (price >= 10) onPriceChange(price - 10) },
-                    modifier = Modifier.size(28.dp).border(1.dp, Color(0xFFC3C6D6), CircleShape)
+                    modifier = Modifier.size(28.dp).border(1.dp, JukoOutlineVariant, CircleShape)
                 ) {
                     Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
@@ -348,7 +350,7 @@ private fun PriceAdjuster(label: String, price: Int, onPriceChange: (Int) -> Uni
                     onClick = { onPriceChange(price + 10) },
                     modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -360,8 +362,9 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        shadowElevation = 2.dp
+        color = JukoSurfaceContainerLow,
+        border = BorderStroke(1.dp, JukoOutlineVariant),
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(
@@ -382,7 +385,7 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
             
             if (state.isWholeCarBookingEnabled) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("WHOLE CAR PRICE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                    Text("WHOLE CAR PRICE", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
                     OutlinedTextField(
                         value = if (state.wholeCarPrice == 0) "" else state.wholeCarPrice.toString(),
                         onValueChange = { input ->
@@ -395,7 +398,7 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
                                 "₹ ",
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1E1E1E)
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             )
                         },
@@ -403,7 +406,7 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
                             Text(
                                 "0",
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = Color(0xFFB0B3C1)
+                                    color = JukoOnSurfaceVariant
                                 )
                             )
                         },
@@ -427,17 +430,18 @@ private fun AdditionalPreferencesCard(state: PostRideState, onEvent: (PostRideEv
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
-        shadowElevation = 2.dp
+        color = JukoSurfaceContainerLow,
+        border = BorderStroke(1.dp, JukoOutlineVariant),
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("RIDE PREFERENCES", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+            Text("RIDE PREFERENCES", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
             PreferenceToggle(
                 text = "Roof Rail / Carrier",
                 checked = state.roofCarrierAvailable,
                 onCheckedChange = { onEvent(PostRideEvent.ToggleRoofCarrier) }
             )
-            HorizontalDivider(color = Color(0xFFF4F5F7))
+            HorizontalDivider(color = JukoOutlineVariant)
             PreferenceToggle(
                 text = "Auto Accept Booking",
                 checked = state.autoAccept,

@@ -15,9 +15,7 @@ enum class AppEnvironment(val defaultBaseUrl: String) {
  */
 object AppConfig {
 
-    /**
-     * Active backend environment. Defaults to [AppEnvironment.DEV].
-     */
+    // shortcut: Using DEV tunnel while server is pending setup, update to PROD or use setServerUrl() when backend is deployed.
     var environment: AppEnvironment = AppEnvironment.DEV
 
     /**
@@ -27,7 +25,7 @@ object AppConfig {
     var isDebug: Boolean = false
 
     /**
-     * Custom override for base URL (e.g. for local testing via 10.0.2.2 or ngrok).
+     * Custom override for base URL (e.g. for switching to new server or local testing).
      */
     var customBaseUrl: String? = null
 
@@ -36,6 +34,13 @@ object AppConfig {
      */
     val baseUrl: String
         get() = (customBaseUrl?.takeIf { it.isNotBlank() } ?: environment.defaultBaseUrl).trimEnd('/')
+
+    /**
+     * Helper to easily switch the active backend server URL when setup is ready.
+     */
+    fun setServerUrl(url: String) {
+        customBaseUrl = url.trimEnd('/')
+    }
 
     /**
      * Google Places API Key.

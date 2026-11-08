@@ -1,4 +1,5 @@
 package com.juko.app.feature.auth.presentation.forgotpassword
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,7 +33,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.network.dto.OtpPurpose
 import com.juko.app.core.network.dto.OtpType
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.domain.usecase.ForgotPasswordUseCase
 import com.juko.app.feature.auth.domain.usecase.SendOtpUseCase
 import com.juko.app.feature.auth.domain.usecase.VerifyOtpUseCase
@@ -296,7 +296,7 @@ class ForgotPasswordScreen(
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.Send,
                                             contentDescription = "Send OTP",
-                                            tint = Color.White,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.size(22.dp)
                                         )
                                     }
@@ -351,7 +351,7 @@ class ForgotPasswordScreen(
                         if (successMessage != null) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFE8F5E9),
+                                color = JukoSuccessContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -362,13 +362,13 @@ class ForgotPasswordScreen(
                                     Icon(
                                         Icons.Outlined.CheckCircle,
                                         contentDescription = null,
-                                        tint = Color(0xFF2E7D32),
+                                        tint = JukoSuccess,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
                                         text = successMessage.orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF2E7D32),
+                                        color = JukoSuccess,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -429,13 +429,13 @@ class ForgotPasswordScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.CheckCircle,
                                         contentDescription = null,
-                                        tint = Color.White
+                                        tint = MaterialTheme.colorScheme.onPrimary
                                     )
                                     Text(
                                         text = "Verify OTP",
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = MaterialTheme.colorScheme.onPrimary
                                     )
                                 }
                             }

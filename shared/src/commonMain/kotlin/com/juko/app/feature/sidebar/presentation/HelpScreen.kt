@@ -1,4 +1,5 @@
 package com.juko.app.feature.sidebar.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
@@ -23,7 +24,6 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.presentation.theme.LocalSpacing
 import kotlinx.coroutines.launch
 
 data class FaqItem(
@@ -40,7 +40,7 @@ class HelpScreen : Screen {
         val spacing = LocalSpacing.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val faqs = remember { getMockFaqs() }
         var selectedCategory by remember { mutableStateOf("All") }
@@ -97,8 +97,9 @@ class HelpScreen : Screen {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = primaryBlue,
-                        shadowElevation = 2.dp
+                        color = JukoSurfaceContainerLow,
+                        border = BorderStroke(1.dp, JukoOutlineVariant),
+                        shadowElevation = 0.dp
                     ) {
                         Column(
                             modifier = Modifier.padding(spacing.md),
@@ -108,12 +109,12 @@ class HelpScreen : Screen {
                                 text = "Need immediate assistance?",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = JukoOnSurface
                             )
                             Text(
                                 text = "Our 24/7 dedicated support team is here to help with your rides, safety, and bookings.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
+                                color = JukoOnSurfaceVariant
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -151,7 +152,7 @@ class HelpScreen : Screen {
                             text = "FREQUENTLY ASKED QUESTIONS",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF737685)
+                            color = JukoOnSurfaceVariant
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -160,9 +161,9 @@ class HelpScreen : Screen {
                             categories.forEach { cat ->
                                 val isSelected = selectedCategory == cat
                                 Surface(
-                                    color = if (isSelected) primaryBlue else Color.White,
+                                    color = if (isSelected) primaryBlue else JukoSurfaceContainerLow,
                                     shape = RoundedCornerShape(percent = 50),
-                                    border = BorderStroke(1.dp, if (isSelected) primaryBlue else Color(0xFFC3C6D6)),
+                                    border = BorderStroke(1.dp, if (isSelected) primaryBlue else JukoOutlineVariant),
                                     modifier = Modifier.clickable { selectedCategory = cat }
                                 ) {
                                     Text(
@@ -170,7 +171,7 @@ class HelpScreen : Screen {
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else Color(0xFF5D5F5F)
+                                        color = if (isSelected) JukoOnPrimary else JukoSecondary
                                     )
                                 }
                             }
@@ -196,7 +197,8 @@ private fun QuickSupportButton(
 ) {
     Surface(
         modifier = modifier.clickable { onClick() },
-        color = Color.White.copy(alpha = 0.15f),
+        color = JukoSurfaceContainerHigh,
+        border = BorderStroke(1.dp, JukoOutlineVariant),
         shape = RoundedCornerShape(8.dp)
     ) {
         Row(
@@ -204,9 +206,9 @@ private fun QuickSupportButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = JukoPrimary, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = JukoOnSurface, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -215,16 +217,16 @@ private fun QuickSupportButton(
 private fun ExpandableFaqCard(faq: FaqItem) {
     var isExpanded by remember { mutableStateOf(false) }
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { isExpanded = !isExpanded },
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, JukoBrandTint)
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),
@@ -252,11 +254,11 @@ private fun ExpandableFaqCard(faq: FaqItem) {
 
             AnimatedVisibility(visible = isExpanded) {
                 Column(modifier = Modifier.padding(top = spacing.xs)) {
-                    HorizontalDivider(color = Color(0xFFF1F3FF), modifier = Modifier.padding(bottom = spacing.xs))
+                    HorizontalDivider(color = JukoSurfaceContainerLow, modifier = Modifier.padding(bottom = spacing.xs))
                     Text(
                         text = faq.answer,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF5D5F5F),
+                        color = JukoSecondary,
                         lineHeight = 20.sp
                     )
                 }

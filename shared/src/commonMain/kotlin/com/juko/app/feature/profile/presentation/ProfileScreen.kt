@@ -1,4 +1,5 @@
 package com.juko.app.feature.profile.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -39,7 +40,6 @@ import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
@@ -81,7 +81,7 @@ data class ProfileScreen(
         val coroutineScope = rememberCoroutineScope()
         val drawerController = LocalDrawerController.current
 
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val getProfileUseCase = koinInject<GetProfileUseCase>()
         val updateProfileUseCase = koinInject<UpdateProfileUseCase>()
@@ -305,7 +305,7 @@ data class ProfileScreen(
                 Column {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 1.dp
                     ) {
                         Row(
@@ -431,7 +431,7 @@ data class ProfileScreen(
                                 initials = userInitials,
                                 size = 120.dp,
                                 modifier = Modifier
-                                    .border(4.dp, Color.White, CircleShape)
+                                    .border(3.dp, JukoPrimary, CircleShape)
                                     .clip(CircleShape)
                                     .clickable {
                                         navigator.push(
@@ -467,7 +467,7 @@ data class ProfileScreen(
                                 Icon(
                                     Icons.Outlined.Edit,
                                     contentDescription = "Edit Photo",
-                                    tint = Color.White,
+                                    tint = JukoOnPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -504,9 +504,9 @@ data class ProfileScreen(
                                 )
                             },
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
-                        shadowElevation = 1.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        color = JukoSurfaceContainerLow,
+                        shadowElevation = 0.dp,
+                        border = BorderStroke(1.dp, JukoOutlineVariant)
                     ) {
                         Column(
                             modifier = Modifier
@@ -526,13 +526,13 @@ data class ProfileScreen(
                                             Icon(
                                                 Icons.Filled.Star,
                                                 contentDescription = null,
-                                                tint = Color(0xFFF59E0B),
+                                                tint = JukoWarning,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
                                     Text(
-                                        text = "${avgRating.ifBlank { "5.0" }} · $totalCompletedRides rides completed",
+                                        text = "${avgRating.ifBlank { "5.0" }} Â· $totalCompletedRides rides completed",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -547,7 +547,7 @@ data class ProfileScreen(
                                 }
                             } else {
                                 Surface(
-                                    color = Color(0xFFE3FCEF),
+                                    color = JukoSuccessContainer,
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Text(
@@ -555,7 +555,7 @@ data class ProfileScreen(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF006644)
+                                        color = JukoSuccess
                                     )
                                 }
                             }
@@ -565,7 +565,7 @@ data class ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Surface(
-                                    color = Color(0xFFE0E8FF),
+                                    color = JukoBrandTint,
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Text(
@@ -577,7 +577,7 @@ data class ProfileScreen(
                                     )
                                 }
                                 Surface(
-                                    color = Color(0xFFF0F4FF),
+                                    color = JukoSurfaceContainerHigh,
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Row(
@@ -658,8 +658,8 @@ data class ProfileScreen(
                                 Surface(
                                     modifier = Modifier.width(64.dp).height(56.dp),
                                     shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, Color(0xFFC3C6D6)),
-                                    color = Color.White
+                                    border = BorderStroke(1.dp, JukoOutlineVariant),
+                                    color = JukoSurface
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
@@ -690,7 +690,7 @@ data class ProfileScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     trailingIcon = {
                                         Surface(
-                                            color = if (phoneNumber.length == 10) Color(0xFFDAE2FF) else Color(0xFFF1F3FF),
+                                            color = if (phoneNumber.length == 10) JukoBrandTint else JukoSurfaceContainerLow,
                                             shape = RoundedCornerShape(percent = 50),
                                             modifier = Modifier.padding(end = 6.dp)
                                         ) {
@@ -702,13 +702,13 @@ data class ProfileScreen(
                                                 Icon(
                                                     Icons.Outlined.Verified,
                                                     contentDescription = null,
-                                                    tint = if (phoneNumber.length == 10) primaryBlue else Color(0xFF737685),
+                                                    tint = if (phoneNumber.length == 10) primaryBlue else JukoOnSurfaceVariant,
                                                     modifier = Modifier.size(14.dp)
                                                 )
                                                 Text(
                                                     text = if (phoneNumber.length == 10) "Verified" else "10 digits",
                                                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                    color = if (phoneNumber.length == 10) primaryBlue else Color(0xFF737685),
+                                                    color = if (phoneNumber.length == 10) primaryBlue else JukoOnSurfaceVariant,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -748,7 +748,7 @@ data class ProfileScreen(
                                 )
                                 if (isDriverVerified) {
                                     Surface(
-                                        color = Color(0xFFE6F4EA),
+                                        color = JukoSuccessContainer,
                                         shape = RoundedCornerShape(percent = 50)
                                     ) {
                                         Row(
@@ -759,13 +759,13 @@ data class ProfileScreen(
                                             Icon(
                                                 Icons.Outlined.Verified,
                                                 contentDescription = null,
-                                                tint = Color(0xFF137333),
+                                                tint = JukoSuccess,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = "Verified",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF137333),
+                                                color = JukoSuccess,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -866,7 +866,7 @@ data class ProfileScreen(
                                     Icon(
                                         Icons.Outlined.Add,
                                         contentDescription = "Add Vehicle",
-                                        tint = Color.White,
+                                        tint = JukoOnPrimary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -889,8 +889,8 @@ data class ProfileScreen(
                                         )
                                     },
                                 shape = RoundedCornerShape(12.dp),
-                                color = Color(0xFFF1F5FE),
-                                border = BorderStroke(1.dp, Color(0xFFD4E2FF))
+                                color = JukoBrandTint,
+                                border = BorderStroke(1.dp, JukoOutlineVariant)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(16.dp),
@@ -1113,21 +1113,21 @@ data class ProfileScreen(
                                 .height(52.dp),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFFBA1A1A)
+                                contentColor = JukoError
                             ),
-                            border = BorderStroke(1.dp, Color(0xFFFFDAD6))
+                            border = BorderStroke(1.dp, JukoErrorContainer)
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.Logout,
                                 contentDescription = null,
-                                tint = Color(0xFFBA1A1A),
+                                tint = JukoError,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Log Out",
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFBA1A1A),
+                                color = JukoError,
                                 fontSize = 15.sp
                             )
                         }
@@ -1142,20 +1142,20 @@ data class ProfileScreen(
                                     .fillMaxWidth()
                                     .height(48.dp),
                                 colors = ButtonDefaults.textButtonColors(
-                                    contentColor = Color(0xFFBA1A1A)
+                                    contentColor = JukoError
                                 )
                             ) {
                                 Icon(
                                     Icons.Outlined.PersonOff,
                                     contentDescription = null,
-                                    tint = Color(0xFFBA1A1A),
+                                    tint = JukoError,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Delete My Account",
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFBA1A1A),
+                                    color = JukoError,
                                     fontSize = 14.sp
                                 )
                             }
@@ -1196,7 +1196,7 @@ data class ProfileScreen(
                                 com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                     ) {
                         Text("Log Out")
                     }
@@ -1218,7 +1218,7 @@ data class ProfileScreen(
                     Icon(
                         Icons.Outlined.WarningAmber,
                         contentDescription = null,
-                        tint = Color(0xFFBA1A1A),
+                        tint = JukoError,
                         modifier = Modifier.size(32.dp)
                     )
                 },
@@ -1227,7 +1227,7 @@ data class ProfileScreen(
                         "Delete Your Account?",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium,
-                        color = Color(0xFFBA1A1A)
+                        color = JukoError
                     )
                 },
                 text = {
@@ -1256,11 +1256,11 @@ data class ProfileScreen(
                             }
                         },
                         enabled = !isDeletingAccount,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A))
+                        colors = ButtonDefaults.buttonColors(containerColor = JukoErrorContainer, contentColor = JukoOnErrorContainer)
                     ) {
                         if (isDeletingAccount) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = JukoOnErrorContainer,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1290,7 +1290,7 @@ data class ProfileScreen(
                     Icon(
                         Icons.Outlined.Delete,
                         contentDescription = null,
-                        tint = Color(0xFFBA1A1A),
+                        tint = JukoError,
                         modifier = Modifier.size(28.dp)
                     )
                 },
@@ -1331,12 +1331,12 @@ data class ProfileScreen(
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A)),
+                        colors = ButtonDefaults.buttonColors(containerColor = JukoErrorContainer, contentColor = JukoOnErrorContainer),
                         enabled = !isDeletingVehicle
                     ) {
                         if (isDeletingVehicle) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = JukoOnErrorContainer,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -1373,9 +1373,9 @@ private fun LicenceUploadCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, if (hasError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, if (hasError) MaterialTheme.colorScheme.error.copy(alpha = 0.6f) else JukoBrandTint)
     ) {
         Column(modifier = Modifier.padding(spacing.md), verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
             Row(
@@ -1385,7 +1385,7 @@ private fun LicenceUploadCard(
                 Text(
                     text = label.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (hasError) MaterialTheme.colorScheme.error else Color(0xFF737685),
+                    color = if (hasError) MaterialTheme.colorScheme.error else JukoOnSurfaceVariant,
                     fontWeight = FontWeight.Bold
                 )
                 if (isRequired) {
@@ -1405,14 +1405,14 @@ private fun LicenceUploadCard(
                         .fillMaxWidth()
                         .height(110.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (hasError) Color(0xFFFFF0F0) else Color(0xFFF1F3FF))
+                        .background(if (hasError) JukoErrorContainer else JukoSurfaceContainerLow)
                         .drawBehind {
                             val stroke = Stroke(
                                 width = 2.dp.toPx(),
                                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 12f), 0f)
                             )
                             drawRoundRect(
-                                color = if (hasError) Color(0xFFBA1A1A) else Color(0xFFC3C6D6),
+                                color = if (hasError) JukoError else JukoOutlineVariant,
                                 style = stroke
                             )
                         }
@@ -1426,13 +1426,13 @@ private fun LicenceUploadCard(
                         Icon(
                             Icons.Outlined.AddAPhoto,
                             contentDescription = null,
-                            tint = if (hasError) Color(0xFFBA1A1A) else Color(0xFF737685),
+                            tint = if (hasError) JukoError else JukoOnSurfaceVariant,
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
                             text = if (hasError) "Photo required — Tap to upload" else "Upload / take photo",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (hasError) Color(0xFFBA1A1A) else Color(0xFF737685),
+                            color = if (hasError) JukoError else JukoOnSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -1454,7 +1454,7 @@ private fun LicenceUploadCard(
                             .fillMaxWidth()
                             .height(140.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFF1F3FF)),
+                            .background(JukoSurfaceContainerLow),
                         contentAlignment = Alignment.Center
                     ) {
                         AsyncImage(
@@ -1475,7 +1475,7 @@ private fun LicenceUploadCard(
                             onClick = onRetake,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, Color(0xFFC3C6D6))
+                            border = BorderStroke(1.dp, JukoOutlineVariant)
                         ) {
                             Text("Retake", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)
                         }
@@ -1506,9 +1506,9 @@ private fun VehicleCard(
             .width(220.dp)
             .clickable { onEditClick() },
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, JukoBrandTint)
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),
@@ -1519,7 +1519,7 @@ private fun VehicleCard(
                     .fillMaxWidth()
                     .height(90.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFFF1F3FF)),
+                    .background(JukoSurfaceContainerLow),
                 contentAlignment = Alignment.Center
             ) {
                 val rawPhotoUrl = vehicle.imageUrl?.takeIf { it.isNotBlank() } ?: vehicle.photos.firstOrNull()?.takeIf { it.isNotBlank() }
@@ -1546,7 +1546,7 @@ private fun VehicleCard(
                     Icon(
                         Icons.Outlined.DirectionsCar,
                         contentDescription = null,
-                        tint = Color(0xFF0052CC),
+                        tint = JukoPrimary,
                         modifier = Modifier.size(44.dp)
                     )
                 }
@@ -1559,12 +1559,13 @@ private fun VehicleCard(
                         .padding(6.dp)
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(JukoSurfaceContainerHigh)
+                        .border(1.dp, JukoOutlineVariant, CircleShape)
                 ) {
                     Icon(
                         Icons.Outlined.Edit,
                         contentDescription = "Edit Vehicle",
-                        tint = Color(0xFF0052CC),
+                        tint = JukoPrimary,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -1577,7 +1578,8 @@ private fun VehicleCard(
                         .padding(6.dp)
                         .size(28.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.9f))
+                        .background(JukoSurfaceContainerHigh)
+                        .border(1.dp, JukoOutlineVariant, CircleShape)
                 ) {
                     Icon(
                         Icons.Outlined.Delete,
@@ -1606,10 +1608,10 @@ private fun VehicleCard(
                     text = "${vehicle.seatingCapacity}-Seater",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
-                    color = Color(0xFF737685)
+                    color = JukoOnSurfaceVariant
                 )
                 Surface(
-                    color = Color(0xFFE0E8FF),
+                    color = JukoBrandTint,
                     shape = RoundedCornerShape(4.dp)
                 ) {
                     Text(

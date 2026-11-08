@@ -1,4 +1,5 @@
 package com.juko.app.feature.search.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +39,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.SearchRepository
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import org.koin.compose.koinInject
@@ -63,7 +63,7 @@ data class SearchResultsScreen(
         var verifiedProfileOnly by remember { mutableStateOf(false) }
         var showFilterDialog by remember { mutableStateOf(false) }
 
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
         var currentOrigin by remember { mutableStateOf(origin) }
         var currentDestination by remember { mutableStateOf(destination) }
 
@@ -149,10 +149,10 @@ data class SearchResultsScreen(
                                         .padding(top = 8.dp, end = 8.dp)
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White)
+                                        .background(JukoSurface)
                                         .padding(1.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFEF4444))
+                                        .background(JukoError)
                                 )
                             }
                         }
@@ -162,7 +162,7 @@ data class SearchResultsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = spacing.xs),
-                            color = Color(0xFFE0E8FF),
+                            color = JukoBrandTint,
                             shape = RoundedCornerShape(12.dp)
                         ) {
                             Row(
@@ -208,7 +208,7 @@ data class SearchResultsScreen(
                                     modifier = Modifier
                                         .size(36.dp)
                                         .clip(CircleShape)
-                                        .background(Color.White)
+                                        .background(JukoSurfaceContainerLow)
                                 ) {
                                     Icon(
                                         Icons.Outlined.Edit,
@@ -310,9 +310,9 @@ data class SearchResultsScreen(
                                 .fillMaxWidth()
                                 .padding(vertical = spacing.xl),
                             shape = RoundedCornerShape(16.dp),
-                            color = Color.White,
+                            color = JukoSurface,
                             shadowElevation = 1.dp,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF))
+                            border = androidx.compose.foundation.BorderStroke(1.dp, JukoBrandTint)
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -323,7 +323,7 @@ data class SearchResultsScreen(
                                     modifier = Modifier
                                         .size(56.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFF1F5FE)),
+                                        .background(JukoBrandTint),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -344,7 +344,7 @@ data class SearchResultsScreen(
                                     else
                                         "No available rides matched '${currentOrigin.ifBlank { "Any" }} → ${currentDestination.ifBlank { "Any" }}'. Try searching from a nearby stop or view all available rides.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFF737685),
+                                    color = JukoOnSurfaceVariant,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Button(
@@ -354,7 +354,7 @@ data class SearchResultsScreen(
                                         verifiedProfileOnly = false
                                         selectedSortOption = SearchSortOption.EARLIEST_DEPARTURE
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary),
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text("Reset Filters & View All Rides", fontWeight = FontWeight.Bold)
@@ -424,13 +424,13 @@ private fun FilterChipPill(
     isSelected: Boolean = false,
     onClick: () -> Unit
 ) {
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
     Surface(
-        color = if (isSelected) Color(0xFFDAE2FF).copy(alpha = 0.5f) else Color.White,
+        color = if (isSelected) JukoBrandTint else JukoSurfaceContainerLow,
         shape = RoundedCornerShape(percent = 50),
         border = androidx.compose.foundation.BorderStroke(
             1.dp,
-            if (isSelected) primaryBlue.copy(alpha = 0.4f) else Color(0xFFE0E8FF)
+            if (isSelected) primaryBlue else JukoOutlineVariant
         ),
         modifier = Modifier.clickable { onClick() }
     ) {
@@ -467,16 +467,16 @@ private fun SearchResultCard(
     onDriverClick: () -> Unit = {}
 ) {
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() },
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        shadowElevation = 2.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF))
+        color = JukoSurfaceContainerLow,
+        shadowElevation = 0.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, JukoOutlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),
@@ -546,7 +546,7 @@ private fun SearchResultCard(
                                         modifier = Modifier
                                             .width(2.dp)
                                             .height(14.dp)
-                                            .background(Color(0xFFCCD9FF))
+                                            .background(JukoOutlineVariant)
                                     )
                                     Box(
                                         modifier = Modifier
@@ -556,7 +556,7 @@ private fun SearchResultCard(
                                     Text(
                                         text = stopName,
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                        color = Color(0xFF424754),
+                                        color = JukoOnSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -573,12 +573,12 @@ private fun SearchResultCard(
                                 modifier = Modifier
                                     .width(2.dp)
                                     .height(14.dp)
-                                    .background(Color(0xFFCCD9FF))
+                                    .background(JukoOutlineVariant)
                             )
                             Text(
                                 text = "Direct route",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = Color(0xFF737685)
+                                color = JukoOnSurfaceVariant
                             )
                         }
                     }
@@ -638,7 +638,7 @@ private fun SearchResultCard(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFE8EDFF), modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = JukoBrandTint, modifier = Modifier.padding(vertical = 4.dp))
 
             // Bottom Section: Driver & Seats
             Row(
@@ -672,7 +672,7 @@ private fun SearchResultCard(
                                 Icon(
                                     Icons.Outlined.CheckCircle,
                                     contentDescription = "Verified Driver",
-                                    tint = Color(0xFF0284C7),
+                                    tint = primaryBlue,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
@@ -684,7 +684,7 @@ private fun SearchResultCard(
                             Icon(
                                 Icons.Outlined.Star,
                                 contentDescription = null,
-                                tint = Color(0xFF006844),
+                                tint = JukoSuccess,
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
@@ -698,7 +698,7 @@ private fun SearchResultCard(
                 }
 
                 Surface(
-                    color = if (ride.seatsLeft <= 1) Color(0xFFDFE0E0) else Color(0xFFDAE2FF).copy(alpha = 0.5f),
+                    color = if (ride.seatsLeft <= 1) JukoSecondaryContainer else JukoSurfaceContainerHigh,
                     shape = RoundedCornerShape(4.dp)
                 ) {
                     Row(
@@ -709,14 +709,14 @@ private fun SearchResultCard(
                         Icon(
                             Icons.Outlined.Group,
                             contentDescription = null,
-                            tint = if (ride.seatsLeft <= 1) Color(0xFF5D5F5F) else primaryBlue,
+                            tint = if (ride.seatsLeft <= 1) JukoSecondary else primaryBlue,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = "${ride.seatsLeft} ${if (ride.seatsLeft == 1) "seat left" else "seats left"}",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             fontWeight = FontWeight.SemiBold,
-                            color = if (ride.seatsLeft <= 1) Color(0xFF5D5F5F) else primaryBlue
+                            color = if (ride.seatsLeft <= 1) JukoSecondary else primaryBlue
                         )
                     }
                 }
@@ -757,7 +757,7 @@ private fun FilterSortDialog(
 ) {
     var tempSort by remember { mutableStateOf(currentSort) }
     var tempVerified by remember { mutableStateOf(verifiedOnly) }
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -793,7 +793,7 @@ private fun FilterSortDialog(
                         text = "SORT BY",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF737685)
+                        color = JukoOnSurfaceVariant
                     )
                     SearchSortOption.entries.forEach { option ->
                         Row(
@@ -820,7 +820,7 @@ private fun FilterSortDialog(
                     }
                 }
 
-                HorizontalDivider(color = Color(0xFFE8EDFF))
+                HorizontalDivider(color = JukoBrandTint)
 
                 // Section 2: TRUST & SAFETY
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -828,7 +828,7 @@ private fun FilterSortDialog(
                         text = "TRUST AND SAFETY",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF737685)
+                        color = JukoOnSurfaceVariant
                     )
                     Row(
                         modifier = Modifier
@@ -847,7 +847,7 @@ private fun FilterSortDialog(
                             Icon(
                                 Icons.Outlined.VerifiedUser,
                                 contentDescription = null,
-                                tint = if (tempVerified) primaryBlue else Color(0xFF737685),
+                                tint = if (tempVerified) primaryBlue else JukoOnSurfaceVariant,
                                 modifier = Modifier.size(20.dp)
                             )
                             Column {
@@ -860,7 +860,7 @@ private fun FilterSortDialog(
                                 Text(
                                     text = "Government ID & licence verified drivers",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                    color = Color(0xFF737685)
+                                    color = JukoOnSurfaceVariant
                                 )
                             }
                         }
@@ -879,7 +879,7 @@ private fun FilterSortDialog(
                     onApply(tempSort, tempVerified)
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary),
                 shape = RoundedCornerShape(8.dp)
             ) {
                 Text("Apply", fontWeight = FontWeight.Bold)
@@ -895,10 +895,10 @@ private fun FilterSortDialog(
 
 @Composable
 fun searchResultsShimmerBrush(): Brush {
-    val shimmerColors = listOf(
-        Color(0xFFE2E8F0),
-        Color(0xFFF1F5F9),
-        Color(0xFFE2E8F0),
+    val shimmerColors = listOf<Color>(
+        JukoSurfaceContainerLow,
+        JukoSurfaceContainerHigh,
+        JukoSurfaceContainerLow,
     )
     val transition = rememberInfiniteTransition(label = "shimmerTransition")
     val translateAnimation = transition.animateFloat(
@@ -926,9 +926,9 @@ fun SearchResultSkeletonCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 1.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = androidx.compose.foundation.BorderStroke(1.dp, JukoBrandTint)
     ) {
         Column(
             modifier = Modifier
@@ -1038,7 +1038,7 @@ fun SearchResultSkeletonCard(
                 }
             }
 
-            HorizontalDivider(color = Color(0xFFF1F5F9), modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(color = JukoOutlineVariant, modifier = Modifier.padding(vertical = 4.dp))
 
             // Bottom section: Driver avatar, name, and seats remaining
             Row(

@@ -293,4 +293,80 @@ class JukoLoggerTest {
         val okLog = JukoLogger.formatResponseLog("RideAPI", 200, "{\"id\":123}")
         assertEquals("[RideAPI] <-- HTTP 200 OK (size=10 bytes)", okLog)
     }
+
+    @Test
+    fun testSanitizeRedactsSensitiveCustomHeadersAndPreservesSafeHeaders() {
+        val headersLog = """
+            Content-Type: application/json
+            Host: api.juko.com
+            X-Product: ride_sharing
+            X-Refresh-Token: 39a48f0b-7bb4-4c8e-a987-123456789abc
+            X-Access-Token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0
+            X-Auth-Token: custom_token_val_999
+            Proxy-Authorization: Basic dXNlcjpwYXNz
+            X-Api-Key: a1b2c3d4e5f6g7h8
+            client_secret: mySuperSecretKey99
+        """.trimIndent()
+
+        val sanitized = JukoLogger.sanitize(headersLog)
+
+        // Sensitive credentials must be redacted
+        assertFalse(sanitized.contains("39a48f0b-7bb4-4c8e-a987-123456789abc"))
+        assertFalse(sanitized.contains("eyJzdWIiOiIxMjM0NTY3ODkwIn0"))
+        assertFalse(sanitized.contains("custom_token_val_999"))
+        assertFalse(sanitized.contains("dXNlcjpwYXNz"))
+        assertFalse(sanitized.contains("a1b2c3d4e5f6g7h8"))
+        assertFalse(sanitized.contains("mySuperSecretKey99"))
+
+        assertTrue(sanitized.contains("X-Refresh-Token: [REDACTED]"))
+        assertTrue(sanitized.contains("X-Access-Token: [REDACTED]"))
+        assertTrue(sanitized.contains("X-Auth-Token: [REDACTED]"))
+        assertTrue(sanitized.contains("Proxy-Authorization: [REDACTED]"))
+        assertTrue(sanitized.contains("X-Api-Key: [REDACTED]"))
+        assertTrue(sanitized.contains("client_secret: [REDACTED]"))
+
+        // Safe operational headers must be preserved
+        assertTrue(sanitized.contains("Content-Type: application/json"))
+        assertTrue(sanitized.contains("Host: api.juko.com"))
+        assertTrue(sanitized.contains("X-Product: ride_sharing"))
+    }
+
+    @Test
+    fun testSanitizeRedactsExpandedQueryParams() {
+        val url = "https://api.juko.com/v1/resource?product=ride_sharing&auth_token=secret_auth&access=access_123&refresh=refresh_456&secret=topsecret&client_secret=client_sec_789&credential=cred_abc&filter=active"
+        val sanitized = JukoLogger.sanitize(url)
+
+        assertFalse(sanitized.contains("secret_auth"))
+        assertFalse(sanitized.contains("access_123"))
+        assertFalse(sanitized.contains("refresh_456"))
+        assertFalse(sanitized.contains("topsecret"))
+        assertFalse(sanitized.contains("client_sec_789"))
+        assertFalse(sanitized.contains("cred_abc"))
+
+        assertTrue(sanitized.contains("auth_token=[REDACTED]"))
+        assertTrue(sanitized.contains("access=[REDACTED]"))
+        assertTrue(sanitized.contains("refresh=[REDACTED]"))
+        assertTrue(sanitized.contains("secret=[REDACTED]"))
+        assertTrue(sanitized.contains("client_secret=[REDACTED]"))
+        assertTrue(sanitized.contains("credential=[REDACTED]"))
+
+        // Safe parameters preserved
+        assertTrue(sanitized.contains("product=ride_sharing"))
+        assertTrue(sanitized.contains("filter=active"))
+    }
+
+    @Test
+    fun testSanitizeRedactsHeadersWithPrefixesAndIndentation() {
+        val logWithPrefixes = """
+            -> X-Refresh-Token: secret_refresh_val
+               X-Access-Token: secret_access_val
+        """.trimIndent()
+
+        val sanitized = JukoLogger.sanitize(logWithPrefixes)
+
+        assertFalse(sanitized.contains("secret_refresh_val"))
+        assertFalse(sanitized.contains("secret_access_val"))
+        assertTrue(sanitized.contains("-> X-Refresh-Token: [REDACTED]"))
+        assertTrue(sanitized.contains("   X-Access-Token: [REDACTED]"))
+    }
 }

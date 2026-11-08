@@ -1,8 +1,11 @@
 package com.juko.app.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Domain model for a customer's confirmed booking as a passenger.
  */
+@Serializable
 data class CustomerBookingModel(
     val id: String,
     val rideId: String = "",
@@ -24,6 +27,7 @@ data class CustomerBookingModel(
 /**
  * Passenger entry on a driver's published ride, categorized by boarding stop.
  */
+@Serializable
 data class PassengerEntry(
     val id: String = "",
     val name: String,
@@ -42,6 +46,7 @@ data class PassengerEntry(
 /**
  * Domain model for a ride published by a driver/host.
  */
+@Serializable
 data class PublishedRideModel(
     val id: String,
     val origin: String,
@@ -74,31 +79,9 @@ data class PublishedRideModel(
 }
 
 /**
- * Domain model for an incoming booking request from a passenger.
- */
-data class BookingRequestModel(
-    val id: String,
-    val rideId: String = "",
-    val passengerName: String,
-    val rating: Double,
-    val ridesCount: Int,
-    val seatsRequested: Int,
-    val distanceAway: String,
-    val pickupStation: String,
-    val routeStops: List<String>,
-    val date: String,
-    val timeSlot: String,
-    val isWholeCar: Boolean,
-    val seatPreference: String?,
-    val toEarn: Int,
-    val fareBreakdown: String?,
-    val timeAgo: String,
-    val avatarUrl: String?
-)
-
-/**
  * Domain model for a past completed or cancelled ride in History.
  */
+@Serializable
 data class HistoryRideModel(
     val id: String,
     val origin: String,

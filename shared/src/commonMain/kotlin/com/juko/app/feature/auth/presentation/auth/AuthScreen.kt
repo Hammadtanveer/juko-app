@@ -1,4 +1,5 @@
 package com.juko.app.feature.auth.presentation.auth
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -40,7 +41,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoSegmentedControl
 import com.juko.app.core.presentation.components.JukoTextField
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.presentation.login.LoginEvent
 import com.juko.app.feature.auth.presentation.login.LoginSideEffect
 import com.juko.app.feature.auth.presentation.login.LoginState
@@ -476,13 +476,13 @@ private fun SignupForm(
                             .size(28.dp),
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.primary,
-                        shadowElevation = 2.dp
+                        shadowElevation = 0.dp
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = null,
                             modifier = Modifier.padding(6.dp),
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }

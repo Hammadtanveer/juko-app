@@ -5,6 +5,7 @@ import java.io.FileInputStream
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.googleServices)
 }
 
 kotlin {
@@ -23,10 +24,15 @@ dependencies {
     // Koin for dependency injection
     implementation(libs.koin.android)
     implementation(libs.koin.core)
+
+    // Firebase Cloud Messaging & Analytics
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.analytics)
 }
 
 android {
-    namespace = "com.example.juko"
+    namespace = "in.co.juko"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     val localProps = Properties()
@@ -34,8 +40,13 @@ android {
     if (localFile.exists()) {
         localProps.load(FileInputStream(localFile))
     }
-    val googlePlacesApiKey = localProps.getProperty("GOOGLE_PLACES_API_KEY")?.takeIf { it.isNotBlank() }
-        ?: "YOUR_GOOGLE_PLACES_API_KEY_HERE"
+    val googlePlacesApiKeyProp = localProps.getProperty("GOOGLE_PLACES_API_KEY")?.takeIf { it.isNotBlank() }
+    val googlePlacesApiKey = if (googlePlacesApiKeyProp != null) {
+        googlePlacesApiKeyProp
+    } else {
+        logger.warn("WARNING: 'GOOGLE_PLACES_API_KEY' is missing or blank in local.properties. Location autocomplete and place resolution will be unavailable.")
+        "YOUR_GOOGLE_PLACES_API_KEY_HERE"
+    }
 
     defaultConfig {
         applicationId = "in.co.juko"
@@ -53,7 +64,8 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

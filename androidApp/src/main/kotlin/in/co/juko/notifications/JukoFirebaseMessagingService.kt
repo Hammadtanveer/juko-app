@@ -1,0 +1,108 @@
+package `in`.co.juko.notifications
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import com.juko.app.core.util.JukoLogger
+import `in`.co.juko.MainActivity
+import `in`.co.juko.R
+
+/**
+ * Handles Firebase Cloud Messaging token updates and incoming push notifications.
+ */
+class JukoFirebaseMessagingService : FirebaseMessagingService() {
+
+    companion object {
+        const val CHANNEL_ID = "juko_alerts_channel"
+        const val CHANNEL_NAME = "Juko Notifications"
+        const val PREFS_NAME = "juko_fcm_prefs"
+        const val KEY_FCM_TOKEN = "fcm_device_token"
+
+        /**
+         * Ensures the default high-importance notification channel is created for Android 8.0+.
+         */
+        fun createNotificationChannel(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    CHANNEL_ID,
+                    CHANNEL_NAME,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Notifications for ride updates, bookings, and chat messages"
+                    enableLights(true)
+                    enableVibration(true)
+                }
+                val notificationManager = context.getSystemService(NotificationManager::class.java)
+                notificationManager?.createNotificationChannel(channel)
+            }
+        }
+    }
+
+    override fun onNewToken(token: String) {
+        super.onNewToken(token)
+        JukoLogger.d("FCM", "New FCM registration token generated: $token")
+
+        // Persist token locally
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_FCM_TOKEN, token).apply()
+    }
+
+    override fun onMessageReceived(remoteMessage: RemoteMessage) {
+        super.onMessageReceived(remoteMessage)
+        JukoLogger.d("FCM", "Message received from: ${remoteMessage.from}")
+
+        // 1. Extract title and body from notification payload or data payload
+        val title = remoteMessage.notification?.title
+            ?: remoteMessage.data["title"]
+            ?: "Juko"
+        val body = remoteMessage.notification?.body
+            ?: remoteMessage.data["body"]
+            ?: remoteMessage.data["message"]
+            ?: ""
+
+        if (body.isNotBlank() || title.isNotBlank()) {
+            showNotification(title, body, remoteMessage.data)
+        }
+    }
+
+    private fun showNotification(title: String, body: String, data: Map<String, String>) {
+        createNotificationChannel(this)
+
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            data.forEach { (key, value) ->
+                putExtra(key, value)
+            }
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            (System.currentTimeMillis() % 10000).toInt(),
+            intent,
+            PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setContentIntent(pendingIntent)
+
+        val notificationManager = NotificationManagerCompat.from(this)
+        try {
+            notificationManager.notify((System.currentTimeMillis() % 100000).toInt(), notificationBuilder.build())
+        } catch (e: SecurityException) {
+            JukoLogger.w("FCM", "POST_NOTIFICATIONS permission not granted: ${e.message}")
+        }
+    }
+}

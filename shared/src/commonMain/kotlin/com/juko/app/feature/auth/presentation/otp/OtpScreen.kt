@@ -1,4 +1,5 @@
 package com.juko.app.feature.auth.presentation.otp
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +26,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.auth.presentation.resetpassword.ResetPasswordScreen
 import com.juko.app.feature.main.MainContainerScreen
@@ -265,7 +265,7 @@ private fun OtpContent(
                     if (state.successMessage != null) {
                         Text(
                             text = state.successMessage,
-                            color = Color(0xFF1B873F),
+                            color = com.juko.app.core.presentation.theme.JukoSuccess,
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
@@ -291,7 +291,8 @@ private fun OtpContent(
                         shape = MaterialTheme.shapes.medium,
                         enabled = !state.isLoading,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         if (state.isLoading) {

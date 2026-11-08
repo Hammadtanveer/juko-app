@@ -70,7 +70,7 @@ fun LocationAutocompleteRow(
                     modifier = Modifier
                         .weight(1f)
                         .width(2.dp)
-                        .background(Color(0xFFC3C6D6))
+                        .background(MaterialTheme.colorScheme.outlineVariant)
                 )
             }
         }
@@ -87,7 +87,7 @@ fun LocationAutocompleteRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                     BasicTextField(
                         value = city,
@@ -107,7 +107,7 @@ fun LocationAutocompleteRow(
                                     Text(
                                         text = placeholder,
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = Color(0xFFC3C6D6)
+                                        color = MaterialTheme.colorScheme.outlineVariant
                                     )
                                 }
                                 innerTextField()
@@ -125,7 +125,7 @@ fun LocationAutocompleteRow(
                             Icon(
                                 Icons.Outlined.Close,
                                 contentDescription = "Clear",
-                                tint = Color(0xFF9E9E9E),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -138,7 +138,7 @@ fun LocationAutocompleteRow(
                             Icon(
                                 Icons.Outlined.DeleteOutline,
                                 contentDescription = "Remove",
-                                tint = Color(0xFFBA1A1A),
+                                tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -153,9 +153,9 @@ fun LocationAutocompleteRow(
                         .fillMaxWidth()
                         .padding(top = 8.dp),
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.White,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE0E8FF))
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                         suggestions.take(4).forEach { suggestion ->
@@ -174,7 +174,7 @@ fun LocationAutocompleteRow(
                                     modifier = Modifier
                                         .size(32.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFF1F5FE)),
+                                        .background(MaterialTheme.colorScheme.surfaceContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
@@ -195,7 +195,7 @@ fun LocationAutocompleteRow(
                                         Text(
                                             text = suggestion.secondaryText,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFF737685)
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }

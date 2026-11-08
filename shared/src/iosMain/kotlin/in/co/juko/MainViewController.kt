@@ -1,4 +1,4 @@
-package com.example.juko
+package `in`.co.juko
 
 import androidx.compose.ui.window.ComposeUIViewController
 
