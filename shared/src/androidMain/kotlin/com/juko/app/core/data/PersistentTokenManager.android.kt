@@ -6,124 +6,106 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.juko.app.core.storage.AndroidPlatformContext
 
-/**
- * Android implementation of [TokenManager] backed by hardware-protected [EncryptedSharedPreferences].
- * Encrypts keys using AES256_SIV and values using AES256_GCM via Android Keystore.
- */
-class AndroidPersistentTokenManager : TokenManager {
-
-    private var inMemoryAccess: String? = null
-    private var inMemoryRefresh: String? = null
-    private var cachedPrefs: SharedPreferences? = null
-
-    private fun getPrefs(): SharedPreferences? {
-        cachedPrefs?.let { return it }
-        val context = AndroidPlatformContext.context ?: return null
-        val prefs = try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-
-            val securePrefs = EncryptedSharedPreferences.create(
-                context,
-                SECURE_PREFS_NAME,
-                masterKey,
+/** Encrypted persistence when available; a storage failure keeps this session in memory only. */
+class AndroidPersistentTokenManager(
+    private val securePreferencesFactory: () -> SharedPreferences? = {
+        AndroidPlatformContext.context?.let { context ->
+            val key = MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            EncryptedSharedPreferences.create(
+                context, SECURE_PREFS_NAME, key,
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-
-            // Transparent migration from legacy unencrypted prefs if present
-            migrateLegacyPrefsIfNecessary(context, securePrefs)
-
-            securePrefs
-        } catch (e: Throwable) {
-            // Fallback to standard private prefs if Keystore hardware is unavailable in specific test/headless environments
-            context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
         }
-        cachedPrefs = prefs
-        return prefs
+    },
+    private val legacyPreferencesFactory: () -> SharedPreferences? = {
+        AndroidPlatformContext.context?.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+) : TokenManager {
+    private var inMemoryAccess: String? = null
+    private var inMemoryRefresh: String? = null
+    private var cachedPrefs: SharedPreferences? = null
+    private var storageUnavailable = false
+    private var loggedOut = false
+
+    private fun getPrefs(): SharedPreferences? {
+        if (storageUnavailable) return null
+        cachedPrefs?.let { return it }
+        return try {
+            val secure = securePreferencesFactory() ?: return null
+            val legacy = legacyPreferencesFactory()
+            val access = legacy?.getString(KEY_ACCESS_TOKEN, null)
+            val refresh = legacy?.getString(KEY_REFRESH_TOKEN, null)
+            if (access != null || refresh != null) {
+                val editor = secure.edit()
+                // A failed legacy cleanup must never overwrite newer encrypted credentials.
+                if (access != null && !secure.contains(KEY_ACCESS_TOKEN)) editor.putString(KEY_ACCESS_TOKEN, access)
+                if (refresh != null && !secure.contains(KEY_REFRESH_TOKEN)) editor.putString(KEY_REFRESH_TOKEN, refresh)
+                check(editor.commit()) { "Unable to migrate credentials securely" }
+                check(legacy.edit().clear().commit()) { "Unable to clear legacy credentials" }
+            }
+            cachedPrefs = secure
+            secure
+        } catch (_: Exception) {
+            storageUnavailable = true
+            null
+        }
     }
 
-    private fun migrateLegacyPrefsIfNecessary(context: Context, securePrefs: SharedPreferences) {
+    private fun persist(key: String, value: String) {
+        val prefs = getPrefs() ?: return
         try {
-            val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
-            val legacyAccess = legacyPrefs.getString(KEY_ACCESS_TOKEN, null)
-            val legacyRefresh = legacyPrefs.getString(KEY_REFRESH_TOKEN, null)
-
-            if (legacyAccess != null || legacyRefresh != null) {
-                val editor = securePrefs.edit()
-                if (legacyAccess != null) editor.putString(KEY_ACCESS_TOKEN, legacyAccess)
-                if (legacyRefresh != null) editor.putString(KEY_REFRESH_TOKEN, legacyRefresh)
-                editor.commit()
-
-                // Clear unencrypted legacy tokens synchronously
-                legacyPrefs.edit().clear().commit()
+            if (!prefs.edit().putString(key, value).commit()) {
+                storageUnavailable = true
+                cachedPrefs = null
             }
-        } catch (_: Throwable) {
-            // Non-critical migration failure
+        } catch (_: Exception) {
+            storageUnavailable = true
+            cachedPrefs = null
         }
     }
 
     override suspend fun saveAccessToken(token: String) {
-        inMemoryAccess = token
-        val prefs = getPrefs()
-        prefs?.edit()?.putString(KEY_ACCESS_TOKEN, token)?.commit()
-        // Ensure legacy prefs never keep conflicting tokens
-        AndroidPlatformContext.context?.let { ctx ->
-            try {
-                ctx.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-            } catch (_: Throwable) {}
+        if (loggedOut) {
+            storageUnavailable = false
+            loggedOut = false
         }
+        inMemoryAccess = token
+        persist(KEY_ACCESS_TOKEN, token)
     }
 
     override suspend fun saveRefreshToken(token: String) {
         inMemoryRefresh = token
-        val prefs = getPrefs()
-        prefs?.edit()?.putString(KEY_REFRESH_TOKEN, token)?.commit()
-        AndroidPlatformContext.context?.let { ctx ->
-            try {
-                ctx.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-            } catch (_: Throwable) {}
+        persist(KEY_REFRESH_TOKEN, token)
+    }
+
+    private fun read(key: String, memory: String?): String? {
+        return try {
+            getPrefs()?.getString(key, null) ?: memory
+        } catch (_: Exception) {
+            storageUnavailable = true
+            cachedPrefs = null
+            memory
         }
     }
 
-    override suspend fun getAccessToken(): String? {
-        val prefs = getPrefs()
-        return prefs?.getString(KEY_ACCESS_TOKEN, null) ?: inMemoryAccess
-    }
-
-    override suspend fun getRefreshToken(): String? {
-        val prefs = getPrefs()
-        return prefs?.getString(KEY_REFRESH_TOKEN, null) ?: inMemoryRefresh
-    }
+    override suspend fun getAccessToken(): String? = read(KEY_ACCESS_TOKEN, inMemoryAccess)
+    override suspend fun getRefreshToken(): String? = read(KEY_REFRESH_TOKEN, inMemoryRefresh)
 
     override suspend fun clear() {
         inMemoryAccess = null
         inMemoryRefresh = null
-        val context = AndroidPlatformContext.context
-        if (context != null) {
-            // 1. Wipe active prefs (encrypted or fallback)
-            try {
-                getPrefs()?.edit()?.clear()?.commit()
-            } catch (_: Throwable) {}
-
-            // 2. Unconditionally wipe legacy private prefs
-            try {
-                context.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .commit()
-            } catch (_: Throwable) {}
-
-            // 3. Unconditionally wipe direct secure prefs file in private mode
-            try {
-                context.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
-                    .clear()
-                    .commit()
-            } catch (_: Throwable) {}
-        }
+        try { getPrefs()?.edit()?.clear()?.commit() } catch (_: Exception) {}
+        try { legacyPreferencesFactory()?.edit()?.clear()?.commit() } catch (_: Exception) {}
+        // Clear the encrypted file even when Keystore cannot open it; never use it for plaintext writes.
+        try {
+            AndroidPlatformContext.context?.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
+                ?.edit()?.clear()?.commit()
+        } catch (_: Exception) {}
         cachedPrefs = null
+        // Do not reload old disk credentials after logout if clearing the file failed.
+        storageUnavailable = true
+        loggedOut = true
     }
 
     companion object {

@@ -1,6 +1,8 @@
 # Juko — Detailed Project Context
 
-Last reviewed: 2026-11-07 (Asia/Calcutta). Repository: `D:\Projects\Juko`.
+Last reviewed: 2026-11-09 (Asia/Calcutta). Repository: `D:\Projects\Juko`.
+
+Safety update (2026-11-09): Android secure-storage failures now use memory-only sessions rather than plaintext preferences; migration verifies encrypted writes. Client seat-type fallback and guessed chat targets have been removed. Pending booking IDs are reused only within the running repository instance, with overlapping/changed unresolved requests guarded. Server idempotency and restart-safe reconciliation are not yet verified. Report/block remains awaiting the backend team's API contract; no fake moderation endpoints or success states were added. See `docs/BACKEND_SAFETY_HANDOFF.md`. The original inspection limits below are historical; fresh validation is recorded with the implementation handoff.
 
 Environment update (2026-11-08): Android now reads its environment from build-generated configuration: debug selects DEV, release selects PROD. Startup resets custom URL overrides and rejects a non-PROD environment in non-debug builds. See `docs/BUILD_ENVIRONMENTS.md` and the Android variant regression tests. Other sections retain their stated inspection scope.
 
@@ -177,7 +179,7 @@ Product intent in PROJECT_SPECIFICATIONS.md: one origin, optional ordered pickup
 
 The newer `docs/SESSION_HANDOVER_AND_STATE.md` (2026-10-18) supersedes the original roadmap's client-calculated proportional fares: use backend-returned origin price, stop-specific `price_per_seat`, applicable front-seat surcharge and `whole_car_price`. Never invent prices from remaining distance. Preserve authoritative `front_seat_is_available`, including false even when a surcharge exists. Preserve real pickup/destination coordinates and fail explicitly if valid locations cannot be resolved. Booking failures must not become local success; current creation code returns failures and updates local ride state after API success.
 
-**Critical seat-type conflict:** the October handover says front seat = 1 and normal = 2. Current BookingRepositoryImpl explicitly sends front seat = 2 and normal = 1. Current source also builds one request with `seatsBooked = seats`, rather than showing the handover's described front/normal split at that call site. It guards seat-type fallback using front-seat availability. Treat backend enums and multi-seat behavior as unresolved until verified with the backend/schema and regression tests. Do not change enum values based on historical prose alone.
+**Critical seat-type conflict:** the October handover says front seat = 1 and normal = 2. Current BookingRepositoryImpl explicitly sends front seat = 2 and normal = 1. Current source also builds one request with `seatsBooked = seats`, rather than showing the handover's described front/normal split at that call site. Client seat-type fallback has now been removed; invalid choices are surfaced as errors and known unavailable front seats are rejected. Treat backend enums and multi-seat behavior as unresolved until verified with the backend/schema. Do not change enum values based on historical prose alone.
 
 The current individual-seat path normalizes requested booking type 2 to 1; historical intent reserves type 2 for whole-car booking. A complete whole-car flow is not established by that normalization. Validate it separately. The presence of AtomicBookingTest does not prove split requests or server concurrency are atomic.
 

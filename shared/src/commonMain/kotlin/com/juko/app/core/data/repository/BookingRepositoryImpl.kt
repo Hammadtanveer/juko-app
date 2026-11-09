@@ -97,6 +97,8 @@ import kotlinx.serialization.json.put
 import com.juko.app.core.util.JukoLogger
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import com.juko.app.core.data.AuthStateManager
 
 
 
@@ -123,6 +125,9 @@ class BookingRepositoryImpl(
 
 
     private val json = createJson()
+    private val bookingCreateMutex = Mutex()
+    // Keep the original operation identity after an ambiguous response. Never change its payload.
+    private val pendingBookingKeys = mutableMapOf<Triple<String, Int?, CreateBookingInputDto>, String>()
 
 
 
@@ -637,10 +642,15 @@ class BookingRepositoryImpl(
 
 
 
-        val canFallbackToFrontSeat = isFrontSeatAvailable && (publishedRide?.frontSeatIsAvailable ?: true)
+        if (isFrontSeat && (!isFrontSeatAvailable || publishedRide?.frontSeatIsAvailable == false)) {
+            return Result.failure(IllegalArgumentException("The front seat is no longer available. Please choose another seat."))
+        }
 
 
 
+        if (!bookingCreateMutex.tryLock()) {
+            return Result.failure(IllegalStateException("A booking request is already in progress."))
+        }
         return try {
 
             val result = executeCreateBookingApi(
@@ -661,9 +671,7 @@ class BookingRepositoryImpl(
 
                 resolvedVehicleName = resolvedVehicleName,
 
-                resolvedDriverId = resolvedDriverId,
-
-                canFallbackToFrontSeat = canFallbackToFrontSeat
+                resolvedDriverId = resolvedDriverId
 
             )
 
@@ -719,12 +727,16 @@ class BookingRepositoryImpl(
 
             }
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
 
             JukoLogger.e("BookingAPI", "Create booking error: ${e.message}")
 
             Result.failure(e)
 
+        } finally {
+            bookingCreateMutex.unlock()
         }
 
     }
@@ -1225,13 +1237,22 @@ class BookingRepositoryImpl(
 
         resolvedVehicleName: String,
 
-        resolvedDriverId: Int,
-
-        canFallbackToFrontSeat: Boolean = true
+        resolvedDriverId: Int
 
     ): Result<CustomerBookingModel> {
 
-        val idempotencyKey = "book_${inputDto.ride}_${inputDto.seatsBooked}_${Clock.System.now().toEpochMilliseconds()}_${(1000..9999).random()}"
+        val operation = Triple(appConfig.baseUrl, AuthStateManager.currentUserId.value, inputDto)
+        if (pendingBookingKeys.keys.any {
+                it.first == operation.first && it.second == operation.second &&
+                    it.third.ride == inputDto.ride && it.third != inputDto
+            }) {
+            return Result.failure(IllegalStateException(
+                "A previous booking for this ride has an unknown outcome. Check My Rides before changing the selection."
+            ))
+        }
+        val idempotencyKey = pendingBookingKeys.getOrPut(operation) {
+            "book_${Clock.System.now().toEpochMilliseconds()}_${kotlin.random.Random.nextLong().toString(16)}"
+        }
 
         return try {
 
@@ -1285,87 +1306,16 @@ class BookingRepositoryImpl(
 
                 )
 
+                pendingBookingKeys.remove(operation)
                 Result.success(domainBooking)
 
             } else {
 
-                val errorMsg = extractErrorMessage(response.status.value, responseText)
-
-                if (errorMsg.contains("seat_type", ignoreCase = true) && (errorMsg.contains("valid", ignoreCase = true) || errorMsg.contains("choice", ignoreCase = true))) {
-
-                    // 1 = Normal, 2 = Front. If Front (2) is rejected, fallback to Normal (1).
-
-                    // If Normal (1) was rejected for some reason, only fallback to Front (2) if front seat is actually available.
-
-                    val fallbackSeatType = if (inputDto.seatType == 2) {
-
-                        1 // Fall back to Normal seat
-
-                    } else {
-
-                        if (canFallbackToFrontSeat) 2 else null
-
-                    }
-
-                    if (fallbackSeatType != null) {
-
-                        JukoLogger.w("BookingAPI", "seat_type ${inputDto.seatType} rejected, retrying with seat_type $fallbackSeatType")
-
-                        val retryInput = inputDto.copy(seatType = fallbackSeatType)
-
-                        val retryResponse = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
-
-                            contentType(ContentType.Application.Json)
-
-                            header("Product", "ride_sharing")
-
-                            header("X-Product", "ride_sharing")
-
-                            header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-
-                            header("X-Idempotency-Key", "$idempotencyKey-retry")
-
-                            setBody(retryInput)
-
-                        }
-
-                        val retryText = retryResponse.bodyAsText()
-
-                        JukoLogger.response("BookingAPI", retryResponse.status.value, retryText)
-
-                        if (retryResponse.status.isSuccess()) {
-
-                            val apiResponse = json.decodeFromString<CreateBookingApiResponseDto>(retryText)
-
-                            val bookingData = apiResponse.data ?: throw IllegalStateException("Empty booking data received from server")
-
-                            val domainBooking = bookingData.toDomain(
-
-                                rideOriginFallback = finalSource,
-
-                                rideDestFallback = finalDestination,
-
-                                departureDateFallback = resolvedDepartureDate,
-
-                                departureTimeFallback = resolvedDepartureTime,
-
-                                driverNameFallback = resolvedDriverName,
-
-                                driverAvatarFallback = resolvedDriverAvatar,
-
-                                vehicleNameFallback = resolvedVehicleName,
-
-                                driverIdFallback = resolvedDriverId
-
-                            )
-
-                            return Result.success(domainBooking)
-
-                        }
-
-                    }
-
+                // Clear only explicit rejection outcomes; retain the key for ambiguous failures.
+                if (response.status.value in listOf(400, 401, 403, 404, 405, 422)) {
+                    pendingBookingKeys.remove(operation)
                 }
+                val errorMsg = extractErrorMessage(response.status.value, responseText)
 
                 JukoLogger.e("BookingAPI", "Create booking failed (${response.status.value}): $errorMsg")
 
@@ -1373,6 +1323,8 @@ class BookingRepositoryImpl(
 
             }
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
 
             JukoLogger.e("BookingAPI", "Create booking error: ${e.message}")

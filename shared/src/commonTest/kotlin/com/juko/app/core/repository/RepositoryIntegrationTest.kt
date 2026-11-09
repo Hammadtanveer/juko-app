@@ -1349,7 +1349,7 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun bookingRepositoryRetriesWithFallbackSeatTypeWhenInitialSeatTypeRejected() = runTest {
+    fun bookingRepositoryPreservesSeatTypeWhenInitialSeatTypeRejected() = runTest {
         var attempts = 0
         val bookingBodies = mutableListOf<String>()
         val mockClient = HttpClient(MockEngine) {
@@ -1422,10 +1422,10 @@ class RepositoryIntegrationTest {
             destinationLongitude = 78.0081
         )
 
-        assertTrue(result.isSuccess, "Booking should succeed after retrying with fallback seat_type")
-        assertEquals(2, attempts, "Should have attempted initial seatType and retried with fallback")
+        assertTrue(result.isFailure, "A rejected seat type must be surfaced without changing the selection")
+        assertEquals(1, attempts, "Must send only the selected seat type")
         assertTrue(bookingBodies[0].contains("\"seat_type\":2"), "Initial attempt should send seat_type 2")
-        assertTrue(bookingBodies[1].contains("\"seat_type\":1"), "Retry attempt should send seat_type 1")
+
     }
 
     @Test

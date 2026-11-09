@@ -74,6 +74,9 @@ class ChatRepositoryImpl(
         receiverId: Int,
         text: String
     ): Result<ChatMessage> {
+        if (rideId <= 0 || receiverId <= 0 || receiverId == com.juko.app.core.data.AuthStateManager.currentUserId.value) {
+            return Result.failure(IllegalArgumentException("A valid ride and recipient are required."))
+        }
         return try {
             val url = "${appConfig.baseUrl}/v1/messaging/messages/"
             val requestDto = CreateMessageInputDto(
@@ -128,6 +131,9 @@ class ChatRepositoryImpl(
         page: Int,
         pageSize: Int
     ): Result<List<ChatMessage>> {
+        if (rideId <= 0 || otherUserId <= 0 || otherUserId == com.juko.app.core.data.AuthStateManager.currentUserId.value) {
+            return Result.failure(IllegalArgumentException("A valid ride and recipient are required."))
+        }
         return try {
             val url = "${appConfig.baseUrl}/v1/messaging/rides/$rideId/chat/$otherUserId/"
             JukoLogger.d("MessagingAPI", "--> GET $url (page=$page, pageSize=$pageSize)")
@@ -163,6 +169,7 @@ class ChatRepositoryImpl(
         rideId: Int,
         otherUserId: Int
     ): Boolean {
+        if (rideId <= 0 || otherUserId <= 0 || otherUserId == com.juko.app.core.data.AuthStateManager.currentUserId.value) return false
         return try {
             val url = "${appConfig.baseUrl}/v1/messaging/rides/$rideId/chat/$otherUserId/read/"
             JukoLogger.d("MessagingAPI", "--> POST $url")

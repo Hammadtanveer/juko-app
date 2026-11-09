@@ -15,6 +15,8 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.io.IOException
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -26,6 +28,84 @@ import kotlin.test.assertTrue
 class AtomicBookingTest {
 
     private val json = createJson()
+
+    private suspend fun attempt(repository: BookingRepositoryImpl, seats: Int = 2) = repository.bookRide(
+        rideId = "888", pickupStopIndex = 0, seats = seats, isFrontSeat = false,
+        source = "Mumbai", destination = "Pune",
+        pickupLatitude = 18.9696, pickupLongitude = 72.8193,
+        destinationLatitude = 18.5284, destinationLongitude = 73.8739
+    )
+
+    @Test
+    fun retryAfterLostResponseReusesTheOriginalKeyAndPayload() = runTest {
+        val keys = mutableListOf<String?>()
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            keys += request.headers["X-Idempotency-Key"]
+            bodies += (request.body as TextContent).text
+            if (keys.size == 1) throw IOException("Response lost after server commit")
+            respond(successfulBookingJson(seats = 2, seatType = 1), HttpStatusCode.Created)
+        }) { install(ContentNegotiation) { json(json) } }
+        val repository = BookingRepositoryImpl(client, AppConfig)
+        assertTrue(attempt(repository).isFailure)
+        assertTrue(attempt(repository).isSuccess)
+        assertEquals(2, keys.size)
+        assertNotNull(keys[0])
+        assertEquals(keys[0], keys[1])
+        assertEquals(bodies[0], bodies[1])
+        client.close()
+    }
+
+    @Test
+    fun unknownBookingOutcomePreventsChangingPayloadAndSendingAnotherOperation() = runTest {
+        var requests = 0
+        val client = HttpClient(MockEngine { requests++; throw IOException("Response lost") }) {
+            install(ContentNegotiation) { json(json) }
+        }
+        val repository = BookingRepositoryImpl(client, AppConfig)
+        assertTrue(attempt(repository, seats = 2).isFailure)
+        val changedSelection = attempt(repository, seats = 3)
+        assertTrue(changedSelection.isFailure)
+        assertTrue(changedSelection.exceptionOrNull()?.message.orEmpty().contains("unknown outcome"))
+        assertEquals(1, requests)
+        client.close()
+    }
+
+    @Test
+    fun overlappingBookingActionsDoNotDispatchTwice() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        var requests = 0
+        val client = HttpClient(MockEngine {
+            requests++
+            entered.complete(Unit)
+            finish.await()
+            respond(successfulBookingJson(seats = 2, seatType = 1), HttpStatusCode.Created)
+        }) { install(ContentNegotiation) { json(json) } }
+        val repository = BookingRepositoryImpl(client, AppConfig)
+        val first = async { attempt(repository) }
+        entered.await()
+        assertTrue(attempt(repository).isFailure)
+        finish.complete(Unit)
+        assertTrue(first.await().isSuccess)
+        assertEquals(1, requests)
+        client.close()
+    }
+
+    @Test
+    fun unavailableFrontSeatDoesNotDispatchABooking() = runTest {
+        var requests = 0
+        val client = HttpClient(MockEngine { requests++; respond("{}") })
+        val result = BookingRepositoryImpl(client, AppConfig).bookRide(
+            rideId = "888", pickupStopIndex = 0, seats = 1, isFrontSeat = true,
+            isFrontSeatAvailable = false, source = "Mumbai", destination = "Pune",
+            pickupLatitude = 18.9696, pickupLongitude = 72.8193,
+            destinationLatitude = 18.5284, destinationLongitude = 73.8739
+        )
+        assertTrue(result.isFailure)
+        assertEquals(0, requests)
+        client.close()
+    }
 
     @BeforeTest
     fun setup() {

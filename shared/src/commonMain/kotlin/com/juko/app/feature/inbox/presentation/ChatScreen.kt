@@ -75,53 +75,20 @@ data class ChatScreen(
             mutableStateOf<List<ChatMessage>>(emptyList())
         }
 
-        val resolvedRideId = remember(rideId, conversationId) {
-            if (rideId > 0) {
-                rideId
-            } else {
-                val clean = conversationId.removePrefix("chat_").removePrefix("passenger_").removePrefix("pass_")
-                val parts = clean.split("_")
-                if (parts.size >= 2) parts[0].toIntOrNull() ?: 0 else 0
-            }
+        // Only IDs supplied by the selected ride/conversation may identify this chat.
+        val finalRideId = rideId
+        val finalReceiverId = receiverId
+        val myUserId by com.juko.app.core.data.AuthStateManager.currentUserId.collectAsState()
+        val hasValidTarget = finalRideId > 0 && finalReceiverId > 0 && finalReceiverId != myUserId
+
+        LaunchedEffect(hasValidTarget) {
+            if (!hasValidTarget) snackbarHostState.showSnackbar(
+                "Unable to open chat: conversation details are incomplete. Return to Inbox and try again."
+            )
         }
 
-        val resolvedReceiverId = remember(receiverId, conversationId) {
-            if (receiverId > 0) {
-                receiverId
-            } else {
-                val clean = conversationId.removePrefix("chat_").removePrefix("passenger_").removePrefix("pass_")
-                val parts = clean.split("_")
-                if (parts.size >= 2) parts[1].toIntOrNull() ?: 0
-                else if (parts.size == 1) parts[0].toIntOrNull() ?: 0
-                else 0
-            }
-        }
-
-        // Dynamic fallback from active rides and bookings if any ID is missing
-        val finalRideId = remember(resolvedRideId, resolvedReceiverId) {
-            if (resolvedRideId > 0) {
-                resolvedRideId
-            } else {
-                val fromBooking = com.juko.app.core.data.RideStateManager.customerBookings.value.find { it.driverId == resolvedReceiverId }?.rideId?.toIntOrNull()
-                val fromPublished = com.juko.app.core.data.RideStateManager.publishedRides.value.find { pub ->
-                    pub.passengersList.any { it.customerId == resolvedReceiverId }
-                }?.id?.toIntOrNull()
-                fromBooking ?: fromPublished ?: com.juko.app.core.data.RideStateManager.publishedRides.value.firstOrNull()?.id?.toIntOrNull() ?: 0
-            }
-        }
-
-        val finalReceiverId = remember(resolvedReceiverId, finalRideId) {
-            if (resolvedReceiverId > 0) {
-                resolvedReceiverId
-            } else {
-                val fromBooking = com.juko.app.core.data.RideStateManager.customerBookings.value.find { it.rideId == finalRideId.toString() }?.driverId
-                val fromPublished = com.juko.app.core.data.RideStateManager.publishedRides.value.find { it.id == finalRideId.toString() }?.passengersList?.firstOrNull()?.customerId
-                fromBooking ?: fromPublished ?: 0
-            }
-        }
-
-        LifecycleResumeEffect(finalRideId, finalReceiverId) {
-            if (finalRideId <= 0 || finalReceiverId <= 0) {
+        LifecycleResumeEffect(finalRideId, finalReceiverId, myUserId) {
+            if (!hasValidTarget) {
                 JukoLogger.w("ChatScreen", "Cannot load chat history: finalRideId=$finalRideId, finalReceiverId=$finalReceiverId (conversationId=$conversationId)")
                 return@LifecycleResumeEffect onPauseOrDispose {}
             }
@@ -318,17 +285,12 @@ data class ChatScreen(
                             onClick = {
                                 if (messageText.isNotBlank()) {
                                     val textToSend = messageText.trim()
-                                    if (finalRideId <= 0 || finalReceiverId <= 0) {
+                                    if (!hasValidTarget) {
                                         coroutineScope.launch {
                                             snackbarHostState.showSnackbar("Cannot send message: recipient or ride could not be identified.")
                                         }
                                         return@IconButton
                                     }
-                                    val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
-                                        ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
-                                        ?: 0
-
-                                    JukoLogger.d("ChatDebug", "Sending message: rideId=$finalRideId, receiverId=$finalReceiverId, myUserId=$myUserId, text='$textToSend'")
 
                                     val tempId = "temp_${kotlinx.datetime.Clock.System.now().toEpochMilliseconds()}_${(100..999).random()}"
                                     val tempMsg = ChatMessage(
@@ -428,10 +390,6 @@ data class ChatScreen(
                                         if (it.id == message.id) it.copy(timestamp = "Sending...", isFailed = false) else it
                                     }
                                     coroutineScope.launch {
-                                        val myUserId = com.juko.app.core.data.AuthStateManager.currentUserId.value
-                                            ?: com.juko.app.feature.profile.domain.DriverProfileManager.userId
-                                            ?: 0
-                                        JukoLogger.d("ChatDebug", "Retrying message: rideId=$finalRideId, receiverId=$finalReceiverId, myUserId=$myUserId, text='${message.text}'")
                                         val result = sendMessageUseCase(
                                             rideId = finalRideId,
                                             receiverId = finalReceiverId,
