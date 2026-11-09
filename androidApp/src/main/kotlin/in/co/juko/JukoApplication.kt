@@ -12,6 +12,7 @@ class JukoApplication : Application() {
 
         com.juko.app.core.storage.AndroidPlatformContext.context = this
         configureAppForBuild()
+        com.juko.app.core.config.AppConfig.deviceTokenProvider = FcmDeviceTokenProvider(this)::getToken
         com.juko.app.core.data.RideStateManager.restoreFromStorage()
 
         val koinApp = startKoin {
@@ -34,7 +35,7 @@ class JukoApplication : Application() {
         com.google.firebase.messaging.FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
             if (task.isSuccessful) {
                 val token = task.result
-                com.juko.app.core.util.JukoLogger.d("FCM", "Current FCM registration token: $token")
+                com.juko.app.core.util.JukoLogger.d("FCM", "FCM registration token cached")
                 val prefs = getSharedPreferences(`in`.co.juko.notifications.JukoFirebaseMessagingService.PREFS_NAME, android.content.Context.MODE_PRIVATE)
                 prefs.edit().putString(`in`.co.juko.notifications.JukoFirebaseMessagingService.KEY_FCM_TOKEN, token).apply()
             } else {

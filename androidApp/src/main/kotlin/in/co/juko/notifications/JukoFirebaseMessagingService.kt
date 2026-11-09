@@ -47,7 +47,7 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        JukoLogger.d("FCM", "New FCM registration token generated: $token")
+        JukoLogger.d("FCM", "FCM registration token refreshed")
 
         // Persist token locally
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

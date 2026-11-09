@@ -9,6 +9,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class JukoLoggerTest {
+    @Test
+    fun loginDeviceIdIsRedactedAsAnFcmToken() {
+        val sanitized = JukoLogger.sanitize("""{"device_id":"private_fcm_registration_token"}""")
+        assertFalse(sanitized.contains("private_fcm_registration_token"))
+        assertTrue(sanitized.contains("[REDACTED]"))
+    }
 
     @Test
     fun testSanitizeRedactsPasswordsTokensAndOtpsInJson() {

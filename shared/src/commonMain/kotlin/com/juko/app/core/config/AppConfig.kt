@@ -24,6 +24,9 @@ object AppConfig {
      */
     var isDebug: Boolean = false
 
+    /** Platform hook for the FCM registration token sent as login's nullable device_id. */
+    var deviceTokenProvider: suspend () -> String? = { null }
+
     /**
      * Custom override for base URL (e.g. for switching to new server or local testing).
      */

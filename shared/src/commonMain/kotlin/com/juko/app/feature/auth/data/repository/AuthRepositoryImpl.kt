@@ -34,11 +34,13 @@ import com.juko.app.core.network.dto.OtpResponseDto
 import com.juko.app.core.network.dto.RegistrationApiResponseDto
 import com.juko.app.core.network.dto.ResendOtpRequestDto
 import com.juko.app.core.util.JukoLogger
+import kotlinx.coroutines.CancellationException
 
 class AuthRepositoryImpl(
     private val httpClient: HttpClient,
     private val tokenManager: TokenManager,
-    private val appConfig: AppConfig = AppConfig
+    private val appConfig: AppConfig = AppConfig,
+    private val deviceTokenProvider: suspend () -> String? = { appConfig.deviceTokenProvider() }
 ) : AuthRepository {
 
     override suspend fun login(email: String, password: String): Result<User> {
@@ -50,12 +52,14 @@ class AuthRepositoryImpl(
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/login/")
             JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
 
+            val deviceId = deviceTokenProvider()?.takeIf { it.isNotBlank() }
+
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/login/") {
                 contentType(ContentType.Application.Json)
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                setBody(LoginRequestDto(email = email.trim(), password = password))
+                setBody(LoginRequestDto(email = email.trim(), password = password, deviceId = deviceId))
             }
 
             val statusCode = response.status.value
@@ -111,6 +115,8 @@ class AuthRepositoryImpl(
                 val errorMsg = parseErrorMessage(response.status, responseText)
                 Result.failure(Exception(errorMsg))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Login exception", e)
             Result.failure(Exception(e.message ?: "Failed to connect to authentication server"))

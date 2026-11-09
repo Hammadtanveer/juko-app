@@ -11,7 +11,7 @@ import com.juko.app.core.config.AppEnvironment
 object JukoLogger {
 
     private val SENSITIVE_JSON_KEY_REGEX = Regex(
-        "\"(access_token|refresh_token|auth_token|access|refresh|token|sessionToken|session_token|sessiontoken|password|confirm_password|current_password|new_password|otp|code|pin|boarding_pin|driving_license_number|license_number|phone_number|phone|email|text|secret|client_secret|credential)\"\\s*:\\s*\"[^\"]*\"",
+        "\"(device_id|access_token|refresh_token|auth_token|access|refresh|token|sessionToken|session_token|sessiontoken|password|confirm_password|current_password|new_password|otp|code|pin|boarding_pin|driving_license_number|license_number|phone_number|phone|email|text|secret|client_secret|credential)\"\\s*:\\s*\"[^\"]*\"",
         RegexOption.IGNORE_CASE
     )
 
