@@ -31,6 +31,9 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.Clock
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toInstant
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.Json
@@ -470,7 +473,8 @@ class RideRepositoryImpl(
         totalSeats: Int?,
         pricePerSeat: Int?,
         destinationPrices: Map<String, Int>?,
-        status: Int?
+        status: Int?,
+        routeDurationMinutes: Int?
     ): Boolean {
         val existingRide = RideStateManager.publishedRides.value.find { it.id == rideId }
 
@@ -526,16 +530,22 @@ class RideRepositoryImpl(
             return false
         }
 
-        // 2. Format start & end times
-        val startIso = parseToIsoDateTime(
+        // Use the same route duration shown by the edit screen for the update request.
+        val localStart = LocalDateTime.parse(parseToIsoDateTime(
             departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
             departureTime ?: existingRide?.departureTime ?: "08:00 AM"
+        ).removeSuffix("Z"))
+        val startInstant = localStart.toInstant(TimeZone.currentSystemDefault())
+        val duration = routeDurationMinutes ?: placesService.calculateRouteDurationMinutes(
+            origin = safeOrigin,
+            destination = safeDestination,
+            originLoc = PlaceLocation(name = safeOrigin, latitude = pLat, longitude = pLng),
+            destinationLoc = PlaceLocation(name = safeDestination, latitude = dLat, longitude = dLng),
+            pickupPoints = (intermediateStops ?: emptyList()).map { PlaceLocation(name = it) }
         )
-        val endIso = parseToIsoDateTime(
-            departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
-            departureTime ?: existingRide?.departureTime ?: "08:00 AM",
-            fallbackHourOffset = 2
-        )
+        require(duration > 0) { "Unable to calculate arrival time. Please try again." }
+        val startIso = startInstant.toString()
+        val endIso = (startInstant + duration.minutes).toString()
 
         val stopsList = intermediateStops?.mapIndexed { index, stopName ->
             val loc = existingRide?.routeLocations?.find { it.name.equals(stopName, ignoreCase = true) }

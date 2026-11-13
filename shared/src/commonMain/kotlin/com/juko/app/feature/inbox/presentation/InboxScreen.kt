@@ -264,7 +264,7 @@ class InboxScreen : Screen {
                                         if (targetRideId <= 0 || targetReceiverId <= 0 || targetReceiverId == myUserId) {
                                             com.juko.app.core.util.JukoLogger.e("ChatDebug", "Invalid chat target: rideId=$targetRideId, receiverId=$targetReceiverId, myUserId=$myUserId")
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("Unable to open chat: conversation details are incomplete.")
+                                                snackbarHostState.showSnackbar("Unable to open conversation. Please try again.")
                                             }
                                             return@ConversationRow
                                         }

@@ -33,6 +33,7 @@ import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.RouteLocationState
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
@@ -272,7 +273,7 @@ data class RideDetailsScreen(
                                                 "The front seat is no longer available. Please deselect front seat and try again."
                                             rawMsg.contains("seat", ignoreCase = true) && (rawMsg.contains("cannot be booked", ignoreCase = true) || rawMsg.contains("not available", ignoreCase = true)) ->
                                                 "These seats are no longer available. Please select fewer seats or choose another ride."
-                                            else -> rawMsg
+                                            else -> error.toUserFriendlyMessage("Unable to complete booking. Please try again.")
                                         }
                                         snackbarHostState.showSnackbar(displayMsg)
                                     }

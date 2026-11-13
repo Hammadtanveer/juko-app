@@ -345,7 +345,7 @@ private fun PriceAdjuster(label: String, price: Int, onPriceChange: (Int) -> Uni
                 ) {
                     Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
-                Text("₹$price", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("₹$price", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
                 IconButton(
                     onClick = { onPriceChange(price + 10) },
                     modifier = Modifier.size(28.dp).background(MaterialTheme.colorScheme.primary, CircleShape)
@@ -398,7 +398,7 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
                                 "₹ ",
                                 style = MaterialTheme.typography.bodyLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = Color.White
                                 )
                             )
                         },
@@ -416,8 +416,17 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
                         ),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                        shape = RoundedCornerShape(12.dp)
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White,
+                            errorCursorColor = Color.White
+                        )
                     )
                 }
             }

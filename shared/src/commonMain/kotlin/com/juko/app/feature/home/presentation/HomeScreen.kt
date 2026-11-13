@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -334,7 +335,7 @@ private fun SearchCard(
                     fromSearchJob?.cancel()
                     fromDetailsJob?.cancel()
                     fromSearchJob = coroutineScope.launch {
-                        delay(350)
+                        delay(150)
                         if (query.trim().length >= 3) {
                             fromSuggestions = placesService.searchPlaces(query)
                         } else {
@@ -382,7 +383,7 @@ private fun SearchCard(
                     toSearchJob?.cancel()
                     toDetailsJob?.cancel()
                     toSearchJob = coroutineScope.launch {
-                        delay(350)
+                        delay(150)
                         if (query.trim().length >= 3) {
                             toSuggestions = placesService.searchPlaces(query)
                         } else {
@@ -606,9 +607,10 @@ private fun SearchInputRow(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                cursorBrush = SolidColor(Color.White),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color.White
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),

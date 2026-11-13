@@ -195,7 +195,7 @@ data class BookedRideDetailScreen(
                             tint = JukoOnSurfaceVariant,
                             modifier = Modifier.size(48.dp)
                         )
-                        Text("Booking not found or already cancelled", style = MaterialTheme.typography.bodyLarge)
+                        Text("This booking was not found or has already been cancelled.", style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { navigator.pop() }) {
                             Text("Back to Rides")
                         }
@@ -629,7 +629,7 @@ data class BookedRideDetailScreen(
                                     snackbarHostState.showSnackbar("Booking cancelled successfully")
                                     navigator.pop()
                                 } else {
-                                    snackbarHostState.showSnackbar("Failed to cancel booking. Please try again.")
+                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
                                 }
                             }
                         },

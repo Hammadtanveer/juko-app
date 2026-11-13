@@ -30,6 +30,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.util.JukoLogger
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.inbox.domain.usecase.GetChatHistoryUseCase
 import com.juko.app.feature.inbox.domain.usecase.MarkChatThreadReadUseCase
 import com.juko.app.feature.inbox.domain.usecase.SendMessageUseCase
@@ -83,7 +84,7 @@ data class ChatScreen(
 
         LaunchedEffect(hasValidTarget) {
             if (!hasValidTarget) snackbarHostState.showSnackbar(
-                "Unable to open chat: conversation details are incomplete. Return to Inbox and try again."
+                "Unable to load conversation. Please return to your Inbox and try again."
             )
         }
 
@@ -274,10 +275,14 @@ data class ChatScreen(
                             shape = RoundedCornerShape(24.dp),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
                                 focusedContainerColor = JukoBackground,
                                 unfocusedContainerColor = JukoBackground,
                                 focusedBorderColor = primaryBlue,
-                                unfocusedBorderColor = JukoBrandTint
+                                unfocusedBorderColor = JukoBrandTint,
+                                cursorColor = Color.White,
+                                errorCursorColor = Color.White
                             )
                         )
 
@@ -287,7 +292,7 @@ data class ChatScreen(
                                     val textToSend = messageText.trim()
                                     if (!hasValidTarget) {
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Cannot send message: recipient or ride could not be identified.")
+                                            snackbarHostState.showSnackbar("Unable to send message. Please return to your ride and try again.")
                                         }
                                         return@IconButton
                                     }
@@ -313,11 +318,11 @@ data class ChatScreen(
                                             messages = messages.map { if (it.id == tempId) remoteMsg else it }.distinctBy { it.id }
                                         }.onFailure { err ->
                                             JukoLogger.e("ChatDebug", "sendMessage failed: ${err.message}")
-                                            // FIX 3: Keep the message with "Failed - tap to retry" state instead of removing silently
+                                            // Keep the message with "Failed - tap to retry" state instead of removing silently
                                             messages = messages.map {
                                                 if (it.id == tempId) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
                                             }
-                                            snackbarHostState.showSnackbar("Failed to send: ${err.message ?: "Network error"}")
+                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message failed to send. Please check your connection and tap to retry."))
                                         }
                                     }
                                 }
@@ -403,7 +408,7 @@ data class ChatScreen(
                                             messages = messages.map {
                                                 if (it.id == message.id) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
                                             }
-                                            snackbarHostState.showSnackbar("Failed to send: ${err.message ?: "Network error"}")
+                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message failed to send. Please check your connection and tap to retry."))
                                         }
                                     }
                                 }

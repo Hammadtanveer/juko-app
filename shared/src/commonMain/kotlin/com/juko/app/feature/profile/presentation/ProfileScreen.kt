@@ -42,6 +42,8 @@ import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.core.util.sanitizeErrorMessage
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
 import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.CreateDriverDetailsUseCase
@@ -134,12 +136,12 @@ data class ProfileScreen(
                 selectedFrontLicenceImage = picked.imageData
                 frontLicenceError = null
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Front licence photo selected!")
+                    snackbarHostState.showSnackbar("Front licence photo selected")
                 }
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(errorMsg)
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
                 }
             }
         )
@@ -150,12 +152,12 @@ data class ProfileScreen(
                 selectedBackLicenceImage = picked.imageData
                 backLicenceError = null
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Back licence photo selected!")
+                    snackbarHostState.showSnackbar("Back licence photo selected")
                 }
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(errorMsg)
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
                 }
             }
         )
@@ -172,12 +174,12 @@ data class ProfileScreen(
                 avatarUrl = picked.displayUri
                 selectedProfileImage = picked.imageData
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar("Photo selected! Click 'Save Changes' to update your profile.")
+                    snackbarHostState.showSnackbar("Photo selected. Tap 'Save Changes' to update your profile.")
                 }
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(errorMsg)
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
                 }
             }
         )
@@ -296,8 +298,35 @@ data class ProfileScreen(
             }
         }
 
-        LaunchedEffect(Unit) {
-            loadProfile()
+        val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        val currentUserId by com.juko.app.core.data.AuthStateManager.currentUserId.collectAsState()
+
+        LaunchedEffect(isLoggedIn, currentUserId) {
+            if (isLoggedIn) {
+                loadProfile(force = true)
+            } else {
+                fullName = ""
+                email = ""
+                phoneCountryCode = "+91"
+                phoneNumber = ""
+                phoneError = null
+                avatarUrl = null
+                selectedProfileImage = null
+                driverDetailId = null
+                drivingLicenseNumber = ""
+                frontLicenceUri = null
+                backLicenceUri = null
+                selectedFrontLicenceImage = null
+                selectedBackLicenceImage = null
+                frontLicenceError = null
+                backLicenceError = null
+                vehicles = emptyList()
+                isDriver = false
+                avgRating = "0.0"
+                totalCompletedRides = 0
+                isDriverVerified = false
+                memberSince = "Member since 2026"
+            }
         }
 
         Scaffold(
@@ -688,6 +717,12 @@ data class ProfileScreen(
                                         onDone = { focusManager.clearFocus() }
                                     ),
                                     shape = RoundedCornerShape(8.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
+                                        cursorColor = Color.White,
+                                        errorCursorColor = Color.White
+                                    ),
                                     trailingIcon = {
                                         Surface(
                                             color = if (phoneNumber.length == 10) JukoBrandTint else JukoSurfaceContainerLow,
@@ -853,7 +888,7 @@ data class ProfileScreen(
                                                 vehicles = listOf(newVehicle)
                                                 DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Added ${newVehicle.model}")
+                                                    snackbarHostState.showSnackbar("Vehicle '${newVehicle.model}' added successfully.")
                                                 }
                                             }
                                         )
@@ -883,7 +918,7 @@ data class ProfileScreen(
                                                 vehicles = listOf(newVehicle)
                                                 DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Added ${newVehicle.model}")
+                                                    snackbarHostState.showSnackbar("Vehicle '${newVehicle.model}' added successfully.")
                                                 }
                                             }
                                         )
@@ -1080,8 +1115,8 @@ data class ProfileScreen(
                                             snackbarHostState.showSnackbar("Profile and driver details saved successfully.")
                                         }
                                     }.onFailure { error ->
-                                        val msg = error.message ?: "Failed to save driver details."
-                                        snackbarHostState.showSnackbar("Profile updated, but driver details failed: $msg")
+                                        val msg = error.toUserFriendlyMessage("driving licence details could not be saved. Please check the photos and try again.")
+                                        snackbarHostState.showSnackbar("Profile updated, but $msg")
                                     }
                                 } else {
                                     isSavingProfile = false
@@ -1250,7 +1285,7 @@ data class ProfileScreen(
                                 }.onFailure { error ->
                                     showDeleteAccountDialog = false
                                     snackbarHostState.showSnackbar(
-                                        error.message ?: "Failed to delete account. Please try again."
+                                        error.toUserFriendlyMessage("Unable to delete account. Please try again.")
                                     )
                                 }
                             }
@@ -1319,7 +1354,7 @@ data class ProfileScreen(
                                         DriverProfileManager.vehicles = vehicles
                                         snackbarHostState.showSnackbar("Vehicle deleted successfully")
                                     }.onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.message ?: "Failed to delete vehicle")
+                                        snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Unable to delete vehicle. Please try again."))
                                     }
                                 }
                             } else {

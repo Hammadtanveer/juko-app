@@ -367,11 +367,15 @@ private fun LoginForm(
                     },
                     shape = MaterialTheme.shapes.small,
                     colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
                         focusedBorderColor = MaterialTheme.colorScheme.primary,
                         unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        errorBorderColor = MaterialTheme.colorScheme.error
+                        errorBorderColor = MaterialTheme.colorScheme.error,
+                        cursorColor = Color.White,
+                        errorCursorColor = Color.White
                     )
                 )
                 
@@ -590,8 +594,12 @@ private fun SignupForm(
                         isError = state.phoneError != null,
                         shape = MaterialTheme.shapes.small,
                         colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            cursorColor = Color.White,
+                            errorCursorColor = Color.White
                         )
                     )
                 }

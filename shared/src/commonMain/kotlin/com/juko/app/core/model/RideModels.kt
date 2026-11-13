@@ -73,7 +73,8 @@ data class PublishedRideModel(
     val frontSeatIsAvailable: Boolean = true,
     val frontSeatPrice: Int = 0,
     val autoAcceptBooking: Boolean = false,
-    val driverId: Int = 0
+    val driverId: Int = 0,
+    val departureYear: Int? = null
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }

@@ -66,15 +66,15 @@ class AndroidPersistentTokenManager(
     }
 
     override suspend fun saveAccessToken(token: String) {
-        if (loggedOut) {
-            storageUnavailable = false
-            loggedOut = false
-        }
+        storageUnavailable = false
+        loggedOut = false
         inMemoryAccess = token
         persist(KEY_ACCESS_TOKEN, token)
     }
 
     override suspend fun saveRefreshToken(token: String) {
+        storageUnavailable = false
+        loggedOut = false
         inMemoryRefresh = token
         persist(KEY_REFRESH_TOKEN, token)
     }
@@ -97,14 +97,7 @@ class AndroidPersistentTokenManager(
         inMemoryRefresh = null
         try { getPrefs()?.edit()?.clear()?.commit() } catch (_: Exception) {}
         try { legacyPreferencesFactory()?.edit()?.clear()?.commit() } catch (_: Exception) {}
-        // Clear the encrypted file even when Keystore cannot open it; never use it for plaintext writes.
-        try {
-            AndroidPlatformContext.context?.getSharedPreferences(SECURE_PREFS_NAME, Context.MODE_PRIVATE)
-                ?.edit()?.clear()?.commit()
-        } catch (_: Exception) {}
         cachedPrefs = null
-        // Do not reload old disk credentials after logout if clearing the file failed.
-        storageUnavailable = true
         loggedOut = true
     }
 

@@ -19,6 +19,7 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.BeforeTest
@@ -420,4 +421,45 @@ class RideCoordinateResolutionTest {
         val currentRide = RideStateManager.publishedRides.value.first { it.id == originalRide.id }
         assertEquals("Valid Origin", currentRide.origin, "Local state must remain untouched when remote update fails")
     }
+    @Test
+    fun updateRideUsesCalculatedDurationAcrossMidnight() = runTest {
+        var capturedBody: String? = null
+        val mockClient = HttpClient(MockEngine { request ->
+            capturedBody = (request.body as TextContent).text
+            respond(successfulRideResponse(), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(json) } }
+        val repo = RideRepositoryImpl(mockClient, AppConfig, placesService = TestPlacesService(
+            resolveMap = mapOf("Origin" to (28.6 to 77.2), "Destination" to (27.1 to 78.0))
+        ))
+        repo.updatePublishedRide(
+            rideId = "101", origin = "Origin", destination = "Destination",
+            departureDate = "31 Dec 2026", departureTime = "11:00 PM", routeDurationMinutes = 180
+        )
+        val payload = json.parseToJsonElement(capturedBody!!) as JsonObject
+        val start = kotlinx.datetime.Instant.parse(payload.getValue("start_time").jsonPrimitive.content)
+        val end = kotlinx.datetime.Instant.parse(payload.getValue("end_time").jsonPrimitive.content)
+        assertEquals(180L * 60, (end - start).inWholeSeconds)
+        val endLocal = end.toLocalDateTime(kotlinx.datetime.TimeZone.currentSystemDefault())
+        assertEquals(2027, endLocal.year)
+        assertEquals(1, endLocal.monthNumber)
+        assertEquals(1, endLocal.dayOfMonth)
+        assertEquals(2, endLocal.hour)
+    }
+
+    @Test
+    fun updateRideRejectsInvalidDurationBeforeSending() = runTest {
+        var calls = 0
+        val mockClient = HttpClient(MockEngine { calls++; respond(successfulRideResponse()) })
+        val repo = RideRepositoryImpl(mockClient, AppConfig, placesService = TestPlacesService(
+            resolveMap = mapOf("Origin" to (28.6 to 77.2), "Destination" to (27.1 to 78.0))
+        ))
+        assertFailsWith<IllegalArgumentException> {
+            repo.updatePublishedRide(
+                rideId = "101", origin = "Origin", destination = "Destination",
+                departureDate = "11 Nov 2026", departureTime = "7:45 PM", routeDurationMinutes = 0
+            )
+        }
+        assertEquals(0, calls)
+    }
+
 }

@@ -872,7 +872,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         frontSeatIsAvailable = resolvedFrontSeatAvailable,
         frontSeatPrice = resolvedFrontSeatPrice,
         autoAcceptBooking = autoAcceptBooking,
-        driverId = parsedDriverId
+        driverId = parsedDriverId,
+        departureYear = try { startTime?.let { Instant.parse(it).toLocalDateTime(TimeZone.currentSystemDefault()).year } } catch (_: Exception) { null }
     )
 }
 

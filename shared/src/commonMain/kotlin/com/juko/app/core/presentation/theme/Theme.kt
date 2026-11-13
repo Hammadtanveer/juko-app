@@ -1,9 +1,12 @@
 package com.juko.app.core.presentation.theme
 
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 
 /**
  * Unloop Design System - Strict Dark Mode Only
@@ -45,9 +48,17 @@ private val JukoDarkColorScheme = darkColorScheme(
     onBackground = JukoOnBackground
 )
 
+private val JukoTextSelectionColors = TextSelectionColors(
+    handleColor = Color.White,
+    backgroundColor = Color.White.copy(alpha = 0.35f)
+)
+
 @Composable
 fun JukoTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalSpacing provides DefaultSpacing) {
+    CompositionLocalProvider(
+        LocalSpacing provides DefaultSpacing,
+        LocalTextSelectionColors provides JukoTextSelectionColors
+    ) {
         MaterialTheme(
             colorScheme = JukoDarkColorScheme,
             typography = JukoTypography,

@@ -285,7 +285,8 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                         },
                                         onEditClick = {
                                             if (ride.filledSeats > 0) {
-                                                lockedEditRideMessage = "Ride editing is locked because ${ride.filledSeats} passenger(s) have already booked seats."
+                                                val seatText = if (ride.filledSeats == 1) "1 passenger has" else "${ride.filledSeats} passengers have"
+                                                lockedEditRideMessage = "This ride cannot be edited because $seatText already booked seats. To make changes, please contact your passengers or cancel the ride."
                                             } else {
                                                 navigator.push(EditPublishedRideScreen(ride.id))
                                             }
@@ -295,9 +296,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             coroutineScope.launch {
                                                 val success = rideRepository.cancelPublishedRide(ride.id)
                                                 if (success) {
-                                                    snackbarHostState.showSnackbar("Ride cancelled")
+                                                    snackbarHostState.showSnackbar("Ride cancelled successfully")
                                                 } else {
-                                                    snackbarHostState.showSnackbar("Failed to cancel ride on server. Please try again.")
+                                                    snackbarHostState.showSnackbar("Unable to cancel the ride. Please try again.")
                                                 }
                                             }
                                         }
@@ -357,7 +358,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                                 if (success) {
                                                     snackbarHostState.showSnackbar("Booking cancelled successfully")
                                                 } else {
-                                                    snackbarHostState.showSnackbar("Failed to cancel booking. Please try again.")
+                                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
                                                 }
                                             }
                                         },
@@ -446,7 +447,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                     }
                 },
                 title = {
-                    Text("Ride Editing Locked", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                    Text("Editing Unavailable", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                 },
                 text = {
                     Text(
@@ -1249,9 +1250,9 @@ private fun ViewPassengersDialog(
                                             coroutineScope.launch {
                                                 val success = bookingRepository.acceptRequest(p.id)
                                                 if (success) {
-                                                    snackbarHostState?.showSnackbar("Booking accepted")
+                                                    snackbarHostState?.showSnackbar("Booking accepted successfully")
                                                 } else {
-                                                    snackbarHostState?.showSnackbar("Failed to accept booking")
+                                                    snackbarHostState?.showSnackbar("Unable to accept booking. Please try again.")
                                                 }
                                                 bookingRepository.getDriverRideBookings(ride.id)
                                             }
@@ -1273,7 +1274,7 @@ private fun ViewPassengersDialog(
                                                 if (success) {
                                                     snackbarHostState?.showSnackbar("Booking declined")
                                                 } else {
-                                                    snackbarHostState?.showSnackbar("Failed to decline booking")
+                                                    snackbarHostState?.showSnackbar("Unable to decline booking. Please try again.")
                                                 }
                                                 bookingRepository.getDriverRideBookings(ride.id)
                                             }
@@ -1495,7 +1496,13 @@ private fun ReviewSubmissionDialog(
                     onValueChange = { commentText = it },
                     placeholder = { Text("Write your feedback...", color = JukoOutlineVariant) },
                     modifier = Modifier.fillMaxWidth().height(100.dp),
-                    shape = RoundedCornerShape(8.dp)
+                    shape = RoundedCornerShape(8.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        cursorColor = Color.White,
+                        errorCursorColor = Color.White
+                    )
                 )
             }
         },

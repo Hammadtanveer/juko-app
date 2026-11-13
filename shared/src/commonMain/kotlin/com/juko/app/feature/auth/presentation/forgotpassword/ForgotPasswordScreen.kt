@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -33,6 +34,7 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.network.dto.OtpPurpose
 import com.juko.app.core.network.dto.OtpType
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ForgotPasswordUseCase
 import com.juko.app.feature.auth.domain.usecase.SendOtpUseCase
 import com.juko.app.feature.auth.domain.usecase.VerifyOtpUseCase
@@ -112,10 +114,10 @@ class ForgotPasswordScreen(
 
                 result.onSuccess {
                     otpSent = true
-                    successMessage = "A 4-digit OTP has been sent to your email."
+                    successMessage = "A 4-digit verification code has been sent to your email."
                     startTimer()
                 }.onFailure { error ->
-                    errorMessage = error.message ?: "Failed to send reset OTP. Please try again."
+                    errorMessage = error.toUserFriendlyMessage("Unable to send verification code. Please try again.")
                 }
             }
         }
@@ -133,7 +135,7 @@ class ForgotPasswordScreen(
             }
 
             if (trimmedOtp.length < 4) {
-                errorMessage = "Please enter the 4-digit OTP"
+                errorMessage = "Please enter the 4-digit verification code"
                 return
             }
 
@@ -151,7 +153,7 @@ class ForgotPasswordScreen(
                 result.onSuccess {
                     navigator.push(ResetPasswordScreen(email = trimmedEmail))
                 }.onFailure { error ->
-                    errorMessage = error.message ?: "Verification failed. Please check the OTP."
+                    errorMessage = error.toUserFriendlyMessage("Verification failed. Please check the code and try again.")
                 }
             }
         }
@@ -269,8 +271,12 @@ class ForgotPasswordScreen(
                                     keyboardActions = KeyboardActions(onDone = { sendOtp() }),
                                     shape = RoundedCornerShape(8.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = Color.White,
+                                        unfocusedTextColor = Color.White,
                                         focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                        cursorColor = Color.White,
+                                        errorCursorColor = Color.White
                                     )
                                 )
 
@@ -473,6 +479,7 @@ private fun ForgotPasswordOtpInputRow(
                 onValueChange(it)
             }
         },
+        cursorBrush = SolidColor(Color.White),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         decorationBox = {
             Row(
@@ -500,7 +507,7 @@ private fun ForgotPasswordOtpInputRow(
                             text = char,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = Color.White
                         )
                     }
                 }

@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -33,6 +34,7 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoGhostButton
 import com.juko.app.core.presentation.components.LocationAutocompleteRow
+import com.juko.app.core.util.sanitizeErrorMessage
 import com.juko.app.feature.profile.presentation.components.ProfileIncompleteDialog
 import com.juko.app.feature.main.YourRidesTab
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
@@ -65,7 +67,7 @@ class PostRideRouteScreen : Screen {
                         snackbarHostState.showSnackbar(effect.message)
                     }
                     is PostRideSideEffect.ShowError -> {
-                        snackbarHostState.showSnackbar(effect.message)
+                        snackbarHostState.showSnackbar(sanitizeErrorMessage(effect.message, "Unable to publish ride. Please try again."))
                     }
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         viewModel.onEvent(PostRideEvent.ResetForm)
@@ -350,9 +352,9 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
                         val instant = kotlinx.datetime.Instant.fromEpochMilliseconds(millis)
-                        val localDate = instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
+                        val localDate = instant.toLocalDateTime(TimeZone.UTC).date
                         val formattedDate = "${localDate.dayOfMonth} ${localDate.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
-                        onEvent(PostRideEvent.DepartureDateChanged(formattedDate))
+                        onEvent(PostRideEvent.DepartureDateChanged(formattedDate, localDate))
                     }
                     showDatePicker = false
                 }) { Text("OK") }
@@ -715,7 +717,7 @@ private fun DestinationPriceCard(
                             text = "₹",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color.White
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         BasicTextField(
@@ -725,13 +727,14 @@ private fun DestinationPriceCard(
                                 val newPrice = digitsOnly.toIntOrNull() ?: 0
                                 onPriceChange(newPrice)
                             },
+                            cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = Color.White
                             ),
                             singleLine = true,
                             modifier = Modifier.width(IntrinsicSize.Min)

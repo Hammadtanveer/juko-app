@@ -10,15 +10,20 @@ import com.juko.app.core.util.JukoLogger
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.auth.Auth
+import io.ktor.client.plugins.auth.AuthProvider
 import io.ktor.client.plugins.auth.providers.BearerTokens
 import io.ktor.client.plugins.auth.providers.bearer
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.Url
+import io.ktor.http.auth.HttpAuthHeader
 import io.ktor.http.contentType
 import io.ktor.http.encodedPath
 import io.ktor.http.isSuccess
@@ -67,8 +72,138 @@ private fun getOrCreateRefreshClient(engine: io.ktor.client.engine.HttpClientEng
 }
 
 /**
+ * Dynamic Bearer Auth Provider that reads tokens directly from [TokenManager] on every request.
+ * Completely eliminates the stale in-memory token caching bug present in default Ktor BearerAuthProvider
+ * across user logouts and re-logins.
+ */
+class DynamicBearerAuthProvider(
+    private val tokenManager: TokenManager,
+    private val json: Json,
+    private val appConfig: AppConfig = AppConfig
+) : AuthProvider {
+
+    @Deprecated("Please use sendWithoutRequest function", ReplaceWith("true"))
+    override val sendWithoutRequest: Boolean = true
+
+    override fun isApplicable(auth: HttpAuthHeader): Boolean =
+        auth.authScheme.equals("Bearer", ignoreCase = true)
+
+    override suspend fun addRequestHeaders(request: HttpRequestBuilder, authHeader: HttpAuthHeader?) {
+        val backendHost = try {
+            Url(appConfig.baseUrl).host
+        } catch (_: Throwable) {
+            ""
+        }
+        val isBackendRequest = request.url.host.equals(backendHost, ignoreCase = true)
+        val path = request.url.encodedPath
+        val isUnauthenticated = path.contains("/users/login") ||
+            path.contains("/users/register") ||
+            path.contains("/users/otp") ||
+            path.contains("/users/forgot-password") ||
+            path.contains("/users/reset-password") ||
+            path.contains("/auth/") ||
+            path.contains("/token/refresh")
+
+        if (!isBackendRequest || isUnauthenticated) {
+            return
+        }
+
+        val currentToken = tokenManager.getAccessToken()
+        if (!currentToken.isNullOrBlank()) {
+            request.headers[HttpHeaders.Authorization] = "Bearer $currentToken"
+        } else {
+            request.headers.remove(HttpHeaders.Authorization)
+        }
+    }
+
+    override suspend fun refreshToken(response: HttpResponse): Boolean {
+        // If the 401 was returned by the token refresh endpoint itself, never attempt to refresh again!
+        if (response.call.request.url.encodedPath.contains("/token/refresh")) {
+            JukoLogger.d("AuthAPI", "Refresh endpoint itself returned 401. Clearing session.")
+            tokenManager.clear()
+            AuthStateManager.clearSessionAsync()
+            return false
+        }
+
+        val currentRefreshToken = tokenManager.getRefreshToken()?.takeIf { it.isNotBlank() }
+        if (currentRefreshToken.isNullOrBlank()) {
+            JukoLogger.d("AuthAPI", "No refresh token available. Clearing session.")
+            tokenManager.clear()
+            AuthStateManager.clearSessionAsync()
+            return false
+        }
+
+        if (!tokenRefreshMutex.tryLock()) {
+            val access = tokenManager.getAccessToken()
+            return !access.isNullOrBlank()
+        }
+
+        return try {
+            JukoLogger.d("AuthAPI", "--> Attempting token refresh via /v1/users/token/refresh/")
+            val refreshClient = getOrCreateRefreshClient(response.call.client.engine, json)
+            val refreshResponse = refreshClient.post("${appConfig.baseUrl}/v1/users/token/refresh/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                setBody(TokenRefreshRequestDto(refreshToken = currentRefreshToken))
+            }
+
+            val statusCode = refreshResponse.status.value
+            val responseText = refreshResponse.bodyAsText()
+            JukoLogger.response("AuthAPI", statusCode, responseText)
+
+            if (refreshResponse.status.isSuccess()) {
+                val refreshData = try {
+                    json.decodeFromString<TokenRefreshResponseDto>(responseText)
+                } catch (e: Exception) {
+                    JukoLogger.w("AuthAPI", "Token refresh response deserialization warning: ${e.message}")
+                    null
+                }
+                val tokenData = refreshData?.data
+                if (tokenData != null && tokenData.accessToken.isNotBlank()) {
+                    val newAccess = tokenData.accessToken
+                    val newRefresh = tokenData.refreshToken.ifBlank { currentRefreshToken }
+
+                    tokenManager.saveAccessToken(newAccess)
+                    tokenManager.saveRefreshToken(newRefresh)
+                    JukoLogger.d("AuthAPI", "Token refresh successful; updated local tokens.")
+                    true
+                } else {
+                    false
+                }
+            } else {
+                val disposition = classifyTokenRefreshResponse(statusCode, responseText)
+                if (disposition == TokenRefreshFailureDisposition.DEFINITIVE_REJECTION) {
+                    JukoLogger.d("AuthAPI", "Token refresh rejected with status $statusCode. Clearing session.")
+                    tokenManager.clear()
+                    AuthStateManager.clearSessionAsync()
+                } else {
+                    JukoLogger.w("AuthAPI", "Token refresh transient failure with status $statusCode. Retaining session credentials.")
+                }
+                false
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            val disposition = classifyTokenRefreshThrowable(e)
+            if (disposition == TokenRefreshFailureDisposition.DEFINITIVE_REJECTION) {
+                JukoLogger.e("AuthAPI", "Token refresh definitive rejection exception", e)
+                tokenManager.clear()
+                AuthStateManager.clearSessionAsync()
+            } else {
+                JukoLogger.w("AuthAPI", "Token refresh transient network/timeout exception (${e.message}). Retaining session credentials.")
+            }
+            false
+        } finally {
+            tokenRefreshMutex.unlock()
+        }
+    }
+}
+
+/**
  * Configures centralized Ktor Bearer Authentication on an HttpClientConfig.
- * Attaches the access token to backend requests and handles automatic token refreshing.
+ * Attaches the access token dynamically to backend requests and handles automatic token refreshing.
  */
 fun HttpClientConfig<*>.configureAuthPlugin(
     tokenManager: TokenManager?,
@@ -77,127 +212,7 @@ fun HttpClientConfig<*>.configureAuthPlugin(
     if (tokenManager == null) return
 
     install(Auth) {
-        bearer {
-            loadTokens {
-                val access = tokenManager.getAccessToken()
-                if (!access.isNullOrBlank()) {
-                    BearerTokens(access, tokenManager.getRefreshToken() ?: "")
-                } else {
-                    null
-                }
-            }
-            refreshTokens {
-                // If the 401 was returned by the token refresh endpoint itself, never attempt to refresh again!
-                if (response.call.request.url.encodedPath.contains("/token/refresh")) {
-                    JukoLogger.d("AuthAPI", "Refresh endpoint itself returned 401. Clearing session.")
-                    tokenManager.clear()
-                    AuthStateManager.clearSessionAsync()
-                    return@refreshTokens null
-                }
-
-                val currentRefreshToken = oldTokens?.refreshToken?.takeIf { it.isNotBlank() }
-                    ?: tokenManager.getRefreshToken()?.takeIf { it.isNotBlank() }
-
-                if (currentRefreshToken.isNullOrBlank()) {
-                    JukoLogger.d("AuthAPI", "No refresh token available. Clearing session.")
-                    tokenManager.clear()
-                    AuthStateManager.clearSessionAsync()
-                    return@refreshTokens null
-                }
-
-                if (!tokenRefreshMutex.tryLock()) {
-                    // Prevent recursive refresh loop (e.g. if the refresh endpoint returns 401)
-                    // and prevent duplicate concurrent refresh storms.
-                    val access = tokenManager.getAccessToken()
-                    return@refreshTokens if (!access.isNullOrBlank()) {
-                        BearerTokens(access, tokenManager.getRefreshToken() ?: "")
-                    } else {
-                        null
-                    }
-                }
-
-                try {
-                    JukoLogger.d("AuthAPI", "--> Attempting token refresh via /v1/users/token/refresh/")
-                    val refreshClient = getOrCreateRefreshClient(client.engine, json)
-                    val refreshResponse = refreshClient.post("${AppConfig.baseUrl}/v1/users/token/refresh/") {
-                        contentType(ContentType.Application.Json)
-                        header("Product", "ride_sharing")
-                        header("X-Product", "ride_sharing")
-                        header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                        setBody(TokenRefreshRequestDto(refreshToken = currentRefreshToken))
-                    }
-
-                    val statusCode = refreshResponse.status.value
-                    val responseText = refreshResponse.bodyAsText()
-                    JukoLogger.response("AuthAPI", statusCode, responseText)
-
-                    if (refreshResponse.status.isSuccess()) {
-                        val refreshData = try {
-                            json.decodeFromString<TokenRefreshResponseDto>(responseText)
-                        } catch (e: Exception) {
-                            JukoLogger.w("AuthAPI", "Token refresh response deserialization warning: ${e.message}")
-                            null
-                        }
-                        val tokenData = refreshData?.data
-                        if (tokenData != null && tokenData.accessToken.isNotBlank()) {
-                            val newAccess = tokenData.accessToken
-                            val newRefresh = tokenData.refreshToken.ifBlank { currentRefreshToken }
-
-                            tokenManager.saveAccessToken(newAccess)
-                            tokenManager.saveRefreshToken(newRefresh)
-                            JukoLogger.d("AuthAPI", "Token refresh successful; updated local tokens.")
-                            return@refreshTokens BearerTokens(newAccess, newRefresh)
-                        }
-                    }
-                    val errorMsg = try {
-                        val errDto = json.decodeFromString<TokenRefreshResponseDto>(responseText)
-                        formatErrorElement(errDto.errors)
-                    } catch (_: Throwable) {
-                        null
-                    }
-                    val disposition = classifyTokenRefreshResponse(statusCode, responseText)
-                    if (disposition == TokenRefreshFailureDisposition.DEFINITIVE_REJECTION) {
-                        JukoLogger.d("AuthAPI", "Token refresh rejected with status $statusCode (error=${errorMsg ?: "none"}). Clearing session.")
-                        tokenManager.clear()
-                        AuthStateManager.clearSessionAsync()
-                    } else {
-                        JukoLogger.w("AuthAPI", "Token refresh transient failure with status $statusCode (error=${errorMsg ?: "none"}). Retaining session credentials.")
-                    }
-                    null
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    val disposition = classifyTokenRefreshThrowable(e)
-                    if (disposition == TokenRefreshFailureDisposition.DEFINITIVE_REJECTION) {
-                        JukoLogger.e("AuthAPI", "Token refresh definitive rejection exception", e)
-                        tokenManager.clear()
-                        AuthStateManager.clearSessionAsync()
-                    } else {
-                        JukoLogger.w("AuthAPI", "Token refresh transient network/timeout exception (${e.message}). Retaining session credentials.")
-                    }
-                    null
-                } finally {
-                    tokenRefreshMutex.unlock()
-                }
-            }
-            sendWithoutRequest { request ->
-                val backendHost = try {
-                    Url(AppConfig.baseUrl).host
-                } catch (_: Throwable) {
-                    ""
-                }
-                val isBackendRequest = request.url.host.equals(backendHost, ignoreCase = true)
-                val path = request.url.encodedPath
-                isBackendRequest &&
-                !path.contains("/users/login") &&
-                !path.contains("/users/register") &&
-                !path.contains("/users/otp") &&
-                !path.contains("/users/forgot-password") &&
-                !path.contains("/users/reset-password") &&
-                !path.contains("/auth/") &&
-                !path.contains("/token/refresh")
-            }
-        }
+        providers.add(DynamicBearerAuthProvider(tokenManager, json))
     }
 }
 

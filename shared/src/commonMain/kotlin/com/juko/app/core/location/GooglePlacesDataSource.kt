@@ -53,7 +53,7 @@ class GooglePlacesDataSource(
 
             // 1. Backend Proxy Route
             if (AppConfig.useBackendPlacesProxy) {
-                val urlString = "${AppConfig.baseUrl}/v1/places/autocomplete?query=$encodedQuery&sessiontoken=$sessionToken"
+                val urlString = "${AppConfig.baseUrl}/v1/places/autocomplete?query=$encodedQuery&sessiontoken=$sessionToken&components=country:in"
                 val response = client.get(urlString)
                 if (!response.status.isSuccess()) return@withContext emptyList()
                 return@withContext parseLegacyPredictions(response.bodyAsText())
@@ -61,12 +61,24 @@ class GooglePlacesDataSource(
 
             if (!AppConfig.isGooglePlacesConfigured) return@withContext emptyList()
 
-            // 2. Modern Google Places API (New)
+            // 2. Modern Google Places API (New) - strictly restricted to India (IN region + India bounding box)
             val newApiUrl = "https://places.googleapis.com/v1/places:autocomplete"
             val requestBody = buildJsonObject {
                 put("input", JsonPrimitive(query))
                 put("includedRegionCodes", buildJsonArray {
                     add(JsonPrimitive("in"))
+                })
+                put("locationRestriction", buildJsonObject {
+                    put("rectangle", buildJsonObject {
+                        put("low", buildJsonObject {
+                            put("latitude", JsonPrimitive(6.75))
+                            put("longitude", JsonPrimitive(68.16))
+                        })
+                        put("high", buildJsonObject {
+                            put("latitude", JsonPrimitive(37.08))
+                            put("longitude", JsonPrimitive(97.40))
+                        })
+                    })
                 })
                 put("sessionToken", JsonPrimitive(sessionToken))
             }.toString()

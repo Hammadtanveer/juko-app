@@ -2,6 +2,7 @@ package com.juko.app.feature.auth.presentation.signup
 
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.SignupUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,13 +123,14 @@ class SignupViewModel(
                 _state.update { it.copy(isLoading = false) }
                 _effect.send(SignupSideEffect.NavigateToOtp(email = email))
             }.onFailure { error ->
+                val friendlyMsg = error.toUserFriendlyMessage("Unable to sign up. Please try again.")
                 _state.update { 
                     it.copy(
                         isLoading = false, 
-                        generalError = error.message ?: "An unknown error occurred"
+                        generalError = friendlyMsg
                     ) 
                 }
-                _effect.send(SignupSideEffect.ShowError(error.message ?: "Signup failed"))
+                _effect.send(SignupSideEffect.ShowError(friendlyMsg))
             }
         }
     }

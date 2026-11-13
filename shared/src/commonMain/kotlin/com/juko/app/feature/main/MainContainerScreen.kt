@@ -67,7 +67,7 @@ class MainContainerScreen : Screen {
                     val getProfileUseCase = org.koin.compose.koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
                     LaunchedEffect(isLoggedIn) {
                         if (isLoggedIn) {
-                            getProfileUseCase()
+                            getProfileUseCase(forceRefresh = true)
                         } else {
                             if (rootNavigator.canPop) {
                                 rootNavigator.popUntilRoot()

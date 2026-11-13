@@ -147,12 +147,12 @@ class PublishedRideDetailScreen(
                                     coroutineScope.launch {
                                         val success = rideRepository.cancelPublishedRide(ride.id)
                                         if (success) {
-                                            snackbarHostState.showSnackbar("Ride cancelled")
+                                            snackbarHostState.showSnackbar("Ride cancelled successfully")
                                             bookingRepository.selectRidesTab(0)
                                             tabNavigator.current = YourRidesTab
                                             navigator.popUntilRoot()
                                         } else {
-                                            snackbarHostState.showSnackbar("Failed to cancel ride on server. Please try again.")
+                                            snackbarHostState.showSnackbar("Unable to cancel the ride. Please try again.")
                                         }
                                     }
                                 }
@@ -473,9 +473,9 @@ class PublishedRideDetailScreen(
                                                             coroutineScope.launch {
                                                                 val success = bookingRepository.acceptRequest(p.id)
                                                                 if (success) {
-                                                                    snackbarHostState.showSnackbar("Booking accepted")
+                                                                    snackbarHostState.showSnackbar("Booking accepted successfully")
                                                                 } else {
-                                                                    snackbarHostState.showSnackbar("Failed to accept booking")
+                                                                    snackbarHostState.showSnackbar("Unable to accept booking. Please try again.")
                                                                 }
                                                                 bookingRepository.getDriverRideBookings(rideId)
                                                             }
@@ -496,7 +496,7 @@ class PublishedRideDetailScreen(
                                                                 if (success) {
                                                                     snackbarHostState.showSnackbar("Booking declined")
                                                                 } else {
-                                                                    snackbarHostState.showSnackbar("Failed to decline booking")
+                                                                    snackbarHostState.showSnackbar("Unable to decline booking. Please try again.")
                                                                 }
                                                                 bookingRepository.getDriverRideBookings(rideId)
                                                             }

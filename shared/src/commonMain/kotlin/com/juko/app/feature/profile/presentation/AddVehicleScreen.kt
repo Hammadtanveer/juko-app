@@ -34,6 +34,8 @@ import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.core.util.sanitizeErrorMessage
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.notifications.presentation.NotificationsScreen
 import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
@@ -140,7 +142,7 @@ data class AddVehicleScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(errorMsg)
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
                 }
             }
         )
@@ -438,10 +440,12 @@ data class AddVehicleScreen(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = JukoSurfaceContainerHigh,
                                     unfocusedContainerColor = JukoSurfaceContainerHigh,
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
                                     focusedBorderColor = primaryBlue,
-                                    unfocusedBorderColor = JukoOutlineVariant
+                                    unfocusedBorderColor = JukoOutlineVariant,
+                                    cursorColor = Color.White,
+                                    errorCursorColor = Color.White
                                 )
                             )
                         }
@@ -467,10 +471,12 @@ data class AddVehicleScreen(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = JukoSurfaceContainerHigh,
                                     unfocusedContainerColor = JukoSurfaceContainerHigh,
-                                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
                                     focusedBorderColor = primaryBlue,
-                                    unfocusedBorderColor = JukoOutlineVariant
+                                    unfocusedBorderColor = JukoOutlineVariant,
+                                    cursorColor = Color.White,
+                                    errorCursorColor = Color.White
                                 )
                             )
                         }
@@ -650,7 +656,7 @@ data class AddVehicleScreen(
                                         onVehicleSaved(item)
                                         navigator.pop()
                                     }.onFailure { error ->
-                                        val msg = error.message ?: "Failed to update vehicle"
+                                        val msg = error.toUserFriendlyMessage("Unable to update vehicle details. Please try again.")
                                         validationError = msg
                                         snackbarHostState.showSnackbar(msg)
                                     }
@@ -692,7 +698,7 @@ data class AddVehicleScreen(
                                     onVehicleSaved(item)
                                     navigator.pop()
                                 }.onFailure { error ->
-                                    val msg = error.message ?: "Failed to create vehicle"
+                                    val msg = error.toUserFriendlyMessage("Unable to save vehicle details. Please try again.")
                                     validationError = msg
                                     snackbarHostState.showSnackbar(msg)
                                 }

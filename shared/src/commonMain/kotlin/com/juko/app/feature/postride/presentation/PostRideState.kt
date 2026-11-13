@@ -3,6 +3,8 @@ package com.juko.app.feature.postride.presentation
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.feature.profile.presentation.VehicleItem
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 
 data class PostRideState(
     // Step 1: Route & Pricing (Google Places & Destination-anchored)
@@ -24,6 +26,8 @@ data class PostRideState(
     val arrivalDate: String = "",
     val arrivalTime: String = "",
     val journeyTime: String = "",
+    val departureDateTime: LocalDateTime? = null,
+    val arrivalDateTime: LocalDateTime? = null,
 
     // Pricing: Each boarding point -> Final Destination
     val pricePerSeat: Int = 450, // Origin -> Final Destination price
@@ -75,7 +79,7 @@ sealed interface PostRideEvent {
     data class DestinationPriceChanged(val boardingPoint: String, val price: Int) : PostRideEvent
 
     // Step 1: Schedule & Dates
-    data class DepartureDateChanged(val value: String) : PostRideEvent
+    data class DepartureDateChanged(val value: String, val date: LocalDate? = null) : PostRideEvent
     data class DepartureTimeChanged(val value: String) : PostRideEvent
     data class ArrivalDateChanged(val value: String) : PostRideEvent
     data class ArrivalTimeChanged(val value: String) : PostRideEvent

@@ -32,6 +32,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ChangePasswordUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -208,7 +209,7 @@ class ChangePasswordScreen : Screen {
                             hasError = true
                         }
                         if (newPassword == currentPassword && currentPassword.isNotBlank()) {
-                            newPasswordError = "New password must differ from current password"
+                            newPasswordError = "New password must be different from current password"
                             hasError = true
                         }
                         if (newPassword != confirmPassword) {
@@ -233,7 +234,7 @@ class ChangePasswordScreen : Screen {
                                     },
                                     onFailure = { error ->
                                         snackbarHostState.showSnackbar(
-                                            error.message ?: "Failed to update password. Please try again."
+                                            error.toUserFriendlyMessage("Unable to update password. Please try again.")
                                         )
                                     }
                                 )
@@ -293,7 +294,13 @@ private fun PasswordField(
                 onNext = { onNext() },
                 onDone = { onNext() }
             ),
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Color.White,
+                errorCursorColor = Color.White
+            )
         )
         if (error != null) {
             Text(

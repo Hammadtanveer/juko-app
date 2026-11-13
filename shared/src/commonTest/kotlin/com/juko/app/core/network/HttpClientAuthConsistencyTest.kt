@@ -66,6 +66,41 @@ class HttpClientAuthConsistencyTest {
     }
 
     @Test
+    fun loggingOutAndLoggingInWithNewUserSendsNewUserToken() = runTest {
+        val tokenManager = InMemoryTokenManager().apply {
+            saveAccessToken("user_1_token")
+            saveRefreshToken("user_1_refresh")
+        }
+        val sentAuthHeaders = mutableListOf<String?>()
+
+        val client = HttpClient(MockEngine { request ->
+            sentAuthHeaders.add(request.headers[HttpHeaders.Authorization])
+            respond(
+                content = """{"data": []}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }) {
+            install(ContentNegotiation) { json(json) }
+            configureAuthPlugin(tokenManager, json)
+        }
+
+        val rideRepo = RideRepositoryImpl(client, AppConfig, tokenManager)
+        rideRepo.getPublishedRides()
+        assertEquals("Bearer user_1_token", sentAuthHeaders.last())
+
+        // User 1 logs out
+        tokenManager.clear()
+
+        // User 2 logs in
+        tokenManager.saveAccessToken("user_2_token")
+        tokenManager.saveRefreshToken("user_2_refresh")
+
+        rideRepo.getPublishedRides()
+        assertEquals("Bearer user_2_token", sentAuthHeaders.last())
+    }
+
+    @Test
     fun tokenIsRefreshedAndNewTokenUsedOnSubsequentRequests() = runTest {
         val tokenManager = InMemoryTokenManager().apply {
             saveAccessToken("expired_token_1")

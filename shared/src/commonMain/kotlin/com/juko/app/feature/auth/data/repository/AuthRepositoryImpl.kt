@@ -34,6 +34,7 @@ import com.juko.app.core.network.dto.OtpResponseDto
 import com.juko.app.core.network.dto.RegistrationApiResponseDto
 import com.juko.app.core.network.dto.ResendOtpRequestDto
 import com.juko.app.core.util.JukoLogger
+import com.juko.app.core.util.toUserFriendlyMessage
 import kotlinx.coroutines.CancellationException
 
 class AuthRepositoryImpl(
@@ -119,7 +120,7 @@ class AuthRepositoryImpl(
             throw e
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Login exception", e)
-            Result.failure(Exception(e.message ?: "Failed to connect to authentication server"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to connect to authentication server. Please check your connection and try again.")))
         }
     }
 
@@ -206,7 +207,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Signup exception", e)
-            Result.failure(Exception(e.message ?: "Failed to connect to registration server"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to connect to registration server. Please check your connection and try again.")))
         }
     }
 
@@ -285,7 +286,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Verify OTP exception", e)
-            Result.failure(Exception(e.message ?: "Failed to verify OTP"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to verify the code. Please try again.")))
         }
     }
 
@@ -318,7 +319,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Resend OTP exception", e)
-            Result.failure(Exception(e.message ?: "Failed to resend OTP"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to resend verification code. Please try again.")))
         }
     }
 
@@ -347,7 +348,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Forgot password exception", e)
-            Result.failure(Exception(e.message ?: "Failed to send reset OTP"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to send reset code. Please try again.")))
         }
     }
 
@@ -380,7 +381,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Reset password exception", e)
-            Result.failure(Exception(e.message ?: "Failed to reset password"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to reset password. Please try again.")))
         }
     }
 
@@ -419,7 +420,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Change password exception", e)
-            Result.failure(Exception(e.message ?: "Failed to change password"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to change password. Please try again.")))
         }
     }
 

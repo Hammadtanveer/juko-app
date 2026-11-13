@@ -274,7 +274,7 @@ class PostRideReviewScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("Whole Car Booking Price", style = MaterialTheme.typography.bodySmall, color = JukoSecondary)
-                                Text("₹${state.wholeCarPrice}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                Text("₹${state.wholeCarPrice}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }
