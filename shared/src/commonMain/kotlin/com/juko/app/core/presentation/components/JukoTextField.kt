@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.graphics.Color
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 
 @Composable
 fun JukoTextField(
@@ -34,7 +35,11 @@ fun JukoTextField(
     val spacing = LocalSpacing.current
     val isError = !errorText.isNullOrBlank()
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .bringIntoViewOnFocus()
+    ) {
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall,

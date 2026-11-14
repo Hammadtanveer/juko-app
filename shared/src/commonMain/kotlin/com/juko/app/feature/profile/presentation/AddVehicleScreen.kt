@@ -32,6 +32,7 @@ import coil3.compose.AsyncImage
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.core.util.sanitizeErrorMessage
@@ -200,6 +201,7 @@ data class AddVehicleScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(horizontal = spacing.edgeMargin)
                     .padding(top = spacing.md, bottom = 40.dp),
@@ -435,7 +437,7 @@ data class AddVehicleScreen(
                                 onValueChange = { model = it },
                                 placeholder = { Text("e.g. Camry / City / Dzire / Creta") },
                                 singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                                 shape = RoundedCornerShape(8.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = JukoSurfaceContainerHigh,
@@ -466,7 +468,7 @@ data class AddVehicleScreen(
                                 keyboardOptions = KeyboardOptions(
                                     capitalization = KeyboardCapitalization.Characters
                                 ),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                                 shape = RoundedCornerShape(8.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = JukoSurfaceContainerHigh,

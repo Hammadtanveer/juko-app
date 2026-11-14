@@ -37,6 +37,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.feature.search.presentation.SearchResultsScreen
 import kotlinx.datetime.toLocalDateTime
 
@@ -88,6 +89,7 @@ class HomeScreen : Screen {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(padding)
+                        .imePadding()
                         .padding(horizontal = spacing.edgeMargin)
                 ) {
                     item {
@@ -630,6 +632,7 @@ private fun SearchInputRow(
                 modifier = Modifier
                     .weight(1f)
                     .onFocusChanged { isFocused = it.isFocused }
+                    .bringIntoViewOnFocus()
             )
             if (value.isNotBlank()) {
                 IconButton(

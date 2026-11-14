@@ -27,6 +27,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
 import org.koin.compose.koinInject
@@ -105,6 +106,7 @@ class PostRideDetailsScreen(private val sharedViewModel: PostRideViewModel) : Sc
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(spacing.md),
                 verticalArrangement = Arrangement.spacedBy(spacing.lg)
@@ -415,7 +417,7 @@ private fun WholeCarBookingCard(state: PostRideState, onEvent: (PostRideEvent) -
                             imeAction = ImeAction.Done
                         ),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Bold,
                             color = Color.White

@@ -32,6 +32,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ChangePasswordUseCase
 import kotlinx.coroutines.delay
@@ -103,6 +104,7 @@ class ChangePasswordScreen : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(spacing.edgeMargin),
                 verticalArrangement = Arrangement.spacedBy(spacing.lg)
@@ -275,7 +277,7 @@ private fun PasswordField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
             singleLine = true,
             placeholder = { Text(placeholder, color = JukoOutlineVariant) },
             isError = error != null,

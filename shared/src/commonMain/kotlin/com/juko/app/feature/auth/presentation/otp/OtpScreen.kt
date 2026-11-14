@@ -5,10 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -124,6 +127,8 @@ private fun OtpContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.edgeMargin)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
@@ -176,7 +181,7 @@ private fun OtpContent(
                             OutlinedTextField(
                                 value = state.email,
                                 onValueChange = { onEvent(OtpEvent.EmailChanged(it)) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).bringIntoViewOnFocus(),
                                 placeholder = {
                                     Text(
                                         text = "Enter your email",
@@ -352,6 +357,7 @@ private fun OtpInputRow(
                 onValueChange(it)
             }
         },
+        modifier = Modifier.bringIntoViewOnFocus(),
         cursorBrush = SolidColor(Color.White),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         decorationBox = {

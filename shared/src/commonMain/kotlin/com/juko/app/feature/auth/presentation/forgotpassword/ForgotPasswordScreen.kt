@@ -33,6 +33,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.network.dto.OtpPurpose
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.network.dto.OtpType
 import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ForgotPasswordUseCase
@@ -192,6 +193,7 @@ class ForgotPasswordScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(horizontal = spacing.edgeMargin)
                     .statusBarsPadding()
@@ -262,7 +264,8 @@ class ForgotPasswordScreen(
                                     },
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(56.dp),
+                                        .height(56.dp)
+                                        .bringIntoViewOnFocus(),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         keyboardType = KeyboardType.Email,
@@ -479,6 +482,7 @@ private fun ForgotPasswordOtpInputRow(
                 onValueChange(it)
             }
         },
+        modifier = Modifier.bringIntoViewOnFocus(),
         cursorBrush = SolidColor(Color.White),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         decorationBox = {

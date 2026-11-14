@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.juko.app.core.location.PlaceSuggestion
 import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 
 /**
  * Reusable location input with autocomplete dropdown, Google Places API ready.
@@ -95,7 +96,8 @@ fun LocationAutocompleteRow(
                         onValueChange = onQueryChange,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .onFocusChanged { isFocused = it.isFocused },
+                            .onFocusChanged { isFocused = it.isFocused }
+                            .bringIntoViewOnFocus(),
                         cursorBrush = SolidColor(Color.White),
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.Bold,

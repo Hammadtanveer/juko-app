@@ -36,6 +36,7 @@ import com.juko.app.core.model.*
 import com.juko.app.core.network.dto.RatingActionBy
 import com.juko.app.core.network.dto.formatIsoDisplayDateTime
 import com.juko.app.core.presentation.components.JukoAvatar
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
@@ -1139,6 +1140,7 @@ private fun ViewPassengersDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1457,6 +1459,7 @@ private fun ReviewSubmissionDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier.imePadding(),
         title = {
             Text(
                 text = if (isReviewingDriver) "Rate & Review Driver" else "Rate & Review Passenger",
@@ -1495,7 +1498,7 @@ private fun ReviewSubmissionDialog(
                     value = commentText,
                     onValueChange = { commentText = it },
                     placeholder = { Text("Write your feedback...", color = JukoOutlineVariant) },
-                    modifier = Modifier.fillMaxWidth().height(100.dp),
+                    modifier = Modifier.fillMaxWidth().height(100.dp).bringIntoViewOnFocus(),
                     shape = RoundedCornerShape(8.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,

@@ -31,6 +31,7 @@ import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.presentation.components.JukoButton
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.util.toUserFriendlyMessage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
@@ -372,7 +373,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                         label = { Text("Stop / Town Name") },
                         placeholder = { Text("e.g. Chandpur, Noorpur") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
@@ -524,6 +525,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(spacing.md),
                 verticalArrangement = Arrangement.spacedBy(spacing.md)
@@ -543,7 +545,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             onValueChange = { origin = it },
                             label = { Text("Departure Origin") },
                             leadingIcon = { Icon(Icons.Outlined.TripOrigin, contentDescription = null, tint = primaryBlue) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
@@ -603,7 +605,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             onValueChange = { destination = it },
                             label = { Text("Final Destination") },
                             leadingIcon = { Icon(Icons.Outlined.Place, contentDescription = null, tint = JukoSuccess) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
@@ -752,7 +754,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 label = { Text("Price per Seat (Full Fare: $origin → $destination)") },
                                 prefix = { Text("₹ ", fontWeight = FontWeight.Bold, color = Color.White) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -850,6 +852,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                                 updated[stopName] = num
                                                                 destinationPrices = updated
                                                             },
+                                                            modifier = Modifier.bringIntoViewOnFocus(),
                                                             cursorBrush = SolidColor(Color.White),
                                                             keyboardOptions = KeyboardOptions(
                                                                 keyboardType = KeyboardType.Number,
