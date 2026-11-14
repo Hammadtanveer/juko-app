@@ -3,6 +3,8 @@ package com.juko.app.core.location
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.RecentSearchesManager
 import com.juko.app.core.util.JukoLogger
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
 
 /**
@@ -59,6 +61,7 @@ class DefaultPlacesAutocompleteService(
     private val dataSource: GooglePlacesDataSource = GooglePlacesDataSource()
 ) : PlacesAutocompleteService {
 
+    private val mutex = Mutex()
     private var currentSessionToken: String = generateSessionToken()
 
     private fun generateSessionToken(): String {
@@ -100,26 +103,40 @@ class DefaultPlacesAutocompleteService(
 
         val now = Clock.System.now().toEpochMilliseconds()
         val cacheKey = trimmed.lowercase()
-        val cached = predictionsCache[cacheKey]
-        if (cached != null && (now - cached.timestamp) < PREDICTIONS_CACHE_TTL_MS) {
+        val cached = mutex.withLock {
+            val entry = predictionsCache[cacheKey]
+            if (entry != null && (now - entry.timestamp) < PREDICTIONS_CACHE_TTL_MS) {
+                entry.suggestions
+            } else {
+                null
+            }
+        }
+        if (cached != null) {
             JukoLogger.d("PlacesAPI", "⚡ In-memory cache hit (0ms, 0 billable calls)")
-            return (recentMatches + cached.suggestions).distinctBy { it.primaryText.trim().lowercase() }
+            return (recentMatches + cached).distinctBy { it.primaryText.trim().lowercase() }
         }
 
         // 1. If Google Places API is configured and query length >= 3, call Google Places Autocomplete
         if (trimmed.length >= 3 && AppConfig.isGooglePlacesConfigured) {
-            if (isRateLimited(now)) {
+            val limited = mutex.withLock { isRateLimited(now) }
+            if (limited) {
                 JukoLogger.w("PlacesAPI", "⚠️ Rate limit active (max $MAX_REQUESTS_PER_WINDOW calls / 30s). Serving local recent searches.")
                 return recentMatches
             } else {
+                val token = mutex.withLock { currentSessionToken }
                 JukoLogger.d("PlacesAPI", "--> Requesting Google Places predictions (length=${trimmed.length})")
                 val remoteResults = dataSource.fetchPredictions(
                     query = trimmed,
                     apiKey = AppConfig.googlePlacesApiKey,
-                    sessionToken = currentSessionToken
+                    sessionToken = token
                 )
                 if (remoteResults.isNotEmpty()) {
-                    predictionsCache[cacheKey] = CachedPredictions(now, remoteResults)
+                    mutex.withLock {
+                        if (predictionsCache.size >= 100) {
+                            predictionsCache.remove(predictionsCache.keys.first())
+                        }
+                        predictionsCache[cacheKey] = CachedPredictions(now, remoteResults)
+                    }
                     JukoLogger.d("PlacesAPI", "<-- Received ${remoteResults.size} live Google Place suggestions")
                     return (recentMatches + remoteResults).distinctBy { it.primaryText.trim().lowercase() }
                 }
@@ -146,23 +163,28 @@ class DefaultPlacesAutocompleteService(
             }
         }
 
-        val cachedLoc = detailsCache[placeId]
+        val cachedLoc = mutex.withLock { detailsCache[placeId] }
         if (cachedLoc != null) {
             return cachedLoc
         }
 
         // 1. If Google Places API is configured and placeId is from Google, fetch place details
         if (AppConfig.isGooglePlacesConfigured && placeId.isNotBlank()) {
+            val token = mutex.withLock { currentSessionToken }
             JukoLogger.d("PlacesAPI", "--> Fetching details for placeId: $placeId")
             val remoteDetails = dataSource.fetchPlaceDetails(
                 placeId = placeId,
                 apiKey = AppConfig.googlePlacesApiKey,
-                sessionToken = currentSessionToken
+                sessionToken = token
             )
             if (remoteDetails != null) {
-                detailsCache[placeId] = remoteDetails
-                // Refresh session token for subsequent searches
-                currentSessionToken = generateSessionToken()
+                mutex.withLock {
+                    if (detailsCache.size >= 100) {
+                        detailsCache.remove(detailsCache.keys.first())
+                    }
+                    detailsCache[placeId] = remoteDetails
+                    currentSessionToken = generateSessionToken()
+                }
                 JukoLogger.d("PlacesAPI", "<-- Resolved place coordinates successfully")
                 return remoteDetails
             }
@@ -241,10 +263,12 @@ class DefaultPlacesAutocompleteService(
         return 180 + (stopsCount * 45)
     }
 
-    private fun findCoord(name: String): Pair<Double, Double>? {
+    private suspend fun findCoord(name: String): Pair<Double, Double>? {
         if (name.isBlank()) return null
-        val match = detailsCache.values.find {
-            it.name.equals(name, ignoreCase = true) || it.secondaryText?.contains(name, ignoreCase = true) == true
+        val match = mutex.withLock {
+            detailsCache.values.find {
+                it.name.equals(name, ignoreCase = true) || it.secondaryText?.contains(name, ignoreCase = true) == true
+            }
         }
         return if (match?.latitude != null && match.longitude != null) {
             match.latitude to match.longitude

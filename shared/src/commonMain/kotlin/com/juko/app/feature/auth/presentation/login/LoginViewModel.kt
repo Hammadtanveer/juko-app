@@ -2,6 +2,7 @@ package com.juko.app.feature.auth.presentation.login
 
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.LoginUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,13 +74,14 @@ class LoginViewModel(
                     }
                 }
                 .onFailure { error ->
+                    val friendlyMsg = error.toUserFriendlyMessage("Unable to log in. Please check your credentials and try again.")
                     _state.update { 
                         it.copy(
                             isLoading = false, 
-                            generalError = error.message ?: "An unknown error occurred"
+                            generalError = friendlyMsg
                         ) 
                     }
-                    _effect.send(LoginSideEffect.ShowError(error.message ?: "Login failed"))
+                    _effect.send(LoginSideEffect.ShowError(friendlyMsg))
                 }
         }
     }

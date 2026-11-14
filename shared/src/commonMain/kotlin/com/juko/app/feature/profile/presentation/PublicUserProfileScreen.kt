@@ -1,4 +1,5 @@
 package com.juko.app.feature.profile.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,7 +28,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.inbox.presentation.ChatScreen
 
 enum class ProfileRole {
@@ -59,7 +59,7 @@ data class PublicUserProfileScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val defaultBio = if (role == ProfileRole.DRIVER) {
             "Daily commuter offering safe and comfortable carpooling to share travel costs and reduce traffic. Punctual departure and polite driving."
@@ -71,7 +71,7 @@ data class PublicUserProfileScreen(
             topBar = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color.White,
+                    color = JukoSurface,
                     shadowElevation = 1.dp
                 ) {
                     Row(
@@ -102,14 +102,14 @@ data class PublicUserProfileScreen(
 
                         Surface(
                             shape = RoundedCornerShape(20.dp),
-                            color = if (isOwnProfile) Color(0xFFE8EDFF) else if (role == ProfileRole.DRIVER) Color(0xFFE8EDFF) else Color(0xFFE3FCEF)
+                            color = if (isOwnProfile) JukoBrandTint else if (role == ProfileRole.DRIVER) JukoBrandTint else JukoSuccessContainer
                         ) {
                             Text(
                                 text = if (isOwnProfile) "MY ACCOUNT" else if (role == ProfileRole.DRIVER) "DRIVER" else "PASSENGER",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isOwnProfile || role == ProfileRole.DRIVER) primaryBlue else Color(0xFF006644)
+                                color = if (isOwnProfile || role == ProfileRole.DRIVER) primaryBlue else JukoSuccess
                             )
                         }
                     }
@@ -118,7 +118,7 @@ data class PublicUserProfileScreen(
             bottomBar = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color.White,
+                    color = JukoSurface,
                     shadowElevation = 8.dp
                 ) {
                     Box(
@@ -140,7 +140,7 @@ data class PublicUserProfileScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
                                 leadingIcon = {
-                                    Icon(Icons.Outlined.Edit, contentDescription = null, tint = Color.White)
+                                    Icon(Icons.Outlined.Edit, contentDescription = null, tint = JukoOnPrimary)
                                 }
                             )
                         } else {
@@ -163,7 +163,7 @@ data class PublicUserProfileScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
                                 leadingIcon = {
-                                    Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = null, tint = Color.White)
+                                    Icon(Icons.AutoMirrored.Outlined.Chat, contentDescription = null, tint = JukoOnPrimary)
                                 }
                             )
                         }
@@ -184,9 +184,9 @@ data class PublicUserProfileScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                    color = JukoSurfaceContainerLow,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, JukoOutlineVariant)
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
                         Row(
@@ -203,12 +203,12 @@ data class PublicUserProfileScreen(
                                 Icon(
                                     Icons.Filled.Verified,
                                     contentDescription = "Verified",
-                                    tint = Color(0xFF0052CC),
+                                    tint = JukoPrimary,
                                     modifier = Modifier
                                         .size(22.dp)
                                         .align(Alignment.BottomEnd)
-                                        .background(Color.White, CircleShape)
-                                        .border(2.dp, Color.White, CircleShape)
+                                        .background(JukoSurface, CircleShape)
+                                        .border(2.dp, JukoSurface, CircleShape)
                                 )
                             }
 
@@ -223,7 +223,7 @@ data class PublicUserProfileScreen(
                                 Text(
                                     text = memberSince,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF94A3B8)
+                                    color = JukoOnSurfaceVariant
                                 )
                             }
                         }
@@ -235,8 +235,8 @@ data class PublicUserProfileScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color(0xFFF0F5FF),
-                        border = BorderStroke(1.dp, Color(0xFFD0E0FF))
+                        color = JukoSurfaceContainerLow,
+                        border = BorderStroke(1.dp, JukoOutlineVariant)
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -247,7 +247,7 @@ data class PublicUserProfileScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White),
+                                    .background(JukoSurface),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -269,7 +269,7 @@ data class PublicUserProfileScreen(
                                     text = "Boarding at ${boardingStop ?: "Origin"} • ${seatsBooked ?: 1} seat(s)",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F172A)
+                                    color = JukoOnSurface
                                 )
                             }
                         }
@@ -300,9 +300,9 @@ data class PublicUserProfileScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -324,7 +324,7 @@ data class PublicUserProfileScreen(
                                 )
                             }
 
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            HorizontalDivider(color = JukoSurfaceContainerLow)
 
                             val cleanModelName = vehicleModel
                                 ?.substringBefore(" (")
@@ -356,22 +356,22 @@ data class PublicUserProfileScreen(
                                     Text(
                                         text = "Registered Vehicle",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF737685)
+                                        color = JukoOnSurfaceVariant
                                     )
                                 }
 
                                 if (cleanPlateNumber.isNotBlank()) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFFF4F5F7),
-                                        border = BorderStroke(1.dp, Color(0xFFD1D5DB))
+                                        color = JukoSurfaceContainerHigh,
+                                        border = BorderStroke(1.dp, JukoOutlineVariant)
                                     ) {
                                         Text(
                                             text = cleanPlateNumber,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF1F2937)
+                                            color = JukoOnSurface
                                         )
                                     }
                                 }
@@ -384,9 +384,9 @@ data class PublicUserProfileScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
-                    shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                    color = JukoSurfaceContainerLow,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, JukoOutlineVariant)
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -400,7 +400,7 @@ data class PublicUserProfileScreen(
                         Text(
                             text = bio ?: defaultBio,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF475569),
+                            color = JukoOnSurfaceVariant,
                             lineHeight = 22.sp
                         )
                     }
@@ -422,9 +422,9 @@ private fun ProfileStatBox(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
-        shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        color = JukoSurfaceContainerLow,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, JukoOutlineVariant)
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -441,12 +441,12 @@ private fun ProfileStatBox(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF1E293B)
+                color = JukoOnSurface
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF94A3B8),
+                color = JukoOnSurfaceVariant,
                 fontSize = 11.sp
             )
         }

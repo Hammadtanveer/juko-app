@@ -15,7 +15,7 @@ import kotlinx.coroutines.launch
 object AuthStateManager {
 
     private var tokenManager: TokenManager? = null
-    private val onLogoutListeners = mutableListOf<() -> Unit>()
+    private val onLogoutListeners = LinkedHashSet<() -> Unit>()
 
     private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
@@ -36,28 +36,48 @@ object AuthStateManager {
         this.tokenManager = tokenManager
     }
 
-    fun registerOnLogoutListener(listener: () -> Unit) {
-        if (!onLogoutListeners.contains(listener)) {
-            onLogoutListeners.add(listener)
-        }
+    /**
+     * Registers a listener invoked upon user logout or session clearing.
+     * Deduplicates identical listeners via LinkedHashSet and returns an unregister function.
+     */
+    fun registerOnLogoutListener(listener: () -> Unit): () -> Unit {
+        onLogoutListeners.add(listener)
+        return { unregisterOnLogoutListener(listener) }
+    }
+
+    /**
+     * Unregisters a specific logout listener.
+     */
+    fun unregisterOnLogoutListener(listener: () -> Unit) {
+        onLogoutListeners.remove(listener)
     }
 
     fun setLoggedIn(loggedIn: Boolean, name: String? = null, email: String? = null, avatar: String? = null, userId: Int? = null) {
+        val previousUserId = _currentUserId.value
+        val wasLoggedIn = _isLoggedIn.value
         _isLoggedIn.value = loggedIn
         if (loggedIn) {
-            if (userId != null) _currentUserId.value = userId
+            if (userId != null) {
+                _currentUserId.value = userId
+                if (previousUserId != null && previousUserId != userId) {
+                    RideStateManager.onUserChanged(userId)
+                }
+            }
             if (name != null) _currentUserName.value = name
             if (email != null) _currentUserEmail.value = email
             if (avatar != null) _currentUserAvatar.value = avatar
         } else {
-            _currentUserId.value = null
-            _currentUserName.value = null
-            _currentUserEmail.value = null
-            _currentUserAvatar.value = null
+            if (wasLoggedIn || previousUserId != null) {
+                notifyLogoutAndClearSession()
+            }
         }
     }
 
-    suspend fun clearSessionAsync() {
+    /**
+     * Centralized session cleanup: resets in-memory managers, cached rides,
+     * driver profile, and safely invokes registered logout callbacks using a defensive copy.
+     */
+    private fun notifyLogoutAndClearSession() {
         _isLoggedIn.value = false
         _currentUserId.value = null
         _currentUserName.value = null
@@ -66,26 +86,23 @@ object AuthStateManager {
         DriverProfileManager.reset()
         RecentSearchesManager.clearAll()
         RideStateManager.reset()
-        onLogoutListeners.forEach {
+
+        // Defensive snapshot copy prevents ConcurrentModificationException if a callback unregisters during invocation
+        val listenersCopy = onLogoutListeners.toList()
+        listenersCopy.forEach {
             try { it() } catch (_: Throwable) {}
         }
+    }
+
+    suspend fun clearSessionAsync() {
+        notifyLogoutAndClearSession()
         try {
             tokenManager?.clear()
         } catch (_: Exception) {}
     }
 
     fun logout() {
-        _isLoggedIn.value = false
-        _currentUserId.value = null
-        _currentUserName.value = null
-        _currentUserEmail.value = null
-        _currentUserAvatar.value = null
-        DriverProfileManager.reset()
-        RecentSearchesManager.clearAll()
-        RideStateManager.reset()
-        onLogoutListeners.forEach {
-            try { it() } catch (_: Throwable) {}
-        }
+        notifyLogoutAndClearSession()
         tokenManager?.let { tm ->
             CoroutineScope(Dispatchers.Default).launch {
                 try {

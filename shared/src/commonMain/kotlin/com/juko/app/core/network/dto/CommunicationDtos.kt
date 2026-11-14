@@ -43,51 +43,6 @@ object LenientIntSerializer : KSerializer<Int> {
     }
 }
 
-@Serializable
-data class ConversationDto(
-    @SerialName("id") val id: String,
-    @SerialName("participant_name") val participantName: String,
-    @SerialName("avatar_url") val avatarUrl: String? = null,
-    @SerialName("route") val route: String,
-    @SerialName("last_message") val lastMessage: String,
-    @SerialName("time_ago") val timeAgo: String,
-    @SerialName("is_unread") val isUnread: Boolean = false,
-    @SerialName("is_online") val isOnline: Boolean = false
-)
-
-@Serializable
-data class ChatMessageDto(
-    @SerialName("id") val id: String,
-    @SerialName("conversation_id") val conversationId: String,
-    @SerialName("sender_id") val senderId: String,
-    @SerialName("text") val text: String,
-    @SerialName("timestamp") val timestamp: Long,
-    @SerialName("is_mine") val isMine: Boolean = false
-)
-
-// Mappings: ConversationDto <-> ConversationItem
-fun ConversationDto.toDomain(): ConversationItem = ConversationItem(
-    id = id,
-    participantName = participantName,
-    avatarUrl = avatarUrl,
-    route = route,
-    lastMessage = lastMessage,
-    timeAgo = timeAgo,
-    isUnread = isUnread,
-    isOnline = isOnline
-)
-
-fun ConversationItem.toDto(): ConversationDto = ConversationDto(
-    id = id,
-    participantName = participantName,
-    avatarUrl = avatarUrl,
-    route = route,
-    lastMessage = lastMessage,
-    timeAgo = timeAgo,
-    isUnread = isUnread,
-    isOnline = isOnline
-)
-
 /**
  * User information in inbox message item (GET /v1/messaging/inbox/)
  */

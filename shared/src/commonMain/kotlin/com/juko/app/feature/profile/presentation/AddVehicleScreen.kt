@@ -1,4 +1,5 @@
 package com.juko.app.feature.profile.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -31,9 +32,10 @@ import coil3.compose.AsyncImage
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
+import com.juko.app.core.util.sanitizeErrorMessage
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.notifications.presentation.NotificationsScreen
 import com.juko.app.feature.profile.domain.usecase.CreateDriverVehicleUseCase
 import com.juko.app.feature.profile.domain.usecase.GetDriverVehicleUseCase
@@ -51,7 +53,7 @@ data class AddVehicleScreen(
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val createDriverVehicleUseCase = koinInject<CreateDriverVehicleUseCase>()
         val getDriverVehicleUseCase = koinInject<GetDriverVehicleUseCase>()
@@ -140,7 +142,7 @@ data class AddVehicleScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(errorMsg)
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
                 }
             }
         )
@@ -228,9 +230,9 @@ data class AddVehicleScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
+                    color = JukoSurface,
                     shadowElevation = 2.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                    border = BorderStroke(1.dp, JukoBrandTint)
                 ) {
                     Column(
                         modifier = Modifier.padding(spacing.md),
@@ -252,7 +254,7 @@ data class AddVehicleScreen(
                                 Text(
                                     text = "${photos.size}/3 uploaded",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (photos.size == 3) Color(0xFF006844) else primaryBlue,
+                                    color = if (photos.size == 3) JukoSuccess else primaryBlue,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -272,7 +274,7 @@ data class AddVehicleScreen(
                                         Surface(
                                             modifier = Modifier.fillMaxSize(),
                                             shape = RoundedCornerShape(10.dp),
-                                            color = Color(0xFFE0E8FF),
+                                            color = JukoBrandTint,
                                             border = BorderStroke(1.dp, primaryBlue.copy(alpha = 0.3f))
                                         ) {
                                             Box(
@@ -320,12 +322,12 @@ data class AddVehicleScreen(
                                                 .align(Alignment.TopEnd)
                                                 .offset(x = 4.dp, y = (-4).dp)
                                                 .clip(CircleShape)
-                                                .background(Color(0xFFBA1A1A))
+                                                .background(JukoError)
                                         ) {
                                             Icon(
                                                 Icons.Outlined.Close,
                                                 contentDescription = "Remove photo",
-                                                tint = Color.White,
+                                                tint = JukoOnError,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                         }
@@ -339,13 +341,13 @@ data class AddVehicleScreen(
                                             modifier = Modifier
                                                 .size(width = 110.dp, height = 90.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFFF1F3FF))
+                                                .background(JukoSurfaceContainerLow)
                                                 .drawBehind {
                                                     val stroke = Stroke(
                                                         width = 2.dp.toPx(),
                                                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
                                                     )
-                                                    drawRoundRect(color = Color(0xFFC3C6D6), style = stroke)
+                                                    drawRoundRect(color = JukoOutlineVariant, style = stroke)
                                                 }
                                                 .clickable {
                                                     photoPickerLauncher()
@@ -395,10 +397,12 @@ data class AddVehicleScreen(
                                     modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
                                     shape = RoundedCornerShape(8.dp),
                                     colors = OutlinedTextFieldDefaults.colors(
-                                        focusedContainerColor = Color.White,
-                                        unfocusedContainerColor = Color.White,
+                                        focusedContainerColor = JukoSurfaceContainerHigh,
+                                        unfocusedContainerColor = JukoSurfaceContainerHigh,
+                                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                                         focusedBorderColor = primaryBlue,
-                                        unfocusedBorderColor = Color(0xFFC3C6D6)
+                                        unfocusedBorderColor = JukoOutlineVariant
                                     )
                                 )
                                 ExposedDropdownMenu(
@@ -434,10 +438,14 @@ data class AddVehicleScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color.White,
-                                    unfocusedContainerColor = Color.White,
+                                    focusedContainerColor = JukoSurfaceContainerHigh,
+                                    unfocusedContainerColor = JukoSurfaceContainerHigh,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
                                     focusedBorderColor = primaryBlue,
-                                    unfocusedBorderColor = Color(0xFFC3C6D6)
+                                    unfocusedBorderColor = JukoOutlineVariant,
+                                    cursorColor = Color.White,
+                                    errorCursorColor = Color.White
                                 )
                             )
                         }
@@ -461,10 +469,14 @@ data class AddVehicleScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = Color.White,
-                                    unfocusedContainerColor = Color.White,
+                                    focusedContainerColor = JukoSurfaceContainerHigh,
+                                    unfocusedContainerColor = JukoSurfaceContainerHigh,
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
                                     focusedBorderColor = primaryBlue,
-                                    unfocusedBorderColor = Color(0xFFC3C6D6)
+                                    unfocusedBorderColor = JukoOutlineVariant,
+                                    cursorColor = Color.White,
+                                    errorCursorColor = Color.White
                                 )
                             )
                         }
@@ -488,10 +500,10 @@ data class AddVehicleScreen(
                                         .height(48.dp)
                                         .clickable { seatingCapacity = 4 },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (seatingCapacity == 4) primaryBlue else Color(0xFFF1F3FF),
+                                    color = if (seatingCapacity == 4) primaryBlue else JukoSurfaceContainerLow,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (seatingCapacity == 4) primaryBlue else Color(0xFFC3C6D6)
+                                        if (seatingCapacity == 4) primaryBlue else JukoOutlineVariant
                                     )
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -502,14 +514,14 @@ data class AddVehicleScreen(
                                             Icon(
                                                 Icons.Outlined.DirectionsCar,
                                                 contentDescription = null,
-                                                tint = if (seatingCapacity == 4) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                tint = if (seatingCapacity == 4) JukoOnPrimary else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
                                                 text = "4-Seater",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (seatingCapacity == 4) Color.White else MaterialTheme.colorScheme.onSurface
+                                                color = if (seatingCapacity == 4) JukoOnPrimary else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -522,10 +534,10 @@ data class AddVehicleScreen(
                                         .height(48.dp)
                                         .clickable { seatingCapacity = 7 },
                                     shape = RoundedCornerShape(10.dp),
-                                    color = if (seatingCapacity == 7) primaryBlue else Color(0xFFF1F3FF),
+                                    color = if (seatingCapacity == 7) primaryBlue else JukoSurfaceContainerLow,
                                     border = BorderStroke(
                                         1.dp,
-                                        if (seatingCapacity == 7) primaryBlue else Color(0xFFC3C6D6)
+                                        if (seatingCapacity == 7) primaryBlue else JukoOutlineVariant
                                     )
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -536,14 +548,14 @@ data class AddVehicleScreen(
                                             Icon(
                                                 Icons.Outlined.AirportShuttle,
                                                 contentDescription = null,
-                                                tint = if (seatingCapacity == 7) Color.White else MaterialTheme.colorScheme.onSurface,
+                                                tint = if (seatingCapacity == 7) JukoOnPrimary else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                             Text(
                                                 text = "7-Seater",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (seatingCapacity == 7) Color.White else MaterialTheme.colorScheme.onSurface
+                                                color = if (seatingCapacity == 7) JukoOnPrimary else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -552,7 +564,7 @@ data class AddVehicleScreen(
                             Text(
                                 text = if (seatingCapacity == 5) "Supports up to 4 passenger seats" else "Supports up to 6 passenger seats",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                                color = Color(0xFF737685)
+                                color = JukoOnSurfaceVariant
                             )
                         }
 
@@ -567,8 +579,8 @@ data class AddVehicleScreen(
                             Surface(
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFF1F3FF),
-                                border = BorderStroke(1.dp, Color(0xFFC3C6D6))
+                                color = JukoSurfaceContainerLow,
+                                border = BorderStroke(1.dp, JukoOutlineVariant)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = spacing.md),
@@ -644,7 +656,7 @@ data class AddVehicleScreen(
                                         onVehicleSaved(item)
                                         navigator.pop()
                                     }.onFailure { error ->
-                                        val msg = error.message ?: "Failed to update vehicle"
+                                        val msg = error.toUserFriendlyMessage("Unable to update vehicle details. Please try again.")
                                         validationError = msg
                                         snackbarHostState.showSnackbar(msg)
                                     }
@@ -686,7 +698,7 @@ data class AddVehicleScreen(
                                     onVehicleSaved(item)
                                     navigator.pop()
                                 }.onFailure { error ->
-                                    val msg = error.message ?: "Failed to create vehicle"
+                                    val msg = error.toUserFriendlyMessage("Unable to save vehicle details. Please try again.")
                                     validationError = msg
                                     snackbarHostState.showSnackbar(msg)
                                 }

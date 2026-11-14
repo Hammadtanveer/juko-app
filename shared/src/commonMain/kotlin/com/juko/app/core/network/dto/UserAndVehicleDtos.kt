@@ -1,52 +1,9 @@
 package com.juko.app.core.network.dto
 
 import com.juko.app.feature.profile.presentation.VehicleItem
-import com.juko.app.feature.sidebar.presentation.UserReviewItem
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
-
-@Serializable
-data class ReviewDto(
-    @SerialName("id") val id: String,
-    @SerialName("reviewer_name") val reviewerName: String,
-    @SerialName("reviewer_avatar") val reviewerAvatar: String? = null,
-    @SerialName("role") val role: String = "Passenger",
-    @SerialName("route") val route: String,
-    @SerialName("rating") val rating: Int,
-    @SerialName("date") val date: String,
-    @SerialName("comment") val comment: String
-)
-
-@Serializable
-data class CreateReviewRequestDto(
-    @SerialName("ride_id") val rideId: String,
-    @SerialName("rating") val rating: Int,
-    @SerialName("comment") val comment: String
-)
-
-// Mappings: ReviewDto <-> UserReviewItem
-fun ReviewDto.toDomain(): UserReviewItem = UserReviewItem(
-    id = id,
-    reviewerName = reviewerName,
-    reviewerAvatar = reviewerAvatar,
-    role = role,
-    route = route,
-    rating = rating,
-    date = date,
-    comment = comment
-)
-
-fun UserReviewItem.toDto(): ReviewDto = ReviewDto(
-    id = id,
-    reviewerName = reviewerName,
-    reviewerAvatar = reviewerAvatar,
-    role = role,
-    route = route,
-    rating = rating,
-    date = date,
-    comment = comment
-)
 
 @Serializable
 data class RetrieveUserResponseDto(

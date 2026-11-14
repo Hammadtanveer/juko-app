@@ -1,4 +1,5 @@
 package com.juko.app.feature.auth.presentation.otp
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -25,7 +27,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.auth.presentation.resetpassword.ResetPasswordScreen
 import com.juko.app.feature.main.MainContainerScreen
@@ -185,8 +186,12 @@ private fun OtpContent(
                                 shape = MaterialTheme.shapes.small,
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
                                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                    cursorColor = Color.White,
+                                    errorCursorColor = Color.White
                                 )
                             )
                             Button(
@@ -265,7 +270,7 @@ private fun OtpContent(
                     if (state.successMessage != null) {
                         Text(
                             text = state.successMessage,
-                            color = Color(0xFF1B873F),
+                            color = com.juko.app.core.presentation.theme.JukoSuccess,
                             style = MaterialTheme.typography.bodyMedium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
@@ -291,7 +296,8 @@ private fun OtpContent(
                         shape = MaterialTheme.shapes.medium,
                         enabled = !state.isLoading,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         if (state.isLoading) {
@@ -346,6 +352,7 @@ private fun OtpInputRow(
                 onValueChange(it)
             }
         },
+        cursorBrush = SolidColor(Color.White),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         decorationBox = {
             Row(
@@ -373,7 +380,7 @@ private fun OtpInputRow(
                             text = char,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = Color.White
                         )
                     }
                 }

@@ -29,7 +29,7 @@ fun JukoAvatar(
     modifier: Modifier = Modifier,
     size: Dp = 48.dp
 ) {
-    val primaryBg = Color(0xFFE0E8FF)
+    val primaryBg = MaterialTheme.colorScheme.surfaceContainer
     val shapedModifier = modifier
         .size(size)
         .clip(CircleShape)
@@ -60,7 +60,7 @@ private fun AvatarFallback(initials: String?, size: Dp) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFE0E8FF)),
+            .background(MaterialTheme.colorScheme.surfaceContainer),
         contentAlignment = Alignment.Center
     ) {
         if (!initials.isNullOrBlank()) {
@@ -70,13 +70,13 @@ private fun AvatarFallback(initials: String?, size: Dp) {
                     fontWeight = FontWeight.Bold,
                     fontSize = (size.value * 0.38).sp
                 ),
-                color = Color(0xFF0052CC)
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         } else {
             Icon(
                 imageVector = Icons.Outlined.Person,
                 contentDescription = "Avatar",
-                tint = Color(0xFF0052CC),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(size * 0.55f)
             )
         }

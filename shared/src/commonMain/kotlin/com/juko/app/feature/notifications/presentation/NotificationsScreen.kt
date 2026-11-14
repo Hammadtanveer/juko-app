@@ -1,4 +1,8 @@
 package com.juko.app.feature.notifications.presentation
+import com.juko.app.core.presentation.theme.*
+import androidx.compose.ui.text.style.TextAlign
+import com.juko.app.core.config.AppConfig
+import com.juko.app.core.config.AppEnvironment
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.presentation.theme.LocalSpacing
 
 data class NotificationItem(
     val id: String,
@@ -45,9 +48,14 @@ class NotificationsScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
-        var notifications by remember { mutableStateOf(getInitialNotifications()) }
+        // shortcut: in-memory mock notifications for development preview, replace with GET /v1/notifications/ API once backend in-app notification endpoints are deployed.
+        var notifications by remember {
+            mutableStateOf(
+                if (AppConfig.environment == AppEnvironment.PROD) emptyList() else getInitialNotifications()
+            )
+        }
 
         val hasUnread = notifications.any { it.isUnread }
 
@@ -113,32 +121,67 @@ class NotificationsScreen : Screen {
                 contentPadding = PaddingValues(top = spacing.md, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing.lg)
             ) {
-                val sections = listOf("TODAY", "YESTERDAY", "THIS WEEK")
-
-                sections.forEach { sectionName ->
-                    val sectionItems = notifications.filter { it.section == sectionName }
-                    if (sectionItems.isNotEmpty()) {
-                        item(key = sectionName) {
-                            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                                Text(
-                                    text = sectionName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.outline,
-                                    letterSpacing = 1.sp,
-                                    modifier = Modifier.padding(start = 2.dp)
+                if (notifications.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillParentMaxSize()
+                                .padding(bottom = 60.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.NotificationsNone,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(64.dp),
+                                    tint = MaterialTheme.colorScheme.outline
                                 )
+                                Text(
+                                    text = "No notifications yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "We will notify you about your ride bookings and messages here.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.outline,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val sections = listOf("TODAY", "YESTERDAY", "THIS WEEK")
 
+                    sections.forEach { sectionName ->
+                        val sectionItems = notifications.filter { it.section == sectionName }
+                        if (sectionItems.isNotEmpty()) {
+                            item(key = sectionName) {
                                 Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                                    sectionItems.forEach { item ->
-                                        NotificationCard(
-                                            item = item,
-                                            onClick = {
-                                                notifications = notifications.map {
-                                                    if (it.id == item.id) it.copy(isUnread = false) else it
+                                    Text(
+                                        text = sectionName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        letterSpacing = 1.sp,
+                                        modifier = Modifier.padding(start = 2.dp)
+                                    )
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                                        sectionItems.forEach { item ->
+                                            NotificationCard(
+                                                item = item,
+                                                onClick = {
+                                                    notifications = notifications.map {
+                                                        if (it.id == item.id) it.copy(isUnread = false) else it
+                                                    }
                                                 }
-                                            }
-                                        )
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -156,7 +199,7 @@ private fun NotificationCard(
     onClick: () -> Unit
 ) {
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     Surface(
         modifier = Modifier
@@ -177,9 +220,9 @@ private fun NotificationCard(
                 }
             ),
         shape = RoundedCornerShape(12.dp),
-        color = if (item.isUnread) Color(0xFFE0E8FF).copy(alpha = 0.5f) else Color.White,
+        color = if (item.isUnread) JukoSurfaceContainerHigh else JukoSurfaceContainerLow,
         shadowElevation = if (item.isUnread) 2.dp else 1.dp,
-        border = if (!item.isUnread) androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE8EDFF)) else null
+        border = if (!item.isUnread) androidx.compose.foundation.BorderStroke(1.dp, JukoBrandTint) else null
     ) {
         Box(
             modifier = Modifier
@@ -253,7 +296,7 @@ private fun NotificationCard(
 }
 
 private fun getInitialNotifications(): List<NotificationItem> {
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
     return listOf(
         // TODAY
         NotificationItem(
@@ -263,7 +306,7 @@ private fun getInitialNotifications(): List<NotificationItem> {
             description = "Your ride to Pune is confirmed for tomorrow 9:00 AM",
             icon = Icons.Outlined.DirectionsCar,
             iconBgColor = primaryBlue,
-            iconTint = Color.White,
+            iconTint = JukoOnPrimary,
             isUnread = true,
             section = "TODAY"
         ),
@@ -274,7 +317,7 @@ private fun getInitialNotifications(): List<NotificationItem> {
             description = "Rohan wants to join your ride to Delhi",
             icon = Icons.Outlined.Person,
             iconBgColor = primaryBlue,
-            iconTint = Color.White,
+            iconTint = JukoOnPrimary,
             isUnread = true,
             section = "TODAY"
         ),
@@ -284,8 +327,8 @@ private fun getInitialNotifications(): List<NotificationItem> {
             timeAgo = "30m ago",
             description = "Your ride to Seohara starts in 30 minutes",
             icon = Icons.Outlined.Schedule,
-            iconBgColor = Color(0xFFFEF3C7),
-            iconTint = Color(0xFFD97706),
+            iconBgColor = JukoWarningContainer,
+            iconTint = JukoWarning,
             isUnread = false,
             section = "TODAY"
         ),
@@ -296,7 +339,7 @@ private fun getInitialNotifications(): List<NotificationItem> {
             description = "Your driver is 2 minutes away from the pickup point",
             icon = Icons.Outlined.DirectionsCar,
             iconBgColor = primaryBlue,
-            iconTint = Color.White,
+            iconTint = JukoOnPrimary,
             isUnread = false,
             section = "TODAY"
         ),
@@ -308,8 +351,8 @@ private fun getInitialNotifications(): List<NotificationItem> {
             timeAgo = "1d ago",
             description = "Hope you had a great ride! Rate your experience.",
             icon = Icons.Outlined.CheckCircle,
-            iconBgColor = Color(0xFFD1FAE5),
-            iconTint = Color(0xFF059669),
+            iconBgColor = JukoSuccessContainer,
+            iconTint = JukoSuccess,
             isUnread = false,
             section = "YESTERDAY"
         ),
@@ -319,8 +362,8 @@ private fun getInitialNotifications(): List<NotificationItem> {
             timeAgo = "1d ago",
             description = "The passenger cancelled the request for your Delhi ride",
             icon = Icons.Outlined.Cancel,
-            iconBgColor = Color(0xFFDFE0E0),
-            iconTint = Color(0xFF5D5F5F),
+            iconBgColor = JukoSecondaryContainer,
+            iconTint = JukoSecondary,
             isUnread = false,
             section = "YESTERDAY"
         ),
@@ -333,7 +376,7 @@ private fun getInitialNotifications(): List<NotificationItem> {
             description = "Hey, where should I wait for the pickup?",
             icon = Icons.AutoMirrored.Outlined.Chat,
             iconBgColor = primaryBlue,
-            iconTint = Color.White,
+            iconTint = JukoOnPrimary,
             isUnread = false,
             section = "THIS WEEK"
         )

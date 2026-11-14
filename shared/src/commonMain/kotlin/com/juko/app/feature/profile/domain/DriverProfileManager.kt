@@ -61,6 +61,7 @@ object DriverProfileManager {
         userId = null
         fullName = ""
         email = ""
+        phoneCountryCode = "+91"
         phoneNumber = ""
         isPhoneVerified = false
         profileImage = null

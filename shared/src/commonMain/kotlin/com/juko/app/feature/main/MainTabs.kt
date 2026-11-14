@@ -79,7 +79,15 @@ internal object YourRidesTab : Tab {
 
     @Composable
     override fun Content() {
-        Navigator(com.juko.app.feature.rides.presentation.MyRidesScreen())
+        val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        Navigator(com.juko.app.feature.rides.presentation.MyRidesScreen()) { navigator ->
+            LaunchedEffect(isLoggedIn) {
+                if (!isLoggedIn && navigator.canPop) {
+                    navigator.popUntilRoot()
+                }
+            }
+            CurrentScreen()
+        }
     }
 }
 
@@ -99,7 +107,15 @@ internal object InboxTab : Tab {
 
     @Composable
     override fun Content() {
-        Navigator(com.juko.app.feature.inbox.presentation.InboxScreen())
+        val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        Navigator(com.juko.app.feature.inbox.presentation.InboxScreen()) { navigator ->
+            LaunchedEffect(isLoggedIn) {
+                if (!isLoggedIn && navigator.canPop) {
+                    navigator.popUntilRoot()
+                }
+            }
+            CurrentScreen()
+        }
     }
 }
 
@@ -119,6 +135,14 @@ internal object ProfileTab : Tab {
 
     @Composable
     override fun Content() {
-        Navigator(com.juko.app.feature.profile.presentation.ProfileScreen())
+        val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        Navigator(com.juko.app.feature.profile.presentation.ProfileScreen()) { navigator ->
+            LaunchedEffect(isLoggedIn) {
+                if (!isLoggedIn && navigator.canPop) {
+                    navigator.popUntilRoot()
+                }
+            }
+            CurrentScreen()
+        }
     }
 }

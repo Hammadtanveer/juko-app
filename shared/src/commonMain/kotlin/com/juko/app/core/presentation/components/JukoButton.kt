@@ -14,8 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.juko.app.core.presentation.theme.LocalSpacing
 
 enum class JukoButtonColor {
-    Primary,
-    Success
+    Primary
 }
 
 @Composable
@@ -30,10 +29,7 @@ fun JukoButton(
     leadingIcon: @Composable (() -> Unit)? = null
 ) {
     val spacing = LocalSpacing.current
-    val containerColor = when (color) {
-        JukoButtonColor.Primary -> MaterialTheme.colorScheme.primary
-        JukoButtonColor.Success -> MaterialTheme.colorScheme.tertiary
-    }
+    val containerColor = MaterialTheme.colorScheme.primary
 
     Button(
         onClick = onClick,

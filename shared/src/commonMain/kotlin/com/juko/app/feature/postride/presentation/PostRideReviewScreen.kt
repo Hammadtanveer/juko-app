@@ -1,4 +1,5 @@
 package com.juko.app.feature.postride.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -25,7 +26,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.main.SearchTab
 import com.juko.app.feature.main.YourRidesTab
 import org.koin.compose.koinInject
@@ -103,9 +103,9 @@ class PostRideReviewScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         StepPill(text = "1 ROUTE & PRICING", isActive = false, modifier = Modifier.weight(1f))
-                        Box(modifier = Modifier.width(12.dp).height(1.dp).background(Color(0xFFC3C6D6)))
+                        Box(modifier = Modifier.width(12.dp).height(1.dp).background(JukoOutlineVariant))
                         StepPill(text = "2 DETAILS", isActive = false, modifier = Modifier.weight(1f))
-                        Box(modifier = Modifier.width(12.dp).height(1.dp).background(Color(0xFFC3C6D6)))
+                        Box(modifier = Modifier.width(12.dp).height(1.dp).background(JukoOutlineVariant))
                         StepPill(text = "3 REVIEW", isActive = true, modifier = Modifier.weight(1f))
                     }
                 }
@@ -186,18 +186,18 @@ class PostRideReviewScreen(
                             showLine = false
                         )
 
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = Color(0xFFF1F3FF))
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = JukoSurfaceContainerLow)
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text("DEPARTURE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                                Text("DEPARTURE", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
                                 Text("${state.departureDate} at ${state.departureTime}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("ARRIVAL", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                                Text("ARRIVAL", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
                                 Text("${state.arrivalDate} at ${state.arrivalTime}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -223,7 +223,7 @@ class PostRideReviewScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(Color(0xFFF9FAFB), RoundedCornerShape(8.dp))
+                                    .background(JukoSurfaceContainer, RoundedCornerShape(8.dp))
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
@@ -231,9 +231,9 @@ class PostRideReviewScreen(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(point, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = JukoOnSurfaceVariant)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(state.destination, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D5F5F))
+                                    Text(state.destination, style = MaterialTheme.typography.bodyMedium, color = JukoSecondary)
                                 }
                                 Text("₹$fare / seat", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
@@ -256,25 +256,25 @@ class PostRideReviewScreen(
                             Column {
                                 Text("${state.availableSeats} Passenger Seats Offered", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                             }
-                            Surface(color = Color(0xFFE3FCEF), shape = RoundedCornerShape(6.dp)) {
+                            Surface(color = JukoSuccessContainer, shape = RoundedCornerShape(6.dp)) {
                                 Text(
                                     "${state.availableSeats} SEATS",
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF006644),
+                                    color = JukoSuccess,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                         }
 
                         if (state.isWholeCarBookingEnabled) {
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            HorizontalDivider(color = JukoSurfaceContainerLow)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("Whole Car Booking Price", style = MaterialTheme.typography.bodySmall, color = Color(0xFF5D5F5F))
-                                Text("₹${state.wholeCarPrice}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                                Text("Whole Car Booking Price", style = MaterialTheme.typography.bodySmall, color = JukoSecondary)
+                                Text("₹${state.wholeCarPrice}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }
@@ -311,9 +311,9 @@ private fun ReviewCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, JukoBrandTint)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -360,25 +360,25 @@ private fun RoutePointItem(
                     .background(
                         when {
                             isSource -> MaterialTheme.colorScheme.primary
-                            isDest -> Color(0xFF36B37E)
-                            else -> Color(0xFF0052CC)
+                            isDest -> JukoSuccess
+                            else -> JukoPrimary
                         }
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(Color.White))
+                Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(JukoSurface))
             }
             if (showLine) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .width(2.dp)
-                        .background(Color(0xFFC3C6D6))
+                        .background(JukoOutlineVariant)
                 )
             }
         }
         Column(modifier = Modifier.padding(start = 8.dp, bottom = if (showLine) 12.dp else 0.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685), fontSize = 10.sp)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant, fontSize = 10.sp)
             Text(name.ifBlank { "Unspecified" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
         }
     }
@@ -391,9 +391,9 @@ private fun PreferenceBadge(
     icon: ImageVector
 ) {
     Surface(
-        color = if (isEnabled) Color(0xFFE8EDFF) else Color(0xFFF4F5F7),
+        color = if (isEnabled) JukoBrandTint else JukoSurfaceContainerHigh,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, if (isEnabled) Color(0xFFC5D4FF) else Color(0xFFE0E0E0))
+        border = BorderStroke(1.dp, if (isEnabled) JukoPrimary else JukoOutlineVariant)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -403,13 +403,13 @@ private fun PreferenceBadge(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (isEnabled) MaterialTheme.colorScheme.primary else Color(0xFF9E9E9E),
+                tint = if (isEnabled) MaterialTheme.colorScheme.primary else JukoOnSurfaceVariant,
                 modifier = Modifier.size(14.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isEnabled) MaterialTheme.colorScheme.primary else Color(0xFF737685),
+                color = if (isEnabled) MaterialTheme.colorScheme.primary else JukoOnSurfaceVariant,
                 fontWeight = if (isEnabled) FontWeight.Bold else FontWeight.Normal
             )
         }
@@ -420,14 +420,14 @@ private fun PreferenceBadge(
 private fun StepPill(text: String, isActive: Boolean, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        color = if (isActive) MaterialTheme.colorScheme.primary else Color(0xFFF4F5F7),
+        color = if (isActive) MaterialTheme.colorScheme.primary else JukoSurfaceContainerHigh,
         shape = RoundedCornerShape(percent = 50)
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (isActive) Color.White else Color(0xFF737685),
+            color = if (isActive) JukoOnPrimary else JukoOnSurfaceVariant,
             fontWeight = FontWeight.Bold,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )

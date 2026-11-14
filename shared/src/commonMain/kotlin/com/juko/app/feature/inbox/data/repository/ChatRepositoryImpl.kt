@@ -37,7 +37,6 @@ class ChatRepositoryImpl(
 
     override suspend fun getInbox(page: Int, pageSize: Int): Result<List<ConversationItem>> {
         return try {
-            val token = tokenManager?.getAccessToken()
             val url = "${appConfig.baseUrl}/v1/messaging/inbox/"
             JukoLogger.d("MessagingAPI", "--> GET $url (page=$page, pageSize=$pageSize)")
 
@@ -46,9 +45,6 @@ class ChatRepositoryImpl(
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
-                }
                 parameter("page", page)
                 parameter("page_size", pageSize)
             }
@@ -78,8 +74,10 @@ class ChatRepositoryImpl(
         receiverId: Int,
         text: String
     ): Result<ChatMessage> {
+        if (rideId <= 0 || receiverId <= 0 || receiverId == com.juko.app.core.data.AuthStateManager.currentUserId.value) {
+            return Result.failure(IllegalArgumentException("A valid ride and recipient are required."))
+        }
         return try {
-            val token = tokenManager?.getAccessToken()
             val url = "${appConfig.baseUrl}/v1/messaging/messages/"
             val requestDto = CreateMessageInputDto(
                 receiver = receiverId,
@@ -93,9 +91,6 @@ class ChatRepositoryImpl(
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
-                }
                 setBody(requestDto)
             }
 
@@ -136,8 +131,10 @@ class ChatRepositoryImpl(
         page: Int,
         pageSize: Int
     ): Result<List<ChatMessage>> {
+        if (rideId <= 0 || otherUserId <= 0 || otherUserId == com.juko.app.core.data.AuthStateManager.currentUserId.value) {
+            return Result.failure(IllegalArgumentException("A valid ride and recipient are required."))
+        }
         return try {
-            val token = tokenManager?.getAccessToken()
             val url = "${appConfig.baseUrl}/v1/messaging/rides/$rideId/chat/$otherUserId/"
             JukoLogger.d("MessagingAPI", "--> GET $url (page=$page, pageSize=$pageSize)")
 
@@ -146,9 +143,6 @@ class ChatRepositoryImpl(
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
-                }
                 parameter("page", page)
                 parameter("page_size", pageSize)
             }
@@ -175,8 +169,8 @@ class ChatRepositoryImpl(
         rideId: Int,
         otherUserId: Int
     ): Boolean {
+        if (rideId <= 0 || otherUserId <= 0 || otherUserId == com.juko.app.core.data.AuthStateManager.currentUserId.value) return false
         return try {
-            val token = tokenManager?.getAccessToken()
             val url = "${appConfig.baseUrl}/v1/messaging/rides/$rideId/chat/$otherUserId/read/"
             JukoLogger.d("MessagingAPI", "--> POST $url")
 
@@ -184,9 +178,6 @@ class ChatRepositoryImpl(
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
-                }
             }
 
             JukoLogger.response("MessagingAPI", response.status.value, response.bodyAsText())

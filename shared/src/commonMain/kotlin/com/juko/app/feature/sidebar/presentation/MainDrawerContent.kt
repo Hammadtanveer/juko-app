@@ -1,5 +1,7 @@
 package com.juko.app.feature.sidebar.presentation
+import com.juko.app.core.presentation.theme.*
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.navigator.Navigator
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.auth.domain.usecase.LogoutUseCase
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.profile.domain.DriverProfileManager
@@ -40,7 +41,7 @@ fun MainDrawerContent(
     onCloseDrawer: () -> Unit
 ) {
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
     val deleteAccountUseCase = koinInject<DeleteAccountUseCase>()
@@ -55,7 +56,7 @@ fun MainDrawerContent(
 
     ModalDrawerSheet(
         modifier = Modifier.width(310.dp),
-        drawerContainerColor = Color.White,
+        drawerContainerColor = JukoSurfaceContainerLow,
         drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
     ) {
         Column(
@@ -71,7 +72,8 @@ fun MainDrawerContent(
                         .fillMaxWidth()
                         .padding(horizontal = spacing.md, vertical = spacing.sm),
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFF1F5FE)
+                    color = JukoSurfaceContainerLow,
+                    border = BorderStroke(1.dp, JukoOutlineVariant)
                 ) {
                     if (isLoggedIn) {
                         val currentUserName by com.juko.app.core.data.AuthStateManager.currentUserName.collectAsState()
@@ -139,7 +141,7 @@ fun MainDrawerContent(
                                     Text(
                                         text = displayEmail,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF737685)
+                                        color = JukoOnSurfaceVariant
                                     )
                                 }
                                 Row(
@@ -147,7 +149,7 @@ fun MainDrawerContent(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        color = if (isDriver) Color(0xFFE8EDFF) else Color(0xFFE3FCEF),
+                                        color = if (isDriver) JukoBrandTint else JukoSuccessContainer,
                                         shape = RoundedCornerShape(4.dp)
                                     ) {
                                         Row(
@@ -158,13 +160,13 @@ fun MainDrawerContent(
                                             Icon(
                                                 Icons.Outlined.Verified,
                                                 contentDescription = null,
-                                                tint = if (isDriver) primaryBlue else Color(0xFF006644),
+                                                tint = if (isDriver) JukoOnPrimary else JukoSuccess,
                                                 modifier = Modifier.size(12.dp)
                                             )
                                             Text(
                                                 text = if (isDriver) "Driver" else "Passenger",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                color = if (isDriver) primaryBlue else Color(0xFF006644),
+                                                color = if (isDriver) JukoOnPrimary else JukoSuccess,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }
@@ -174,7 +176,7 @@ fun MainDrawerContent(
                             Icon(
                                 Icons.AutoMirrored.Outlined.ArrowForwardIos,
                                 contentDescription = "View Profile",
-                                tint = Color(0xFF737685),
+                                tint = JukoOnSurfaceVariant,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -191,13 +193,13 @@ fun MainDrawerContent(
                                     modifier = Modifier
                                         .size(46.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFFE8EDFF)),
+                                        .background(JukoBrandTint),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         Icons.Outlined.Person,
                                         contentDescription = null,
-                                        tint = primaryBlue,
+                                        tint = JukoOnPrimary,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -211,7 +213,7 @@ fun MainDrawerContent(
                                     Text(
                                         text = "Sign in to manage rides & profile",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF737685)
+                                        color = JukoOnSurfaceVariant
                                     )
                                 }
                             }
@@ -223,7 +225,7 @@ fun MainDrawerContent(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(38.dp),
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue),
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary),
                                 contentPadding = PaddingValues(0.dp)
                             ) {
                                 Icon(Icons.AutoMirrored.Outlined.Login, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -235,7 +237,7 @@ fun MainDrawerContent(
                 }
 
                 HorizontalDivider(
-                    color = Color(0xFFE8EDFF),
+                    color = JukoBrandTint,
                     modifier = Modifier.padding(vertical = spacing.xs, horizontal = spacing.md)
                 )
 
@@ -295,7 +297,7 @@ fun MainDrawerContent(
                 )
 
                 HorizontalDivider(
-                    color = Color(0xFFE8EDFF),
+                    color = JukoBrandTint,
                     modifier = Modifier.padding(vertical = spacing.xs, horizontal = spacing.md)
                 )
 
@@ -303,7 +305,7 @@ fun MainDrawerContent(
                     DrawerNavigationItem(
                         icon = Icons.AutoMirrored.Outlined.Logout,
                         label = "Log Out",
-                        tint = Color(0xFFBA1A1A),
+                        tint = MaterialTheme.colorScheme.error,
                         onClick = {
                             showLogoutDialog = true
                         }
@@ -312,7 +314,7 @@ fun MainDrawerContent(
                     DrawerNavigationItem(
                         icon = Icons.Outlined.PersonOff,
                         label = "Close My Account",
-                        tint = Color(0xFFBA1A1A),
+                        tint = MaterialTheme.colorScheme.error,
                         onClick = {
                             showCloseAccountDialog = true
                         }
@@ -340,7 +342,7 @@ fun MainDrawerContent(
                 Text(
                     text = "JUKO App v1.0.0",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF9E9E9E),
+                    color = JukoOnSurfaceVariant,
                     letterSpacing = 1.sp
                 )
             }
@@ -371,7 +373,7 @@ fun MainDrawerContent(
                             com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                 ) {
                     Text("Log Out")
                 }
@@ -394,10 +396,10 @@ fun MainDrawerContent(
                 }
             },
             icon = {
-                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Color(0xFFBA1A1A), modifier = Modifier.size(32.dp))
+                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp))
             },
             title = {
-                Text("Close My Account?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = Color(0xFFBA1A1A))
+                Text("Close My Account?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium, color = JukoError)
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -430,11 +432,11 @@ fun MainDrawerContent(
                         }
                     },
                     enabled = !isDeletingAccount,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBA1A1A))
+                    colors = ButtonDefaults.buttonColors(containerColor = JukoError, contentColor = JukoOnError)
                 ) {
                     if (isDeletingAccount) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = JukoOnError,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp)
                         )
@@ -478,7 +480,7 @@ fun MainDrawerContent(
                         onCloseDrawer()
                         navigator.push(AuthScreen())
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                    colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                 ) {
                     Text("Log In / Sign Up")
                 }
@@ -531,14 +533,14 @@ private fun DrawerNavigationItem(
 
             if (badge != null) {
                 Surface(
-                    color = Color(0xFFFEF3C7),
+                    color = JukoWarningContainer,
                     shape = RoundedCornerShape(percent = 50)
                 ) {
                     Text(
                         text = badge,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                        color = Color(0xFFD97706),
+                        color = JukoWarning,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -546,7 +548,7 @@ private fun DrawerNavigationItem(
                 Icon(
                     Icons.Outlined.ChevronRight,
                     contentDescription = null,
-                    tint = Color(0xFFC3C6D6),
+                    tint = JukoOutlineVariant,
                     modifier = Modifier.size(18.dp)
                 )
             }

@@ -1,4 +1,5 @@
 package com.juko.app.feature.sidebar.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -31,7 +32,7 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ChangePasswordUseCase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -47,7 +48,7 @@ class ChangePasswordScreen : Screen {
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
         val changePasswordUseCase = koinInject<ChangePasswordUseCase>()
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         var currentPassword by remember { mutableStateOf("") }
         var newPassword by remember { mutableStateOf("") }
@@ -110,8 +111,8 @@ class ChangePasswordScreen : Screen {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFE8EDFF),
-                    border = BorderStroke(1.dp, Color(0xFFDAE2FF))
+                    color = JukoBrandTint,
+                    border = BorderStroke(1.dp, JukoOutlineVariant)
                 ) {
                     Row(
                         modifier = Modifier.padding(spacing.md),
@@ -122,7 +123,7 @@ class ChangePasswordScreen : Screen {
                         Text(
                             text = "Your new password must be at least 8 characters long and differ from previous passwords.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF041B3C)
+                            color = JukoOnSurface
                         )
                     }
                 }
@@ -131,9 +132,9 @@ class ChangePasswordScreen : Screen {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
+                    color = JukoSurface,
                     shadowElevation = 1.dp,
-                    border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                    border = BorderStroke(1.dp, JukoBrandTint)
                 ) {
                     Column(
                         modifier = Modifier.padding(spacing.md),
@@ -155,7 +156,7 @@ class ChangePasswordScreen : Screen {
                             onNext = { focusManager.moveFocus(FocusDirection.Down) }
                         )
 
-                        HorizontalDivider(color = Color(0xFFF1F3FF))
+                        HorizontalDivider(color = JukoSurfaceContainerLow)
 
                         // New Password
                         PasswordField(
@@ -208,7 +209,7 @@ class ChangePasswordScreen : Screen {
                             hasError = true
                         }
                         if (newPassword == currentPassword && currentPassword.isNotBlank()) {
-                            newPasswordError = "New password must differ from current password"
+                            newPasswordError = "New password must be different from current password"
                             hasError = true
                         }
                         if (newPassword != confirmPassword) {
@@ -233,7 +234,7 @@ class ChangePasswordScreen : Screen {
                                     },
                                     onFailure = { error ->
                                         snackbarHostState.showSnackbar(
-                                            error.message ?: "Failed to update password. Please try again."
+                                            error.toUserFriendlyMessage("Unable to update password. Please try again.")
                                         )
                                     }
                                 )
@@ -268,7 +269,7 @@ private fun PasswordField(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF737685),
+            color = JukoOnSurfaceVariant,
             fontWeight = FontWeight.Bold
         )
         OutlinedTextField(
@@ -276,13 +277,13 @@ private fun PasswordField(
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            placeholder = { Text(placeholder, color = Color(0xFFC3C6D6)) },
+            placeholder = { Text(placeholder, color = JukoOutlineVariant) },
             isError = error != null,
             visualTransformation = if (isVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 val image = if (isVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff
                 IconButton(onClick = onToggleVisibility) {
-                    Icon(imageVector = image, contentDescription = null, tint = Color(0xFF737685))
+                    Icon(imageVector = image, contentDescription = null, tint = JukoOnSurfaceVariant)
                 }
             },
             keyboardOptions = KeyboardOptions(
@@ -293,7 +294,13 @@ private fun PasswordField(
                 onNext = { onNext() },
                 onDone = { onNext() }
             ),
-            shape = RoundedCornerShape(8.dp)
+            shape = RoundedCornerShape(8.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White,
+                cursorColor = Color.White,
+                errorCursorColor = Color.White
+            )
         )
         if (error != null) {
             Text(

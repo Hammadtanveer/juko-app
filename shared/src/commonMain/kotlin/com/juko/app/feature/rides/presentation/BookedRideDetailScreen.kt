@@ -1,4 +1,5 @@
 package com.juko.app.feature.rides.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -30,7 +31,6 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.inbox.presentation.ChatScreen
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
@@ -67,7 +67,7 @@ data class BookedRideDetailScreen(
         var showCancelDialog by remember { mutableStateOf(false) }
         var isCancelling by remember { mutableStateOf(false) }
 
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         Scaffold(
             topBar = {
@@ -103,14 +103,14 @@ data class BookedRideDetailScreen(
                         }
 
                         Surface(
-                            color = Color(0xFFE3FCEF),
+                            color = JukoSuccessContainer,
                             shape = RoundedCornerShape(percent = 50)
                         ) {
                             Text(
                                 text = booking?.status?.uppercase() ?: "CONFIRMED",
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF006644),
+                                color = JukoSuccess,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -160,16 +160,16 @@ data class BookedRideDetailScreen(
                                 },
                                 modifier = Modifier.weight(1.2f).height(48.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                                colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Outlined.Chat,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = JukoOnPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Chat Driver", fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("Chat Driver", fontWeight = FontWeight.Bold, color = JukoOnPrimary)
                             }
                         }
                     }
@@ -192,10 +192,10 @@ data class BookedRideDetailScreen(
                         Icon(
                             Icons.Outlined.Info,
                             contentDescription = null,
-                            tint = Color(0xFF737685),
+                            tint = JukoOnSurfaceVariant,
                             modifier = Modifier.size(48.dp)
                         )
-                        Text("Booking not found or already cancelled", style = MaterialTheme.typography.bodyLarge)
+                        Text("This booking was not found or has already been cancelled.", style = MaterialTheme.typography.bodyLarge)
                         Button(onClick = { navigator.pop() }) {
                             Text("Back to Rides")
                         }
@@ -226,7 +226,7 @@ data class BookedRideDetailScreen(
                     // 1. Confirmed Status Banner
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Color(0xFFE3FCEF),
+                        color = JukoSuccessContainer,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
@@ -238,22 +238,22 @@ data class BookedRideDetailScreen(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF006644)),
+                                    .background(JukoSuccess),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Outlined.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Check, contentDescription = null, tint = JukoOnSuccess, modifier = Modifier.size(18.dp))
                             }
                             Column {
                                 Text(
                                     text = "Your Booking is Confirmed!",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF006644)
+                                    color = JukoSuccess
                                 )
                                 Text(
                                     text = "Be at the boarding station 10 mins before departure.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF006644).copy(alpha = 0.85f)
+                                    color = JukoSuccess.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -263,9 +263,9 @@ data class BookedRideDetailScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -297,12 +297,12 @@ data class BookedRideDetailScreen(
                                     Text(
                                         text = "${booking.departureDate} • ${booking.departureTime}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFF737685)
+                                        color = JukoOnSurfaceVariant
                                     )
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            HorizontalDivider(color = JukoSurfaceContainerLow)
 
                             // Seats & Fare Breakdown
                             Row(
@@ -314,7 +314,7 @@ data class BookedRideDetailScreen(
                                     Text(
                                         text = "SEATS BOOKED",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF737685),
+                                        color = JukoOnSurfaceVariant,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
@@ -328,7 +328,7 @@ data class BookedRideDetailScreen(
                                     Text(
                                         text = "TOTAL FARE",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF737685),
+                                        color = JukoOnSurfaceVariant,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
@@ -346,9 +346,9 @@ data class BookedRideDetailScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -365,7 +365,7 @@ data class BookedRideDetailScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Surface(
-                                    color = Color(0xFFF1F5FE),
+                                    color = JukoBrandTint,
                                     shape = RoundedCornerShape(4.dp)
                                 ) {
                                     Text(
@@ -394,9 +394,9 @@ data class BookedRideDetailScreen(
                                                 .background(
                                                     when {
                                                         isBoardingStop -> primaryBlue
-                                                        isDestination -> Color(0xFF006644)
-                                                        loc.isSource -> Color(0xFF737685)
-                                                        else -> Color(0xFF90A4AE)
+                                                        isDestination -> JukoSuccess
+                                                        loc.isSource -> JukoOnSurfaceVariant
+                                                        else -> JukoOutline
                                                     }
                                                 ),
                                             contentAlignment = Alignment.Center
@@ -405,7 +405,7 @@ data class BookedRideDetailScreen(
                                                 modifier = Modifier
                                                     .size(if (isBoardingStop) 8.dp else 6.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color.White)
+                                                    .background(JukoSurface)
                                             )
                                         }
                                         if (index < routeLocations.size - 1) {
@@ -413,7 +413,7 @@ data class BookedRideDetailScreen(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .width(2.dp)
-                                                    .background(Color(0xFFD0DCFF))
+                                                    .background(JukoOutlineVariant)
                                             )
                                         }
                                     }
@@ -435,13 +435,13 @@ data class BookedRideDetailScreen(
                                                     else -> "STOP ${index + 1}"
                                                 },
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (isBoardingStop) primaryBlue else if (isDestination) Color(0xFF006644) else Color(0xFF737685),
+                                                color = if (isBoardingStop) primaryBlue else if (isDestination) JukoSuccess else JukoOnSurfaceVariant,
                                                 fontSize = 10.sp,
                                                 fontWeight = if (isBoardingStop || isDestination) FontWeight.Bold else FontWeight.Normal
                                             )
                                             if (isBoardingStop) {
                                                 Surface(
-                                                    color = Color(0xFFE8EDFF),
+                                                    color = JukoBrandTint,
                                                     shape = RoundedCornerShape(4.dp)
                                                 ) {
                                                     Text(
@@ -463,7 +463,7 @@ data class BookedRideDetailScreen(
                                             Text(
                                                 text = "Estimated Time: ${loc.estimatedTime}",
                                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                                color = Color(0xFF737685)
+                                                color = JukoOnSurfaceVariant
                                             )
                                         }
                                     }
@@ -476,9 +476,9 @@ data class BookedRideDetailScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -518,7 +518,7 @@ data class BookedRideDetailScreen(
                                         Text(
                                             text = booking.vehicleName,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFF737685)
+                                            color = JukoOnSurfaceVariant
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -527,13 +527,13 @@ data class BookedRideDetailScreen(
                                             Icon(
                                                 Icons.Filled.Star,
                                                 contentDescription = null,
-                                                tint = Color(0xFFF59E0B),
+                                                tint = JukoWarning,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = "Verified Member",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = Color(0xFF737685)
+                                                color = JukoOnSurfaceVariant
                                             )
                                         }
                                     }
@@ -564,9 +564,9 @@ data class BookedRideDetailScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 2.dp,
-                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                        border = BorderStroke(1.dp, JukoBrandTint)
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),
@@ -592,7 +592,7 @@ data class BookedRideDetailScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFFFEBEE)),
+                            .background(JukoErrorContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -629,7 +629,7 @@ data class BookedRideDetailScreen(
                                     snackbarHostState.showSnackbar("Booking cancelled successfully")
                                     navigator.pop()
                                 } else {
-                                    snackbarHostState.showSnackbar("Failed to cancel booking. Please try again.")
+                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
                                 }
                             }
                         },
@@ -638,11 +638,11 @@ data class BookedRideDetailScreen(
                         if (isCancelling) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                color = Color.White,
+                                color = JukoOnError,
                                 strokeWidth = 2.dp
                             )
                         } else {
-                            Text("Yes, Cancel", color = Color.White)
+                            Text("Yes, Cancel", color = JukoOnError)
                         }
                     }
                 },
@@ -667,13 +667,13 @@ data class BookedRideDetailScreen(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = Color(0xFF0052CC),
+                tint = JukoPrimary,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFF333333)
+                color = JukoOnSurfaceVariant
             )
         }
     }

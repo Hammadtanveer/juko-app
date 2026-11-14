@@ -1,10 +1,13 @@
 package com.juko.app.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Represents a single point along a ride's chronological route.
  * Order strictly starts at 0 for Source, increments for each intermediate pickup stop,
  * and ends at N for the Final Destination.
  */
+@Serializable
 data class RouteLocation(
     val id: String,
     val name: String,

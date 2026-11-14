@@ -1,4 +1,5 @@
 package com.juko.app.feature.sidebar.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -18,7 +19,6 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.presentation.theme.LocalSpacing
 
 class DataProtectionScreen : Screen {
 
@@ -26,7 +26,7 @@ class DataProtectionScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         Scaffold(
             topBar = {
@@ -74,7 +74,7 @@ class DataProtectionScreen : Screen {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFE8EDFF)
+                    color = JukoBrandTint
                 ) {
                     Text(
                         text = "Your privacy and data security are our top priorities at Juko.",
@@ -129,7 +129,7 @@ private fun PrivacyBlock(title: String, content: String) {
         Text(
             text = content,
             style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFF5D5F5F),
+            color = JukoSecondary,
             lineHeight = 22.sp
         )
     }

@@ -3,10 +3,15 @@ package com.juko.app.core.repository
 import com.juko.app.core.config.AppConfig
 import com.juko.app.core.config.AppEnvironment
 import com.juko.app.core.data.InMemoryTokenManager
+import com.juko.app.core.data.TokenManager
 import com.juko.app.core.data.repository.BookingRepositoryImpl
 import com.juko.app.core.data.repository.RideRepositoryImpl
 import com.juko.app.core.data.repository.SearchRepositoryImpl
+import com.juko.app.core.location.DefaultPlacesAutocompleteService
+import com.juko.app.core.location.PlaceLocation
+import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.core.network.createJson
+import com.juko.app.core.network.configureAuthPlugin
 import com.juko.app.feature.inbox.data.repository.ChatRepositoryImpl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -45,10 +50,16 @@ class RepositoryIntegrationTest {
         AppConfig.customBaseUrl = null
     }
 
-    private fun createMockHttpClient(handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData): HttpClient {
+    private fun createMockHttpClient(
+        tokenManager: TokenManager? = null,
+        handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData
+    ): HttpClient {
         return HttpClient(MockEngine(handler)) {
             install(ContentNegotiation) {
                 json(json)
+            }
+            if (tokenManager != null) {
+                configureAuthPlugin(tokenManager, json)
             }
         }
     }
@@ -94,7 +105,14 @@ class RepositoryIntegrationTest {
         }
 
         val repository = SearchRepositoryImpl(mockClient, AppConfig)
-        val results = repository.searchRidesSync("Delhi", "Seohara")
+        val results = repository.searchRidesSync(
+            origin = "Delhi",
+            destination = "Seohara",
+            originLat = 28.6139,
+            originLng = 77.2090,
+            destLat = 29.2131,
+            destLng = 78.5833
+        )
 
         assertEquals(1, results.size)
         assertEquals("101", results[0].id)
@@ -128,7 +146,14 @@ class RepositoryIntegrationTest {
         }
 
         val repository = SearchRepositoryImpl(emptyClient, AppConfig)
-        val results = repository.searchRidesSync("Delhi", "Seohara")
+        val results = repository.searchRidesSync(
+            origin = "Delhi",
+            destination = "Seohara",
+            originLat = 28.6139,
+            originLng = 77.2090,
+            destLat = 29.2131,
+            destLng = 78.5833
+        )
         assertTrue(results.isEmpty(), "Must return empty list with zero dummy data when backend has 0 matches")
     }
 
@@ -187,7 +212,13 @@ class RepositoryIntegrationTest {
             destination = "Chandigarh",
             stops = listOf("Panipat", "Ambala"),
             totalSeats = 3,
-            pricePerSeat = 550
+            pricePerSeat = 550,
+            originLocation = PlaceLocation("Noida Sector 62", latitude = 28.6280, longitude = 77.3649),
+            destinationLocation = PlaceLocation("Chandigarh", latitude = 30.7333, longitude = 76.7794),
+            pickupLocations = listOf(
+                PlaceLocation("Panipat", latitude = 29.3909, longitude = 76.9635),
+                PlaceLocation("Ambala", latitude = 30.3782, longitude = 76.7767)
+            )
         )
 
         assertNotNull(published.id)
@@ -308,7 +339,16 @@ class RepositoryIntegrationTest {
             }
         }
 
-        val repository = RideRepositoryImpl(mockClient, AppConfig)
+        val fakePlaces = object : PlacesAutocompleteService by DefaultPlacesAutocompleteService() {
+            override suspend fun resolveCoordinatesForPlace(query: String): Pair<Double, Double>? {
+                return when (query) {
+                    "Delhi Central" -> 28.6139 to 77.2090
+                    "Dehradun" -> 30.3165 to 78.0322
+                    else -> null
+                }
+            }
+        }
+        val repository = RideRepositoryImpl(mockClient, AppConfig, placesService = fakePlaces)
         val success = repository.updatePublishedRide(
             rideId = "105",
             origin = "Delhi Central",
@@ -554,7 +594,9 @@ class RepositoryIntegrationTest {
             destination = "Agra",
             stops = emptyList(),
             totalSeats = 4,
-            pricePerSeat = 400
+            pricePerSeat = 400,
+            originLocation = PlaceLocation("Gurugram Cyber Hub", latitude = 28.4950, longitude = 77.0895),
+            destinationLocation = PlaceLocation("Agra", latitude = 27.1767, longitude = 78.0081)
         )
 
         val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
@@ -1194,7 +1236,10 @@ class RepositoryIntegrationTest {
     @Test
     fun chatRepositoryMarksThreadReadSuccessfully() = runTest {
         var remoteMarkReadCalled = false
-        val mockClient = createMockHttpClient { request ->
+        val tokenManager = InMemoryTokenManager()
+        tokenManager.saveAccessToken("valid_token")
+
+        val mockClient = createMockHttpClient(tokenManager) { request ->
             if (request.url.encodedPath == "/v1/messaging/rides/88/chat/42/read/" && request.method == HttpMethod.Post) {
                 remoteMarkReadCalled = true
                 assertEquals("ride_sharing", request.headers["Product"])
@@ -1214,9 +1259,6 @@ class RepositoryIntegrationTest {
             }
         }
 
-        val tokenManager = InMemoryTokenManager()
-        tokenManager.saveAccessToken("valid_token")
-
         val chatRepo = ChatRepositoryImpl(
             httpClient = mockClient,
             appConfig = AppConfig,
@@ -1230,8 +1272,9 @@ class RepositoryIntegrationTest {
     }
 
     @Test
-    fun multiSeatBookingWithFrontSeatSplitsRequestsWithoutExceedingFrontSeatCapacity() = runTest {
+    fun multiSeatBookingWithFrontSeatSendsSingleAtomicRequest() = runTest {
         val bookingCalls = mutableListOf<String>()
+        var capturedIdempotencyKey: String? = null
 
         val mockClient = HttpClient(MockEngine) {
             install(ContentNegotiation) { json(json) }
@@ -1240,26 +1283,23 @@ class RepositoryIntegrationTest {
                     if (request.url.encodedPath == "/v1/rides/bookings/create/") {
                         val bodyText = (request.body as? TextContent)?.text ?: ""
                         bookingCalls.add(bodyText)
-                        val id = if (bookingCalls.size == 1) 101 else 102
-                        val amount = if (bookingCalls.size == 1) "500.00" else "400.00"
-                        val seats = if (bookingCalls.size == 1) 1 else 1
-                        val seatType = if (bookingCalls.size == 1) 2 else 1
+                        capturedIdempotencyKey = request.headers["X-Idempotency-Key"]
                         respond(
                             content = """
                                 {
                                   "data": {
-                                    "id": $id,
-                                    "uuid": "uuid_$id",
+                                    "id": 101,
+                                    "uuid": "uuid_101",
                                     "ride": 999,
                                     "customer": 1,
-                                    "seats_booked": $seats,
+                                    "seats_booked": 2,
                                     "booking_type": 1,
-                                    "seat_type": $seatType,
+                                    "seat_type": 2,
                                     "source": "Delhi",
                                     "destination": "Agra",
                                     "source_point": { "latitude": 28.6139, "longitude": 77.2090 },
                                     "destination_point": { "latitude": 27.1767, "longitude": 78.0081 },
-                                    "total_amount": "$amount",
+                                    "total_amount": "900.00",
                                     "booking_status": 1,
                                     "reason": null,
                                     "payment_mode": 1
@@ -1296,21 +1336,20 @@ class RepositoryIntegrationTest {
             destinationLongitude = 78.0081
         )
 
-        assertTrue(result.isSuccess, "Multi-seat booking with front seat should succeed")
-        val combined = result.getOrThrow()
-        assertEquals(2, combined.seatsBooked, "Total seats booked should be 2")
-        assertEquals(900, combined.totalFare, "Total fare should combine both bookings (500 + 400 = 900)")
+        assertTrue(result.isSuccess, "Multi-seat booking with front seat should succeed atomically")
+        val booking = result.getOrThrow()
+        assertEquals(2, booking.seatsBooked, "Total seats booked should be 2")
+        assertEquals(900, booking.totalFare, "Total fare should match the atomic reservation fare")
 
-        // Verify two requests were sent to the backend
-        assertEquals(2, bookingCalls.size, "Should make 2 requests: 1 for front seat, 1 for normal seat")
-        assertTrue(bookingCalls[0].contains("\"seats_booked\":1"), "First request must book 1 seat")
-        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "First request must have seat_type 2 (front seat)")
-        assertTrue(bookingCalls[1].contains("\"seats_booked\":1"), "Second request must book remaining 1 seat")
-        assertTrue(bookingCalls[1].contains("\"seat_type\":1"), "Second request must have seat_type 1 (normal seat; 0 is invalid)")
+        // Verify exactly ONE atomic request was sent to the backend
+        assertEquals(1, bookingCalls.size, "Should make exactly 1 atomic request for all seats")
+        assertTrue(bookingCalls[0].contains("\"seats_booked\":2"), "Request must book all 2 seats atomically")
+        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "Request must indicate front seat reservation")
+        assertNotNull(capturedIdempotencyKey, "Request must include an X-Idempotency-Key header for safe retries")
     }
 
     @Test
-    fun bookingRepositoryRetriesWithFallbackSeatTypeWhenInitialSeatTypeRejected() = runTest {
+    fun bookingRepositoryPreservesSeatTypeWhenInitialSeatTypeRejected() = runTest {
         var attempts = 0
         val bookingBodies = mutableListOf<String>()
         val mockClient = HttpClient(MockEngine) {
@@ -1376,13 +1415,17 @@ class RepositoryIntegrationTest {
             seats = 1,
             isFrontSeat = true,
             source = "Delhi",
-            destination = "Agra"
+            destination = "Agra",
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081
         )
 
-        assertTrue(result.isSuccess, "Booking should succeed after retrying with fallback seat_type")
-        assertEquals(2, attempts, "Should have attempted initial seatType and retried with fallback")
+        assertTrue(result.isFailure, "A rejected seat type must be surfaced without changing the selection")
+        assertEquals(1, attempts, "Must send only the selected seat type")
         assertTrue(bookingBodies[0].contains("\"seat_type\":2"), "Initial attempt should send seat_type 2")
-        assertTrue(bookingBodies[1].contains("\"seat_type\":1"), "Retry attempt should send seat_type 1")
+
     }
 
     @Test
@@ -1428,7 +1471,11 @@ class RepositoryIntegrationTest {
             isFrontSeat = false,
             source = "Delhi",
             destination = "Agra",
-            isFrontSeatAvailable = false
+            isFrontSeatAvailable = false,
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081
         )
 
         assertTrue(result.isFailure, "Booking must fail without retrying seat_type 2 when front seat is unavailable")
@@ -1487,7 +1534,11 @@ class RepositoryIntegrationTest {
             bookingType = 2, // Caller erroneously passes 2 for seat booking
             source = "Delhi",
             destination = "Agra",
-            isFrontSeatAvailable = false
+            isFrontSeatAvailable = false,
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081
         )
 
         assertTrue(result.isSuccess)
@@ -1545,6 +1596,10 @@ class RepositoryIntegrationTest {
         val results = searchRepo.searchRidesSync(
             origin = "Chandigarh",
             destination = "Delhi",
+            originLat = 30.7333,
+            originLng = 76.7794,
+            destLat = 28.6139,
+            destLng = 77.2090,
             date = "Tomorrow",
             time = "08:00 AM",
             seats = 1
@@ -1600,6 +1655,10 @@ class RepositoryIntegrationTest {
         val results = searchRepo.searchRidesSync(
             origin = "Chandigarh",
             destination = "Delhi",
+            originLat = 30.7333,
+            originLng = 76.7794,
+            destLat = 28.6139,
+            destLng = 77.2090,
             date = "Tomorrow",
             time = "08:00 AM",
             seats = 1
@@ -1660,6 +1719,10 @@ class RepositoryIntegrationTest {
         val results = searchRepo.searchRidesSync(
             origin = "Delhi",
             destination = "Dehradun",
+            originLat = 28.6139,
+            originLng = 77.2090,
+            destLat = 30.3165,
+            destLng = 78.0322,
             date = "Today",
             time = "09:00 AM",
             seats = 1
@@ -1726,6 +1789,10 @@ class RepositoryIntegrationTest {
         val results = searchRepo.searchRidesSync(
             origin = "Mumbai",
             destination = "Pune",
+            originLat = 19.0760,
+            originLng = 72.8777,
+            destLat = 18.5204,
+            destLng = 73.8567,
             date = "Today",
             time = "06:00 AM",
             seats = 1
@@ -1800,8 +1867,8 @@ class RepositoryIntegrationTest {
             destinationPrices = emptyMap(),
             vehicleName = "Honda City",
             isDraft = false,
-            originLocation = null,
-            destinationLocation = null,
+            originLocation = PlaceLocation("Delhi", latitude = 28.6139, longitude = 77.2090),
+            destinationLocation = PlaceLocation("Agra", latitude = 27.1767, longitude = 78.0081),
             pickupLocations = emptyList(),
             allowFullVehicle = false,
             wholeCarPrice = null,
@@ -1957,8 +2024,8 @@ class RepositoryIntegrationTest {
                 destinationPrices = emptyMap(),
                 vehicleName = "Honda City",
                 isDraft = false,
-                originLocation = null,
-                destinationLocation = null,
+                originLocation = PlaceLocation("Delhi", latitude = 28.6139, longitude = 77.2090),
+                destinationLocation = PlaceLocation("Agra", latitude = 27.1767, longitude = 78.0081),
                 pickupLocations = emptyList(),
                 allowFullVehicle = false,
                 wholeCarPrice = null,
@@ -2001,6 +2068,10 @@ class RepositoryIntegrationTest {
             destination = "Agra",
             bookingType = 1,
             source = "Delhi",
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081,
             driverName = "Driver",
             driverAvatar = null,
             vehicleName = "Car",
@@ -2013,5 +2084,45 @@ class RepositoryIntegrationTest {
         val errorMsg = result.exceptionOrNull()?.message
         assertEquals("Request failed with status 400", errorMsg)
         assertFalse(errorMsg?.contains("corrupted") == true)
+    }
+@Test
+    fun searchRidesReturnsEmptyListWithoutDispatchingNetworkCallWhenCoordinatesAreUnresolved() = runTest {
+        var networkDispatched = false
+        val mockClient = createMockHttpClient {
+            networkDispatched = true
+            respond(
+                content = """{"data": []}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+        val repo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = repo.searchRidesSync("Unknown Origin Place", "Unknown Dest Place")
+        assertTrue(results.isEmpty())
+        assertFalse(networkDispatched, "Zero HTTP calls should be made when coordinates cannot be resolved")
+    }
+
+    @Test
+    fun searchRidesReturnsEmptyListWithoutDispatchingNetworkCallWhenCoordinatesAreZeroZero() = runTest {
+        var networkDispatched = false
+        val mockClient = createMockHttpClient {
+            networkDispatched = true
+            respond(
+                content = """{"data": []}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+        val repo = SearchRepositoryImpl(mockClient, AppConfig)
+        val results = repo.searchRidesSync(
+            origin = "Origin",
+            destination = "Dest",
+            originLat = 0.0,
+            originLng = 0.0,
+            destLat = 28.6139,
+            destLng = 77.2090
+        )
+        assertTrue(results.isEmpty())
+        assertFalse(networkDispatched, "Silent fallback to 0.0, 0.0 must never dispatch an HTTP request")
     }
 }

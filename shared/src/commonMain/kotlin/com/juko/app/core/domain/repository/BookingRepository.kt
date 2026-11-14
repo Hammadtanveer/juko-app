@@ -1,6 +1,5 @@
 package com.juko.app.core.domain.repository
 
-import com.juko.app.core.model.BookingRequestModel
 import com.juko.app.core.model.CustomerBookingModel
 import com.juko.app.core.model.HistoryRideModel
 import kotlinx.coroutines.flow.StateFlow
@@ -13,12 +12,6 @@ interface BookingRepository {
      * Active bookings booked by the current passenger.
      */
     val customerBookings: StateFlow<List<CustomerBookingModel>>
-
-    /**
-     * Pending booking requests awaiting driver action.
-     */
-    val bookingRequests: StateFlow<List<BookingRequestModel>>
-
     /**
      * Past completed and cancelled ride history.
      */

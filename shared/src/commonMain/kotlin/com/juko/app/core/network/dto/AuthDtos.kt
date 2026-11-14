@@ -7,7 +7,8 @@ import kotlinx.serialization.json.JsonElement
 @Serializable
 data class LoginRequestDto(
     @SerialName("email") val email: String,
-    @SerialName("password") val password: String
+    @SerialName("password") val password: String,
+    @SerialName("device_id") val deviceId: String? = null
 )
 
 @Serializable

@@ -2,16 +2,61 @@ package com.juko.app.core.data
 
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.model.*
+import com.juko.app.core.storage.RideStateStorage
+import com.juko.app.core.storage.createDefaultRideStateStorage
+import com.juko.app.core.util.JukoLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+/**
+ * Serializable snapshot of ride state persisted across process death and activity recreation.
+ */
+@Serializable
+data class RideStateSnapshot(
+    val publishedRides: List<PublishedRideModel> = emptyList(),
+    val customerBookings: List<CustomerBookingModel> = emptyList(),
+    val rideHistory: List<HistoryRideModel> = emptyList(),
+    val selectedRidesTab: Int = 0,
+    val cancelledRideIds: Set<String> = emptySet(),
+    val acceptedBookingIds: Set<String> = emptySet(),
+    val rejectedBookingIds: Set<String> = emptySet(),
+    val userId: Int? = null
+)
 
 /**
  * Central state manager for rides, bookings, requests, and history.
- * Provides unified reactive state and business logic across all screens.
+ * Provides unified reactive state and business logic across all screens,
+ * backed by persistent storage to survive Android process death and activity recreation.
  */
 object RideStateManager {
+
+    private var storage: RideStateStorage = createDefaultRideStateStorage()
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+        encodeDefaults = true
+    }
+
+    private val persistScope = CoroutineScope(Dispatchers.Default)
+
+    /** Flag for deterministic synchronous persistence in unit tests */
+    var isSyncPersistenceForTesting: Boolean = false
+
+    /** Tracks whether authoritative data has been received from the backend API for this session */
+    var hasSyncedFromNetwork: Boolean = false
+        private set
+
+    /** Tracks user ID associated with the currently loaded snapshot */
+    var currentSnapshotUserId: Int? = null
+        private set
 
     private val _publishedRides = MutableStateFlow<List<PublishedRideModel>>(emptyList())
     val publishedRides: StateFlow<List<PublishedRideModel>> = _publishedRides.asStateFlow()
@@ -21,9 +66,6 @@ object RideStateManager {
 
     private val _customerBookings = MutableStateFlow<List<CustomerBookingModel>>(emptyList())
     val customerBookings: StateFlow<List<CustomerBookingModel>> = _customerBookings.asStateFlow()
-
-    private val _bookingRequests = MutableStateFlow<List<BookingRequestModel>>(emptyList())
-    val bookingRequests: StateFlow<List<BookingRequestModel>> = _bookingRequests.asStateFlow()
 
     private val _rideHistory = MutableStateFlow<List<HistoryRideModel>>(emptyList())
     val rideHistory: StateFlow<List<HistoryRideModel>> = _rideHistory.asStateFlow()
@@ -38,68 +80,139 @@ object RideStateManager {
     private val _rejectedBookingIds = MutableStateFlow<Set<String>>(emptySet())
     val rejectedBookingIds: StateFlow<Set<String>> = _rejectedBookingIds.asStateFlow()
 
-    fun selectRidesTab(tabIndex: Int) {
-        _selectedRidesTab.value = tabIndex
+    init {
+        restoreFromStorage()
     }
 
     /**
-     * Completely clears in-memory rides, bookings, requests, and history.
+     * Injects custom storage (useful for isolated unit testing).
+     */
+    fun initStorage(customStorage: RideStateStorage, forceRestore: Boolean = true) {
+        this.storage = customStorage
+        if (forceRestore) {
+            restoreFromStorage(force = true)
+        }
+    }
+
+    /**
+     * Handles account changes or login transitions, ensuring previous user data is purged.
+     */
+    fun onUserChanged(newUserId: Int?) {
+        val previousId = currentSnapshotUserId
+        if (newUserId == null) {
+            reset()
+        } else if (previousId != null && previousId != newUserId) {
+            reset()
+            restoreFromStorage(force = true)
+        } else {
+            restoreFromStorage(force = true)
+        }
+    }
+
+    /**
+     * Restores state from local persistent storage if available.
+     * Guards against corrupted data, network overwrite races, and user identity mismatches.
+     */
+    fun restoreFromStorage(force: Boolean = false) {
+        // Never overwrite newer authoritative network results with disk cache
+        if (hasSyncedFromNetwork && !force) {
+            return
+        }
+        if (!force && (_publishedRides.value.isNotEmpty() || _customerBookings.value.isNotEmpty())) {
+            return
+        }
+        try {
+            val raw = storage.loadState()
+            if (raw.isNullOrBlank()) return
+            val snapshot = json.decodeFromString<RideStateSnapshot>(raw)
+            val isLoggedIn = AuthStateManager.isLoggedIn.value
+            val currentUserId = AuthStateManager.currentUserId.value
+
+            // User isolation: Do not restore private user data to an unauthenticated guest
+            if (snapshot.userId != null && !isLoggedIn) {
+                return
+            }
+
+            // User isolation: If both snapshot and active user ID are known and differ, discard stale data
+            if (snapshot.userId != null && currentUserId != null && snapshot.userId != currentUserId) {
+                storage.clear()
+                return
+            }
+
+            currentSnapshotUserId = snapshot.userId
+            _publishedRides.value = snapshot.publishedRides
+            _customerBookings.value = snapshot.customerBookings
+            _rideHistory.value = snapshot.rideHistory
+            _selectedRidesTab.value = snapshot.selectedRidesTab
+            _cancelledRideIds.value = snapshot.cancelledRideIds
+            _acceptedBookingIds.value = snapshot.acceptedBookingIds
+            _rejectedBookingIds.value = snapshot.rejectedBookingIds
+        } catch (e: Throwable) {
+            JukoLogger.w("RideStateManager", "Failed to restore ride state cache (corrupt or outdated schema): ${e.message}")
+            try { storage.clear() } catch (_: Throwable) {}
+        }
+    }
+
+    /**
+     * Persists current in-memory state snapshot to local storage off the main thread.
+     */
+    private fun persistState(forceSync: Boolean = false) {
+        val currentUserId = AuthStateManager.currentUserId.value
+        val snapshot = RideStateSnapshot(
+            publishedRides = _publishedRides.value,
+            customerBookings = _customerBookings.value,
+            rideHistory = _rideHistory.value,
+            selectedRidesTab = _selectedRidesTab.value,
+            cancelledRideIds = _cancelledRideIds.value,
+            acceptedBookingIds = _acceptedBookingIds.value,
+            rejectedBookingIds = _rejectedBookingIds.value,
+            userId = currentUserId
+        )
+        currentSnapshotUserId = currentUserId
+
+        if (forceSync || isSyncPersistenceForTesting) {
+            try {
+                val raw = json.encodeToString(snapshot)
+                storage.saveState(raw)
+            } catch (e: Throwable) {
+                JukoLogger.w("RideStateManager", "Failed to persist ride state snapshot: ${e.message}")
+            }
+        } else {
+            persistScope.launch {
+                try {
+                    val raw = json.encodeToString(snapshot)
+                    storage.saveState(raw)
+                } catch (e: Throwable) {
+                    JukoLogger.w("RideStateManager", "Failed to persist ride state snapshot: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun selectRidesTab(tabIndex: Int) {
+        _selectedRidesTab.value = tabIndex
+        persistState(forceSync = false)
+    }
+
+    /**
+     * Completely clears in-memory and persisted rides, bookings, requests, and history.
      * Called upon user logout to prevent session cross-contamination and data leakage.
      */
     fun reset() {
+        hasSyncedFromNetwork = false
+        currentSnapshotUserId = null
         _publishedRides.value = emptyList()
         _cancelledRideIds.value = emptySet()
         _customerBookings.value = emptyList()
-        _bookingRequests.value = emptyList()
         _rideHistory.value = emptyList()
         _acceptedBookingIds.value = emptySet()
         _rejectedBookingIds.value = emptySet()
         _selectedRidesTab.value = 0
-    }
-
-    /**
-     * Search active published rides matching origin/stop and destination.
-     * Supports boarding at intermediate stops along the route.
-     */
-    fun searchRides(origin: String, destination: String): List<SearchRideItem> {
-        val queryOrigin = origin.trim().lowercase()
-        val queryDestination = destination.trim().lowercase()
-
-        val allActive = _publishedRides.value.filter { it.status.equals("Active", ignoreCase = true) }
-
-        if (queryOrigin.isBlank() && queryDestination.isBlank()) {
-            return allActive.map { it.toSearchRideItem(0) }
+        try {
+            storage.clear()
+        } catch (e: Throwable) {
+            JukoLogger.w("RideStateManager", "Failed to clear persistent ride cache: ${e.message}")
         }
-
-        val results = mutableListOf<SearchRideItem>()
-
-        for (ride in allActive) {
-            val route = ride.routeLocations
-            if (route.isEmpty()) continue
-
-            // Find matching destination index (must be at or after boarding stop)
-            val destIndex = if (queryDestination.isNotBlank()) {
-                route.indexOfLast { it.name.lowercase().contains(queryDestination) }
-            } else {
-                route.lastIndex
-            }
-
-            if (destIndex == -1) continue // Destination not found on this route
-
-            // Find matching origin/boarding stop index (must be strictly before destination)
-            val originIndex = if (queryOrigin.isNotBlank()) {
-                route.indexOfFirst { it.name.lowercase().contains(queryOrigin) }
-            } else {
-                0
-            }
-
-            if (originIndex != -1 && originIndex < destIndex) {
-                // Valid forward segment!
-                results.add(ride.toSearchRideItem(originIndex))
-            }
-        }
-
-        return results
     }
 
     /**
@@ -200,6 +313,7 @@ object RideStateManager {
 
         // Add to customer bookings
         _customerBookings.update { listOf(booking) + it }
+        persistState()
 
         return Result.success(booking)
     }
@@ -293,6 +407,7 @@ object RideStateManager {
         )
 
         _publishedRides.update { listOf(newRide) + it }
+        persistState()
         return newRide
     }
 
@@ -308,12 +423,14 @@ object RideStateManager {
                 listOf(ride) + list
             }
         }
+        persistState()
     }
 
     /**
      * Sets or overwrites the entire list of published rides (e.g. from backend GET /v1/rides/list/).
      */
     fun setPublishedRides(rides: List<PublishedRideModel>) {
+        hasSyncedFromNetwork = true
         val cancelledIds = _cancelledRideIds.value
         val currentMap = _publishedRides.value.associateBy { it.id }
         val active = rides.filter { it.status != "Cancelled" && it.id !in cancelledIds }.map { newRide ->
@@ -351,13 +468,16 @@ object RideStateManager {
                 histList + remaining
             }
         }
+        persistState()
     }
 
     /**
      * Sets or overwrites the entire list of customer bookings.
      */
     fun setCustomerBookings(bookings: List<CustomerBookingModel>) {
+        hasSyncedFromNetwork = true
         _customerBookings.value = bookings
+        persistState()
     }
 
     /**
@@ -374,6 +494,7 @@ object RideStateManager {
         _customerBookings.update { list ->
             listOf(booking) + list.filter { it.id != booking.id }
         }
+        persistState()
     }
 
     /**
@@ -428,6 +549,7 @@ object RideStateManager {
                 } else pub
             }
         }
+        persistState()
     }
 
     /**
@@ -471,6 +593,7 @@ object RideStateManager {
         _rideHistory.update { current ->
             listOf(hist) + current.filterNot { it.id == histId }
         }
+        persistState()
 
         return true
     }
@@ -554,6 +677,9 @@ object RideStateManager {
                 } else ride
             }
         }
+        if (updated) {
+            persistState()
+        }
         return updated
     }
 
@@ -583,6 +709,7 @@ object RideStateManager {
                 }
             }
         }
+        persistState()
 
         return true
     }
@@ -592,7 +719,6 @@ object RideStateManager {
      */
     fun acceptRequest(requestId: String): Boolean {
         val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
-        _bookingRequests.update { list -> list.filter { it.id !in ids && it.id != requestId } }
         _acceptedBookingIds.update { it + ids + requestId }
         _rejectedBookingIds.update { it - ids - requestId }
 
@@ -613,6 +739,7 @@ object RideStateManager {
                 )
             }
         }
+        persistState()
         return true
     }
 
@@ -621,7 +748,6 @@ object RideStateManager {
      */
     fun rejectRequest(requestId: String): Boolean {
         val ids = requestId.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
-        _bookingRequests.update { list -> list.filter { it.id !in ids && it.id != requestId } }
         _rejectedBookingIds.update { it + ids + requestId }
         _acceptedBookingIds.update { it - ids - requestId }
 
@@ -642,6 +768,7 @@ object RideStateManager {
                 )
             }
         }
+        persistState()
         return true
     }
 
@@ -656,6 +783,7 @@ object RideStateManager {
                 } else hist
             }
         }
+        persistState()
         return true
     }
 
@@ -670,43 +798,4 @@ object RideStateManager {
         return "${normalizedHour.toString().padStart(2, '0')}:$minute $newAmPm"
     }
 
-    private fun PublishedRideModel.toSearchRideItem(selectedStopIndex: Int): SearchRideItem {
-        val route = this.routeLocations
-        val startLoc = route.getOrNull(selectedStopIndex) ?: route.firstOrNull()
-        val endLoc = route.lastOrNull()
-
-        val viaList = route.drop(selectedStopIndex + 1).dropLast(1).map { it.name }
-        val viaStops = if (viaList.isNotEmpty()) viaList.joinToString(", ") else "Direct Route"
-
-        val effectivePrice = RouteHelper.calculateRidePrice(route, selectedStopIndex, this.pricePerSeat, this.destinationPrices)
-        val durationMins = (route.size - selectedStopIndex).coerceAtLeast(1) * 75
-        val durationStr = "${durationMins / 60}h ${if (durationMins % 60 == 0) "00m" else "${durationMins % 60}m"}"
-        val seatsRemaining = (this.totalSeats - this.filledSeats).coerceAtLeast(0)
-
-        return SearchRideItem(
-            id = this.id,
-            departureTime = startLoc?.estimatedTime.takeIf { !it.isNullOrBlank() } ?: this.departureTime,
-            departureLocation = startLoc?.name ?: this.origin,
-            viaStops = viaStops,
-            duration = durationStr,
-            arrivalTime = endLoc?.estimatedTime.takeIf { !it.isNullOrBlank() } ?: "12:30 PM",
-            arrivalLocation = endLoc?.name ?: this.destination,
-            price = effectivePrice,
-            driverName = this.driverName,
-            driverRating = this.driverRating,
-            driverAvatar = this.driverAvatar,
-            seatsLeft = seatsRemaining,
-            vehicleName = this.vehicleName,
-            routeLocations = this.routeLocations,
-            initialSelectedStopIndex = selectedStopIndex,
-            isDriverVerified = this.isDriverVerified,
-            departureDistanceKm = if (selectedStopIndex == 0) 0.4 else 1.2,
-            arrivalDistanceKm = 0.5,
-            durationMinutes = durationMins,
-            frontSeatIsAvailable = this.frontSeatIsAvailable,
-            frontSeatPrice = this.frontSeatPrice,
-            driverId = this.driverId,
-            destinationPrices = this.destinationPrices
-        )
-    }
 }

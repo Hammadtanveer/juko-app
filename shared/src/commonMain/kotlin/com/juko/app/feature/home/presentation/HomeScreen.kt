@@ -1,4 +1,5 @@
 package com.juko.app.feature.home.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,7 +37,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.search.presentation.SearchResultsScreen
 import kotlinx.datetime.toLocalDateTime
 
@@ -253,7 +254,7 @@ private fun HeroSection(
         ?: "there"
     Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
         Text(
-            text = if (isLoggedIn) "Hello, $firstName! 👋" else "Welcome to Juko! 👋",
+            text = if (isLoggedIn) "Hello, $firstName! \uD83D\uDC4B" else "Welcome to Juko! \uD83D\uDC4B",
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.secondary
         )
@@ -285,6 +286,8 @@ private fun SearchCard(
     val coroutineScope = rememberCoroutineScope()
     var fromSearchJob by remember { mutableStateOf<Job?>(null) }
     var toSearchJob by remember { mutableStateOf<Job?>(null) }
+    var fromDetailsJob by remember { mutableStateOf<Job?>(null) }
+    var toDetailsJob by remember { mutableStateOf<Job?>(null) }
     var fromSuggestions by remember { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
     var toSuggestions by remember { mutableStateOf<List<PlaceSuggestion>>(emptyList()) }
 
@@ -315,10 +318,10 @@ private fun SearchCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)),
+            .border(1.dp, JukoOutlineVariant, RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 4.dp
+        color = JukoSurfaceContainerLow,
+        shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.padding(spacing.md)) {
             SearchInputRow(
@@ -327,9 +330,12 @@ private fun SearchCard(
                 value = fromText,
                 onValueChange = { query ->
                     fromText = query
+                    fromLat = null
+                    fromLng = null
                     fromSearchJob?.cancel()
+                    fromDetailsJob?.cancel()
                     fromSearchJob = coroutineScope.launch {
-                        delay(350)
+                        delay(150)
                         if (query.trim().length >= 3) {
                             fromSuggestions = placesService.searchPlaces(query)
                         } else {
@@ -344,8 +350,9 @@ private fun SearchCard(
                     fromLng = suggestion.longitude
                     fromSuggestions = emptyList()
                     fromSearchJob?.cancel()
+                    fromDetailsJob?.cancel()
                     if (fromLat == null && suggestion.placeId.isNotBlank()) {
-                        coroutineScope.launch {
+                        fromDetailsJob = coroutineScope.launch {
                             val details = placesService.getPlaceDetails(suggestion.placeId)
                             if (details?.latitude != null && details.longitude != null) {
                                 fromLat = details.latitude
@@ -360,6 +367,7 @@ private fun SearchCard(
                     fromLng = null
                     fromSuggestions = emptyList()
                     fromSearchJob?.cancel()
+                    fromDetailsJob?.cancel()
                 },
                 placeholder = "City, station, place"
             )
@@ -370,9 +378,12 @@ private fun SearchCard(
                 value = toText,
                 onValueChange = { query ->
                     toText = query
+                    toLat = null
+                    toLng = null
                     toSearchJob?.cancel()
+                    toDetailsJob?.cancel()
                     toSearchJob = coroutineScope.launch {
-                        delay(350)
+                        delay(150)
                         if (query.trim().length >= 3) {
                             toSuggestions = placesService.searchPlaces(query)
                         } else {
@@ -387,8 +398,9 @@ private fun SearchCard(
                     toLng = suggestion.longitude
                     toSuggestions = emptyList()
                     toSearchJob?.cancel()
+                    toDetailsJob?.cancel()
                     if (toLat == null && suggestion.placeId.isNotBlank()) {
-                        coroutineScope.launch {
+                        toDetailsJob = coroutineScope.launch {
                             val details = placesService.getPlaceDetails(suggestion.placeId)
                             if (details?.latitude != null && details.longitude != null) {
                                 toLat = details.latitude
@@ -403,6 +415,7 @@ private fun SearchCard(
                     toLng = null
                     toSuggestions = emptyList()
                     toSearchJob?.cancel()
+                    toDetailsJob?.cancel()
                 },
                 placeholder = "City, station, place"
             )
@@ -449,10 +462,10 @@ private fun SearchCard(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(if (passengers > 1) Color(0xFFF1F3FF) else Color(0xFFF9F9FF))
+                                .background(if (passengers > 1) JukoSurfaceContainerLow else JukoBackground)
                                 .border(
                                     1.dp,
-                                    if (passengers > 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else Color(0xFFE0E8FF),
+                                    if (passengers > 1) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else JukoBrandTint,
                                     CircleShape
                                 )
                                 .clickable(enabled = passengers > 1) { passengers-- },
@@ -462,7 +475,7 @@ private fun SearchCard(
                                 Icons.Outlined.Remove,
                                 contentDescription = "Decrease passengers",
                                 modifier = Modifier.size(16.dp),
-                                tint = if (passengers > 1) MaterialTheme.colorScheme.primary else Color(0xFFC3C6D6)
+                                tint = if (passengers > 1) MaterialTheme.colorScheme.primary else JukoOutlineVariant
                             )
                         }
 
@@ -479,7 +492,12 @@ private fun SearchCard(
                             modifier = Modifier
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(if (passengers < 6) MaterialTheme.colorScheme.primary else Color(0xFFE0E8FF))
+                                .background(if (passengers < 6) MaterialTheme.colorScheme.primary else JukoBackground)
+                                .border(
+                                    1.dp,
+                                    if (passengers < 6) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else JukoBrandTint,
+                                    CircleShape
+                                )
                                 .clickable(enabled = passengers < 6) { passengers++ },
                             contentAlignment = Alignment.Center
                         ) {
@@ -487,7 +505,7 @@ private fun SearchCard(
                                 Icons.Outlined.Add,
                                 contentDescription = "Increase passengers",
                                 modifier = Modifier.size(16.dp),
-                                tint = if (passengers < 6) Color.White else Color(0xFF737685)
+                                tint = if (passengers < 6) JukoOnPrimary else JukoOutlineVariant
                             )
                         }
                     }
@@ -543,7 +561,7 @@ private fun SearchCard(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 shape = RoundedCornerShape(8.dp),
                 leadingIcon = {
                     Icon(Icons.Outlined.Search, contentDescription = null)
@@ -589,9 +607,10 @@ private fun SearchInputRow(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                cursorBrush = SolidColor(Color.White),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color.White
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -620,7 +639,7 @@ private fun SearchInputRow(
                     Icon(
                         Icons.Outlined.Close,
                         contentDescription = "Clear",
-                        tint = Color(0xFF9E9E9E),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -634,9 +653,9 @@ private fun SearchInputRow(
                     .fillMaxWidth()
                     .padding(top = 4.dp),
                 shape = RoundedCornerShape(12.dp),
-                color = Color.White,
+                color = JukoSurface,
                 shadowElevation = 4.dp,
-                border = BorderStroke(1.dp, Color(0xFFE0E8FF))
+                border = BorderStroke(1.dp, JukoBrandTint)
             ) {
                 Column(modifier = Modifier.padding(vertical = 4.dp)) {
                     suggestions.take(4).forEach { suggestion ->
@@ -655,7 +674,7 @@ private fun SearchInputRow(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFFF1F5FE)),
+                                    .background(JukoBrandTint),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
@@ -676,7 +695,7 @@ private fun SearchInputRow(
                                     Text(
                                         text = suggestion.secondaryText,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF737685)
+                                        color = JukoOnSurfaceVariant
                                     )
                                 }
                             }

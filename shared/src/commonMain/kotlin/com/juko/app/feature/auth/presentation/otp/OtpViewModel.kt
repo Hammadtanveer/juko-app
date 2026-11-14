@@ -3,6 +3,7 @@ package com.juko.app.feature.auth.presentation.otp
 import cafe.adriel.voyager.core.model.ScreenModel
 import cafe.adriel.voyager.core.model.screenModelScope
 import com.juko.app.core.network.dto.OtpPurpose
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.SendOtpUseCase
 import com.juko.app.feature.auth.domain.usecase.VerifyOtpUseCase
 import kotlinx.coroutines.Job
@@ -77,7 +78,7 @@ class OtpViewModel(
 
         val email = _state.value.email.trim()
         if (email.isBlank()) {
-            _state.update { it.copy(error = "Email is required") }
+            _state.update { it.copy(error = "Please enter your email address") }
             return
         }
 
@@ -114,15 +115,16 @@ class OtpViewModel(
                     startResendTimer()
                 }
                 .onFailure { error ->
+                    val friendly = error.toUserFriendlyMessage("Unable to send verification code. Please try again.")
                     _state.update {
                         it.copy(
                             isSendingOtp = false,
                             isAutoSending = false,
                             canResend = true,
-                            error = error.message
+                            error = friendly
                         )
                     }
-                    _effect.send(OtpSideEffect.ShowError(error.message ?: "Failed to resend OTP"))
+                    _effect.send(OtpSideEffect.ShowError(friendly))
                 }
         }
     }
@@ -147,7 +149,7 @@ class OtpViewModel(
         val otp = currentState.otp.trim()
 
         if (otp.length < 4) {
-            _state.update { it.copy(error = "Please enter the 4-digit OTP") }
+            _state.update { it.copy(error = "Please enter the 4-digit verification code") }
             return
         }
 
@@ -167,14 +169,19 @@ class OtpViewModel(
                 }
                 .onFailure { error ->
                     val isNoActiveOtp = error.message?.contains("No active OTP", ignoreCase = true) == true
+                    val friendly = if (isNoActiveOtp) {
+                        "Your verification code has expired. Please request a new one."
+                    } else {
+                        error.toUserFriendlyMessage("Verification failed. Please check the code and try again.")
+                    }
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            error = error.message,
+                            error = friendly,
                             canResend = if (isNoActiveOtp) true else it.canResend
                         )
                     }
-                    _effect.send(OtpSideEffect.ShowError(error.message ?: "Verification failed"))
+                    _effect.send(OtpSideEffect.ShowError(friendly))
                 }
         }
     }

@@ -26,6 +26,7 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import com.juko.app.core.util.JukoLogger
 import com.juko.app.core.util.ProfileImageData
+import com.juko.app.core.util.toUserFriendlyMessage
 import io.ktor.client.request.forms.formData
 import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.http.ContentType
@@ -169,7 +170,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Profile exception", e)
-            Result.failure(Exception(e.message ?: "Failed to retrieve profile"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to retrieve profile. Please check your connection and try again.")))
         }
     }
 
@@ -295,7 +296,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update profile exception", e)
-            Result.failure(Exception(e.message ?: "Failed to update profile"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update profile. Please check your connection and try again.")))
         }
     }
 
@@ -417,7 +418,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Create driver details exception", e)
-            Result.failure(Exception(e.message ?: "Failed to create driver details"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to save driver details. Please check your connection and try again.")))
         }
     }
 
@@ -540,7 +541,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update driver details exception", e)
-            Result.failure(Exception(e.message ?: "Failed to update driver details"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update driver details. Please check your connection and try again.")))
         }
     }
 
@@ -657,7 +658,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Create driver vehicle exception", e)
-            Result.failure(Exception(e.message ?: "Failed to create vehicle"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to save vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -695,7 +696,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Retrieve vehicle exception", e)
-            Result.failure(Exception(e.message ?: "Failed to retrieve vehicle details"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to retrieve vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -813,7 +814,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update driver vehicle exception: ${e.message}")
-            Result.failure(Exception(e.message ?: "Failed to update vehicle"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -855,7 +856,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Delete driver vehicle exception: ${e.message}")
-            Result.failure(Exception(e.message ?: "Failed to delete vehicle"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to delete vehicle. Please check your connection and try again.")))
         }
     }
 
@@ -888,7 +889,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Delete account exception: ${e.message}")
-            Result.failure(Exception(e.message ?: "Failed to delete account"))
+            Result.failure(Exception(e.toUserFriendlyMessage("Unable to delete account. Please check your connection and try again.")))
         }
     }
 

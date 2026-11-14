@@ -1,4 +1,5 @@
 package com.juko.app.feature.inbox.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +29,6 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.theme.LocalSpacing
 import com.juko.app.feature.inbox.domain.usecase.GetInboxUseCase
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
 import kotlinx.coroutines.launch
@@ -55,7 +55,7 @@ class InboxScreen : Screen {
         val spacing = LocalSpacing.current
         val drawerController = LocalDrawerController.current
         val coroutineScope = rememberCoroutineScope()
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val getInboxUseCase = koinInject<GetInboxUseCase>()
         val snackbarHostState = remember { SnackbarHostState() }
@@ -188,7 +188,7 @@ class InboxScreen : Screen {
                                     .padding(bottom = spacing.md)
                             ) {
                                 Surface(
-                                    color = Color(0xFFDFE0E0),
+                                    color = JukoSecondaryContainer,
                                     shape = RoundedCornerShape(percent = 50),
                                     modifier = Modifier.fillMaxWidth().height(40.dp)
                                 ) {
@@ -196,7 +196,7 @@ class InboxScreen : Screen {
                                         modifier = Modifier
                                             .padding(3.dp)
                                             .clip(RoundedCornerShape(percent = 50))
-                                            .background(Color.White),
+                                            .background(JukoSurface),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -231,7 +231,7 @@ class InboxScreen : Screen {
                                     Icon(
                                         Icons.Outlined.ChatBubbleOutline,
                                         contentDescription = null,
-                                        tint = Color(0xFFC3C6D6),
+                                        tint = JukoOutlineVariant,
                                         modifier = Modifier.size(56.dp)
                                     )
                                     Text(
@@ -242,7 +242,7 @@ class InboxScreen : Screen {
                                     Text(
                                         text = "Conversations with drivers and passengers will appear here.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = Color(0xFF737685),
+                                        color = JukoOnSurfaceVariant,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                     )
                                 }
@@ -264,7 +264,7 @@ class InboxScreen : Screen {
                                         if (targetRideId <= 0 || targetReceiverId <= 0 || targetReceiverId == myUserId) {
                                             com.juko.app.core.util.JukoLogger.e("ChatDebug", "Invalid chat target: rideId=$targetRideId, receiverId=$targetReceiverId, myUserId=$myUserId")
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar("Unable to open chat: conversation details are incomplete.")
+                                                snackbarHostState.showSnackbar("Unable to open conversation. Please try again.")
                                             }
                                             return@ConversationRow
                                         }
@@ -336,7 +336,7 @@ class InboxScreen : Screen {
                         onClick = { /* New Message / Compose */ },
                         shape = RoundedCornerShape(16.dp),
                         containerColor = primaryBlue,
-                        contentColor = Color.White,
+                        contentColor = JukoOnPrimary,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = spacing.edgeMargin, bottom = spacing.edgeMargin)
@@ -362,7 +362,7 @@ private fun ConversationRow(
     onAvatarClick: () -> Unit = {}
 ) {
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     Row(
         modifier = Modifier

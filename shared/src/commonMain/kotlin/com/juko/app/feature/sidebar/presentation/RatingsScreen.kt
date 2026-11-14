@@ -1,4 +1,5 @@
 package com.juko.app.feature.sidebar.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,7 +25,6 @@ import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoAvatar
-import com.juko.app.core.presentation.theme.LocalSpacing
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
 
@@ -45,7 +45,7 @@ class RatingsScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
 
         val bookingRepository = koinInject<BookingRepository>()
         var reviews by remember { mutableStateOf<List<UserReviewItem>>(emptyList()) }
@@ -119,7 +119,7 @@ class RatingsScreen : Screen {
                         Icon(
                             Icons.Outlined.StarBorder,
                             contentDescription = null,
-                            tint = Color(0xFFC3C6D6),
+                            tint = JukoOutlineVariant,
                             modifier = Modifier.size(64.dp)
                         )
                         Text(
@@ -130,7 +130,7 @@ class RatingsScreen : Screen {
                         Text(
                             text = "Complete rides with other members to receive ratings and feedback.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color(0xFF737685),
+                            color = JukoOnSurfaceVariant,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 32.dp)
                         )
@@ -150,9 +150,9 @@ class RatingsScreen : Screen {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            color = Color.White,
+                            color = JukoSurface,
                             shadowElevation = 2.dp,
-                            border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                            border = BorderStroke(1.dp, JukoBrandTint)
                         ) {
                             Column(
                                 modifier = Modifier.padding(spacing.md),
@@ -178,7 +178,7 @@ class RatingsScreen : Screen {
                                                 Icon(
                                                     Icons.Filled.Star,
                                                     contentDescription = null,
-                                                    tint = if (index < 5) Color(0xFFF59E0B) else Color(0xFFC3C6D6),
+                                                    tint = if (index < 5) JukoWarning else JukoOutlineVariant,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -186,7 +186,7 @@ class RatingsScreen : Screen {
                                         Text(
                                             text = "Based on $totalReviews reviews",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFF737685)
+                                            color = JukoOnSurfaceVariant
                                         )
                                     }
 
@@ -218,7 +218,7 @@ class RatingsScreen : Screen {
                             text = "RECENT REVIEWS",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF737685),
+                            color = JukoOnSurfaceVariant,
                             modifier = Modifier.padding(top = spacing.xs)
                         )
                     }
@@ -242,7 +242,7 @@ private fun RatingBarRow(stars: Int, progress: Float, count: String) {
         Text(
             text = "${stars}★",
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF737685),
+            color = JukoOnSurfaceVariant,
             modifier = Modifier.width(20.dp)
         )
         Box(
@@ -250,20 +250,20 @@ private fun RatingBarRow(stars: Int, progress: Float, count: String) {
                 .weight(1f)
                 .height(6.dp)
                 .clip(RoundedCornerShape(3.dp))
-                .background(Color(0xFFE8EDFF))
+                .background(JukoBrandTint)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(progress)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(3.dp))
-                    .background(Color(0xFFF59E0B))
+                    .background(JukoWarning)
             )
         }
         Text(
             text = count,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF737685),
+            color = JukoOnSurfaceVariant,
             modifier = Modifier.width(16.dp)
         )
     }
@@ -272,14 +272,14 @@ private fun RatingBarRow(stars: Int, progress: Float, count: String) {
 @Composable
 private fun ReviewCard(review: UserReviewItem) {
     val spacing = LocalSpacing.current
-    val primaryBlue = Color(0xFF0052CC)
+    val primaryBlue = JukoPrimary
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 1.dp,
-        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+        border = BorderStroke(1.dp, JukoBrandTint)
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),
@@ -302,7 +302,7 @@ private fun ReviewCard(review: UserReviewItem) {
                             fontWeight = FontWeight.Bold
                         )
                         Surface(
-                            color = Color(0xFFE8EDFF),
+                            color = JukoBrandTint,
                             shape = RoundedCornerShape(4.dp)
                         ) {
                             Text(
@@ -322,7 +322,7 @@ private fun ReviewCard(review: UserReviewItem) {
                             Icon(
                                 Icons.Filled.Star,
                                 contentDescription = null,
-                                tint = if (i < review.rating) Color(0xFFF59E0B) else Color(0xFFC3C6D6),
+                                tint = if (i < review.rating) JukoWarning else JukoOutlineVariant,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -330,7 +330,7 @@ private fun ReviewCard(review: UserReviewItem) {
                     Text(
                         text = review.date,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF737685)
+                        color = JukoOnSurfaceVariant
                     )
                 }
             }

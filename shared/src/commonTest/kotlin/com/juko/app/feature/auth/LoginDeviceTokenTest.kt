@@ -1,0 +1,94 @@
+package com.juko.app.feature.auth
+
+import com.juko.app.core.config.AppConfig
+import com.juko.app.core.data.AuthStateManager
+import com.juko.app.core.data.InMemoryTokenManager
+import com.juko.app.core.network.createJson
+import com.juko.app.feature.auth.data.repository.AuthRepositoryImpl
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class LoginDeviceTokenTest {
+    private val json = createJson()
+    private val success = """{"data":{"user":{"id":1,"name":"User","email":"user@example.com","is_email_verified":true},"tokens":{"access_token":"access","refresh_token":"refresh"}}}"""
+
+    @Test
+    fun loginSendsTheCurrentFcmTokenAsDeviceIdWithoutChangingCredentials() = runTest {
+        val requests = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("/v1/users/login/", request.url.encodedPath)
+            assertEquals("ride_sharing", request.headers["Product"])
+            requests += (request.body as TextContent).text
+            respond(success, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(json) } }
+        var token = "fcm_first"
+        val repository = AuthRepositoryImpl(client, InMemoryTokenManager(), deviceTokenProvider = { token })
+        try {
+            assertTrue(repository.login(" user@example.com ", "password").isSuccess)
+            token = "fcm_rotated"
+            assertTrue(repository.login("user@example.com", "password").isSuccess)
+            val first = json.parseToJsonElement(requests[0]).jsonObject
+            val second = json.parseToJsonElement(requests[1]).jsonObject
+            assertEquals("user@example.com", first["email"]?.jsonPrimitive?.content)
+            assertEquals("password", first["password"]?.jsonPrimitive?.content)
+            assertEquals("fcm_first", first["device_id"]?.jsonPrimitive?.content)
+            assertEquals("fcm_rotated", second["device_id"]?.jsonPrimitive?.content)
+        } finally {
+            AuthStateManager.clearSessionAsync()
+            client.close()
+        }
+    }
+
+    @Test
+    fun missingOrBlankFcmTokenDoesNotPreventLoginOrSendAPlaceholder() = runTest {
+        val bodies = mutableListOf<String>()
+        val client = HttpClient(MockEngine { request ->
+            bodies += (request.body as TextContent).text
+            respond(success, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(json) } }
+        var token: String? = null
+        val repository = AuthRepositoryImpl(client, InMemoryTokenManager(), deviceTokenProvider = { token })
+        try {
+            assertTrue(repository.login("user@example.com", "password").isSuccess)
+            token = "   "
+            assertTrue(repository.login("user@example.com", "password").isSuccess)
+            bodies.forEach { assertEquals(JsonNull, json.parseToJsonElement(it).jsonObject["device_id"]) }
+        } finally {
+            AuthStateManager.clearSessionAsync()
+            client.close()
+        }
+    }
+
+    @Test
+    fun defaultRepositoryReadsThePlatformTokenProvider() = runTest {
+        var body = ""
+        val previousProvider = AppConfig.deviceTokenProvider
+        val client = HttpClient(MockEngine { request ->
+            body = (request.body as TextContent).text
+            respond(success, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(json) } }
+        try {
+            AppConfig.deviceTokenProvider = { "platform_fcm" }
+            assertTrue(AuthRepositoryImpl(client, InMemoryTokenManager()).login("user@example.com", "password").isSuccess)
+            assertEquals("platform_fcm", json.parseToJsonElement(body).jsonObject["device_id"]?.jsonPrimitive?.content)
+        } finally {
+            AppConfig.deviceTokenProvider = previousProvider
+            AuthStateManager.clearSessionAsync()
+            client.close()
+        }
+    }
+}

@@ -1,4 +1,5 @@
 package com.juko.app.feature.postride.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -32,7 +34,7 @@ import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoGhostButton
 import com.juko.app.core.presentation.components.LocationAutocompleteRow
-import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.sanitizeErrorMessage
 import com.juko.app.feature.profile.presentation.components.ProfileIncompleteDialog
 import com.juko.app.feature.main.YourRidesTab
 import com.juko.app.feature.sidebar.presentation.LocalDrawerController
@@ -65,7 +67,7 @@ class PostRideRouteScreen : Screen {
                         snackbarHostState.showSnackbar(effect.message)
                     }
                     is PostRideSideEffect.ShowError -> {
-                        snackbarHostState.showSnackbar(effect.message)
+                        snackbarHostState.showSnackbar(sanitizeErrorMessage(effect.message, "Unable to publish ride. Please try again."))
                     }
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         viewModel.onEvent(PostRideEvent.ResetForm)
@@ -219,14 +221,14 @@ private fun StepIndicator(step: Int) {
             modifier = Modifier
                 .width(12.dp)
                 .height(1.dp)
-                .background(Color(0xFFC3C6D6))
+                .background(JukoOutlineVariant)
         )
         StepPill(text = "2 DETAILS", isActive = step == 2, modifier = Modifier.weight(1f))
         Box(
             modifier = Modifier
                 .width(12.dp)
                 .height(1.dp)
-                .background(Color(0xFFC3C6D6))
+                .background(JukoOutlineVariant)
         )
         StepPill(text = "3 REVIEW", isActive = step == 3, modifier = Modifier.weight(1f))
     }
@@ -236,14 +238,14 @@ private fun StepIndicator(step: Int) {
 private fun StepPill(text: String, isActive: Boolean, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        color = if (isActive) MaterialTheme.colorScheme.primary else Color(0xFFF4F5F7),
+        color = if (isActive) MaterialTheme.colorScheme.primary else JukoSurfaceContainerHigh,
         shape = RoundedCornerShape(percent = 50)
     ) {
         Text(
             text = text,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-            color = if (isActive) Color.White else Color(0xFF737685),
+            color = if (isActive) JukoOnPrimary else JukoOnSurfaceVariant,
             fontWeight = FontWeight.Bold,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
@@ -256,7 +258,7 @@ private fun RouteTimelineCard(state: PostRideState, onEvent: (PostRideEvent) -> 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.padding(spacing.md)) {
@@ -285,7 +287,7 @@ private fun RouteTimelineCard(state: PostRideState, onEvent: (PostRideEvent) -> 
                     isConfirmed = pickupPoint.isConfirmed,
                     icon = Icons.Outlined.Circle,
                     iconSize = 12.dp,
-                    iconColor = Color(0xFF0052CC),
+                    iconColor = JukoPrimary,
                     showTrack = true,
                     onRemove = { onEvent(PostRideEvent.RemovePickupPoint(index)) },
                     placeholder = "Enter intermediate pickup location"
@@ -301,7 +303,7 @@ private fun RouteTimelineCard(state: PostRideState, onEvent: (PostRideEvent) -> 
                 onSelectSuggestion = { onEvent(PostRideEvent.DestinationSelected(it)) },
                 isConfirmed = state.destinationLocation?.isConfirmed == true,
                 icon = Icons.Outlined.LocationOn,
-                iconColor = Color(0xFF36B37E),
+                iconColor = JukoSuccess,
                 showTrack = false,
                 placeholder = "Enter final destination"
             )
@@ -313,7 +315,7 @@ private fun RouteTimelineCard(state: PostRideState, onEvent: (PostRideEvent) -> 
                 onClick = { onEvent(PostRideEvent.AddPickupPoint) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, Color(0xFFC3C6D6))
+                border = BorderStroke(1.dp, JukoOutlineVariant)
             ) {
                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(spacing.xs))
@@ -350,9 +352,9 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
                         val instant = kotlinx.datetime.Instant.fromEpochMilliseconds(millis)
-                        val localDate = instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
+                        val localDate = instant.toLocalDateTime(TimeZone.UTC).date
                         val formattedDate = "${localDate.dayOfMonth} ${localDate.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
-                        onEvent(PostRideEvent.DepartureDateChanged(formattedDate))
+                        onEvent(PostRideEvent.DepartureDateChanged(formattedDate, localDate))
                     }
                     showDatePicker = false
                 }) { Text("OK") }
@@ -477,7 +479,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.padding(spacing.md), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
@@ -489,7 +491,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                 onDateClick = { showDatePicker = true },
                 onTimeClick = { showTimePicker = true }
             )
-            HorizontalDivider(color = Color(0xFFF4F5F7))
+            HorizontalDivider(color = JukoOutlineVariant)
             
             // Auto-Calculated Arrival on the basis of route with Google API
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
@@ -498,7 +500,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("ESTIMATED ARRIVAL", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                    Text("ESTIMATED ARRIVAL", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -506,13 +508,13 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                         Icon(
                             Icons.Outlined.AutoAwesome,
                             contentDescription = null,
-                            tint = Color(0xFF0052CC),
+                            tint = JukoPrimary,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = "Calculated via Route",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = Color(0xFF0052CC),
+                            color = JukoPrimary,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -525,7 +527,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f).padding(vertical = 4.dp)
                     ) {
-                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = Color(0xFF737685), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = JukoOnSurfaceVariant, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(spacing.xs))
                         Text(
                             text = state.arrivalDate.ifBlank { state.departureDate.ifBlank { "Date" } },
@@ -537,7 +539,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f).padding(vertical = 4.dp)
                     ) {
-                        Icon(Icons.Outlined.AccessTime, contentDescription = null, tint = Color(0xFF737685), modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.AccessTime, contentDescription = null, tint = JukoOnSurfaceVariant, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(spacing.xs))
                         Text(
                             text = state.arrivalTime.ifBlank { "--:-- --" },
@@ -550,19 +552,19 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
 
             if (state.journeyTime.isNotBlank()) {
                 Surface(
-                    color = Color(0xFFE3FCEF),
+                    color = JukoSuccessContainer,
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = spacing.sm, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.Timer, contentDescription = null, tint = Color(0xFF006644), modifier = Modifier.size(16.dp))
+                        Icon(Icons.Outlined.Timer, contentDescription = null, tint = JukoSuccess, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(spacing.xs))
                         Text(
                             text = "Approx. journey time: ${state.journeyTime}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFF006644),
+                            color = JukoSuccess,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -583,13 +585,13 @@ private fun ScheduleRow(
 ) {
     val spacing = LocalSpacing.current
     Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-        Text(title, style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+        Text(title, style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.lg)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f).clickable { onDateClick() }.padding(vertical = 4.dp)
             ) {
-                Icon(icon, contentDescription = null, tint = Color(0xFF737685), modifier = Modifier.size(18.dp))
+                Icon(icon, contentDescription = null, tint = JukoOnSurfaceVariant, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(spacing.xs))
                 Text(date.ifBlank { "Select date" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
@@ -597,7 +599,7 @@ private fun ScheduleRow(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f).clickable { onTimeClick() }.padding(vertical = 4.dp)
             ) {
-                Icon(Icons.Outlined.AccessTime, contentDescription = null, tint = Color(0xFF737685), modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.AccessTime, contentDescription = null, tint = JukoOnSurfaceVariant, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(spacing.xs))
                 Text(time.ifBlank { "Select time" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
@@ -622,7 +624,7 @@ private fun DestinationPricingBreakdown(state: PostRideState, onEvent: (PostRide
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Route Pricing to Destination", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            Surface(color = Color(0xFFE8EDFF), shape = RoundedCornerShape(4.dp)) {
+            Surface(color = JukoBrandTint, shape = RoundedCornerShape(4.dp)) {
                 Text(
                     "FARE TO ${state.destination.uppercase()}",
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -658,7 +660,7 @@ private fun DestinationPriceCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = JukoSurface,
         shadowElevation = 2.dp
     ) {
         Row(
@@ -678,34 +680,34 @@ private fun DestinationPriceCard(
                         Icons.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
-                        tint = Color(0xFF737685)
+                        tint = JukoOnSurfaceVariant
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = toDestination,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF5D5F5F)
+                        color = JukoSecondary
                     )
                 }
                 Text(
                     text = "Price per seat to final destination",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF737685)
+                    color = JukoOnSurfaceVariant
                 )
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 IconButton(
                     onClick = { if (price >= 50) onPriceChange(price - 50) else onPriceChange(0) },
-                    modifier = Modifier.border(1.dp, Color(0xFFC3C6D6), CircleShape).size(28.dp)
+                    modifier = Modifier.border(1.dp, JukoOutlineVariant, CircleShape).size(28.dp)
                 ) {
                     Icon(Icons.Outlined.Remove, contentDescription = "Decrease price", modifier = Modifier.size(14.dp))
                 }
 
                 Surface(
-                    color = Color(0xFFF4F5F7),
+                    color = JukoSurfaceContainerHigh,
                     shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, Color(0xFFE0E8FF))
+                    border = BorderStroke(1.dp, JukoBrandTint)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -715,7 +717,7 @@ private fun DestinationPriceCard(
                             text = "₹",
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Color.White
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         BasicTextField(
@@ -725,13 +727,14 @@ private fun DestinationPriceCard(
                                 val newPrice = digitsOnly.toIntOrNull() ?: 0
                                 onPriceChange(newPrice)
                             },
+                            cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Number,
                                 imeAction = ImeAction.Done
                             ),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = Color.White
                             ),
                             singleLine = true,
                             modifier = Modifier.width(IntrinsicSize.Min)
@@ -743,7 +746,7 @@ private fun DestinationPriceCard(
                     onClick = { onPriceChange(price + 50) },
                     modifier = Modifier.background(MaterialTheme.colorScheme.primary, CircleShape).size(28.dp)
                 ) {
-                    Icon(Icons.Outlined.Add, contentDescription = "Increase price", tint = Color.White, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Outlined.Add, contentDescription = "Increase price", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }

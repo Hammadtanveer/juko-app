@@ -64,7 +64,8 @@ interface RideRepository {
         totalSeats: Int? = null,
         pricePerSeat: Int? = null,
         destinationPrices: Map<String, Int>? = null,
-        status: Int? = null
+        status: Int? = null,
+        routeDurationMinutes: Int? = null
     ): Boolean
 
     /**

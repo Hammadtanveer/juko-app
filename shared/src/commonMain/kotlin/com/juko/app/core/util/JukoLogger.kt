@@ -11,7 +11,7 @@ import com.juko.app.core.config.AppEnvironment
 object JukoLogger {
 
     private val SENSITIVE_JSON_KEY_REGEX = Regex(
-        "\"(access_token|refresh_token|access|refresh|token|sessionToken|session_token|sessiontoken|password|confirm_password|current_password|new_password|otp|code|pin|boarding_pin|driving_license_number|license_number|phone_number|phone|email|text|secret|client_secret)\"\\s*:\\s*\"[^\"]*\"",
+        "\"(device_id|access_token|refresh_token|auth_token|access|refresh|token|sessionToken|session_token|sessiontoken|password|confirm_password|current_password|new_password|otp|code|pin|boarding_pin|driving_license_number|license_number|phone_number|phone|email|text|secret|client_secret|credential)\"\\s*:\\s*\"[^\"]*\"",
         RegexOption.IGNORE_CASE
     )
 
@@ -25,8 +25,13 @@ object JukoLogger {
         RegexOption.IGNORE_CASE
     )
 
+    private val SENSITIVE_HEADER_REGEX = Regex(
+        """(?m)(^|\r|\n|\s*(?:->\s*)?)([a-zA-Z0-9_-]*(?:authorization|auth|token|key|secret|cookie|credential|session|password)[a-zA-Z0-9_-]*)\s*:\s*([^\r\n,]+)""",
+        RegexOption.IGNORE_CASE
+    )
+
     private val QUERY_PARAM_SENSITIVE_REGEX = Regex(
-        "([?&](?:key|api_key|apikey|sessionToken|sessiontoken|session_token|password|token|access_token|refresh_token|otp|code|email|phone)=)[^&#\"\\s]+",
+        "([?&](?:key|api_key|apikey|sessionToken|sessiontoken|session_token|password|token|access_token|refresh_token|auth_token|auth|access|refresh|secret|client_secret|credential|otp|code|email|phone)=)[^&#\"\\s]+",
         RegexOption.IGNORE_CASE
     )
 
@@ -151,6 +156,18 @@ object JukoLogger {
         }
         result = result.replace(BEARER_AUTH_REGEX, "Bearer [REDACTED]")
         result = result.replace(COOKIE_HEADER_REGEX, "Cookie: [REDACTED]")
+        result = result.replace(SENSITIVE_HEADER_REGEX) { matchResult ->
+            val prefix = matchResult.groupValues[1]
+            val header = matchResult.groupValues[2]
+            val value = matchResult.groupValues[3].trim()
+            if (value.startsWith("Bearer [REDACTED]", ignoreCase = true) || value == "[REDACTED]") {
+                matchResult.value
+            } else if (value.startsWith("Bearer ", ignoreCase = true)) {
+                "$prefix$header: Bearer [REDACTED]"
+            } else {
+                "$prefix$header: [REDACTED]"
+            }
+        }
         result = result.replace(QUERY_PARAM_SENSITIVE_REGEX) { matchResult ->
             val prefix = matchResult.groupValues[1]
             "${prefix}[REDACTED]"

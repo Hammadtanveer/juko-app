@@ -1,9 +1,12 @@
 # Juko — Detailed Project Context
 
-> Publication scope (8 November 2026): this document records the inspected local `D:\Projects\Juko` workspace, not a clean or fully verified GitHub `main` revision. The local branch is `feature/front-seat-availability-and-ui-fixes`; Git status/full diff were unavailable. GitHub main was `930e161521656a0949fd008ff05c95abaebdb919` when this documentation branch was prepared and sampled source differs. Reconcile the baseline using `docs/IMPROVEMENT_PLAN.md` before applying findings or line references to main. No application source or local uncommitted changes are included in this PR.
+Last reviewed: 2026-11-09 (Asia/Calcutta). Repository: `D:\Projects\Juko`.
 
+FCM login update (2026-11-09): the owner confirmed Swagger login's nullable `device_id` means the Firebase FCM registration token. Android supplies the existing cached token or waits up to five seconds for initial acquisition. Email/password login sends the available token as `device_id`, or null when unavailable. No hardware identifier or new permission is used. Token changes are read on subsequent logins; registration refresh while already signed in needs a separate confirmed backend API. OTP/signup contracts and iOS token setup were not changed. Validation: debug APK built, 166 shared tests and 12 tests in each Android variant passed (190 executions total); actual backend token registration and device delivery were not tested.
 
-Last reviewed: 2026-11-07 (Asia/Calcutta). Repository: `D:\Projects\Juko`.
+Safety update (2026-11-09): Android secure-storage failures now use memory-only sessions rather than plaintext preferences; migration verifies encrypted writes. Client seat-type fallback and guessed chat targets have been removed. Pending booking IDs are reused only within the running repository instance, with overlapping/changed unresolved requests guarded. Server idempotency and restart-safe reconciliation are not yet verified. Report/block remains awaiting the backend team's API contract; no fake moderation endpoints or success states were added. See `docs/BACKEND_SAFETY_HANDOFF.md`. The original inspection limits below are historical; fresh validation is recorded with the implementation handoff.
+
+Environment update (2026-11-08): Android now reads its environment from build-generated configuration: debug selects DEV, release selects PROD. Startup resets custom URL overrides and rejects a non-PROD environment in non-debug builds. See `docs/BUILD_ENVIRONMENTS.md` and the Android variant regression tests. Other sections retain their stated inspection scope.
 
 ## 1. Purpose and evidence
 
@@ -117,7 +120,7 @@ Source: `core/config/AppConfig.kt`, HTTP factories, `JukoApplication.kt`.
 | STAGING | https://staging-api.juko.app |
 | PROD | https://api.juko.app |
 
-**Current Android startup explicitly selects DEV, including when the app is not a debug build.** AppConfig also defaults to DEV. A custom base URL can override the environment through `customBaseUrl` / `setServerUrl()`. These URLs are configuration values; reachability was not tested. Production selection is a concrete release task.
+**Android startup now selects DEV for debug and PROD for release via BuildConfig.APP_ENVIRONMENT.** The shared AppConfig initial default remains DEV; Android applies its build setting before initializing networking. Startup clears an existing custom URL override. Explicit runtime overrides remain available through `customBaseUrl` / `setServerUrl()`. These URLs are configuration values; reachability was not tested. iOS environment selection requires a separate platform review.
 
 Ktor uses OkHttp on Android and Darwin on iOS; JSON parsing tolerates unknown keys, lenient input, default encoding, and coerced input values. Central Bearer auth loads persistent tokens and refreshes through `/v1/users/token/refresh/`. Code distinguishes definitive rejection from transient server/network failures so temporary refresh failures retain credentials. Inspect `HttpClientAuthConsistencyTest.kt` when changing this behavior.
 
@@ -166,7 +169,7 @@ The owner's generic `/v1/auth/request-otp/`, `/v1/auth/verify-otp/`, `/v1/driver
 
 **Chat:** Inbox, chat history, sending and mark-read use REST APIs. ChatScreen polls approximately every 5 seconds while active. This is not evidence of a WebSocket transport. Failed HTTP sends return failure; a successful response without message data currently constructs a local message representation.
 
-**Notifications:** Firebase Messaging and Analytics are dependencies. Android FCM service creates high-importance channel `juko_alerts_channel`, currently named `Juko Notifications`, stores registration tokens in `juko_fcm_prefs`, and displays notification/data-payload content. Startup also fetches the token. The inspected token handlers persist locally; backend device registration, token rotation sync and notification deep-link routing need verification before claiming end-to-end delivery.
+**Notifications:** Firebase Messaging and Analytics are dependencies. Android FCM service creates high-importance channel `juko_alerts_channel`, currently named `Juko Notifications`, stores registration tokens in `juko_fcm_prefs`, and displays notification/data-payload content. Startup also fetches the token. Email/password login now sends an available FCM token in the backend's `device_id` field. Raw FCM values are no longer logged and `device_id` is redacted by the shared logger. Backend registration, rotation sync while signed in, actual device delivery and notification deep-link routing still need verification before claiming end-to-end delivery.
 
 **Sidebar and legal UI:** Ratings, Help, Change Password, Terms and Conditions, and Data Protection screens exist. Presence of a viewer is not proof the text is legally complete or approved.
 
@@ -178,7 +181,7 @@ Product intent in PROJECT_SPECIFICATIONS.md: one origin, optional ordered pickup
 
 The newer `docs/SESSION_HANDOVER_AND_STATE.md` (2026-10-18) supersedes the original roadmap's client-calculated proportional fares: use backend-returned origin price, stop-specific `price_per_seat`, applicable front-seat surcharge and `whole_car_price`. Never invent prices from remaining distance. Preserve authoritative `front_seat_is_available`, including false even when a surcharge exists. Preserve real pickup/destination coordinates and fail explicitly if valid locations cannot be resolved. Booking failures must not become local success; current creation code returns failures and updates local ride state after API success.
 
-**Critical seat-type conflict:** the October handover says front seat = 1 and normal = 2. Current BookingRepositoryImpl explicitly sends front seat = 2 and normal = 1. Current source also builds one request with `seatsBooked = seats`, rather than showing the handover's described front/normal split at that call site. It guards seat-type fallback using front-seat availability. Treat backend enums and multi-seat behavior as unresolved until verified with the backend/schema and regression tests. Do not change enum values based on historical prose alone.
+**Critical seat-type conflict:** the October handover says front seat = 1 and normal = 2. Current BookingRepositoryImpl explicitly sends front seat = 2 and normal = 1. Current source also builds one request with `seatsBooked = seats`, rather than showing the handover's described front/normal split at that call site. Client seat-type fallback has now been removed; invalid choices are surfaced as errors and known unavailable front seats are rejected. Treat backend enums and multi-seat behavior as unresolved until verified with the backend/schema. Do not change enum values based on historical prose alone.
 
 The current individual-seat path normalizes requested booking type 2 to 1; historical intent reserves type 2 for whole-car booking. A complete whole-car flow is not established by that normalization. Validate it separately. The presence of AtomicBookingTest does not prove split requests or server concurrency are atomic.
 
@@ -200,7 +203,7 @@ Owner-listed priorities, still pending unless confirmed elsewhere:
 2. Prepare a privacy policy, public account/data-deletion webpage and Google Play Data Safety answers based on verified behavior.
 3. Confirm legal developer name/address, official support email, and any applicable grievance/contact details. `support@juko.app` was an example, not a verified address. Determine legal obligations with current authoritative guidance when undertaking compliance work; the supplied handover is not legal authority.
 4. Resolve seat-type and multi-seat contract conflicts, and exercise availability, pricing, request acceptance/cancellation and concurrent bookings.
-5. Select and validate the production API environment; current Android startup forces DEV.
+5. Android build-specific environment selection is implemented; verify production API availability and release-device behavior. Review iOS selection separately.
 6. Verify FCM server registration and delivery, runtime permissions, deletion cleanup, release signing/shrinking, and device behavior.
 7. Validate iOS on macOS/Xcode and devices; presence of targets and native implementations does not establish App Store readiness.
 

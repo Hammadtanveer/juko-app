@@ -1,4 +1,5 @@
 package com.juko.app.feature.auth.presentation.resetpassword
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,7 +34,7 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
-import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ResetPasswordUseCase
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import kotlinx.coroutines.delay
@@ -94,7 +95,7 @@ class ResetPasswordScreen(
 
             val targetEmail = email.trim()
             if (targetEmail.isBlank()) {
-                errorMessage = "Email address is missing. Please restart password reset."
+                errorMessage = "Email address is missing. Please start the password reset process again."
                 return
             }
 
@@ -112,7 +113,7 @@ class ResetPasswordScreen(
                     delay(1200)
                     navigateToLogin()
                 }.onFailure { error ->
-                    errorMessage = error.message ?: "Failed to update password. Please try again."
+                    errorMessage = error.toUserFriendlyMessage("Unable to reset password. Please try again.")
                 }
             }
         }
@@ -249,8 +250,12 @@ class ResetPasswordScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                cursorColor = Color.White,
+                                errorCursorColor = Color.White
                             )
                         )
 
@@ -287,8 +292,12 @@ class ResetPasswordScreen(
                             shape = MaterialTheme.shapes.small,
                             modifier = Modifier.fillMaxWidth(),
                             colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
                                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                                cursorColor = Color.White,
+                                errorCursorColor = Color.White
                             )
                         )
 
@@ -336,7 +345,7 @@ class ResetPasswordScreen(
                         if (isSuccess) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFE8F5E9),
+                                color = JukoSuccessContainer,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -347,13 +356,13 @@ class ResetPasswordScreen(
                                     Icon(
                                         Icons.Outlined.CheckCircle,
                                         contentDescription = null,
-                                        tint = Color(0xFF2E7D32),
+                                        tint = JukoSuccess,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
                                         text = "Password reset successfully! Redirecting to login...",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFF2E7D32),
+                                        color = JukoSuccess,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
@@ -414,8 +423,8 @@ class ResetPasswordScreen(
 
 @Composable
 private fun PasswordRequirementItem(satisfied: Boolean, text: String) {
-    val iconTint = if (satisfied) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline
-    val textColor = if (satisfied) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant
+    val iconTint = if (satisfied) JukoSuccess else MaterialTheme.colorScheme.outline
+    val textColor = if (satisfied) JukoSuccess else MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

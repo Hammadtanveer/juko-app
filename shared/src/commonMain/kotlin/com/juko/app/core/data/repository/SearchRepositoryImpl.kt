@@ -116,15 +116,18 @@ class SearchRepositoryImpl(
                 }
             }
 
-            val finalPickupLat = pickupLat ?: 0.0
-            val finalPickupLng = pickupLng ?: 0.0
-            val finalDestLat = destinationLat ?: 0.0
-            val finalDestLng = destinationLng ?: 0.0
+            if (!isValidCoordinate(pickupLat, pickupLng) || !isValidCoordinate(destinationLat, destinationLng)) {
+                JukoLogger.w(
+                    "SearchAPI",
+                    "Search skipped: invalid or unresolved coordinates for origin='$origin' ($pickupLat, $pickupLng) or destination='$destination' ($destinationLat, $destinationLng)"
+                )
+                return emptyList()
+            }
 
-            val formattedPickupLat = formatCoordinate(finalPickupLat)
-            val formattedPickupLng = formatCoordinate(finalPickupLng)
-            val formattedDestLat = formatCoordinate(finalDestLat)
-            val formattedDestLng = formatCoordinate(finalDestLng)
+            val formattedPickupLat = formatCoordinate(pickupLat!!)
+            val formattedPickupLng = formatCoordinate(pickupLng!!)
+            val formattedDestLat = formatCoordinate(destinationLat!!)
+            val formattedDestLng = formatCoordinate(destinationLng!!)
 
             // Payload with 100% dynamic coordinates, date & seats (formatted to max 7 decimals to satisfy backend max 10 digits constraint):
             val requestBodyString = """{"pickup_latitude":$formattedPickupLat,"pickup_longitude":$formattedPickupLng,"destination_latitude":$formattedDestLat,"destination_longitude":$formattedDestLng,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
@@ -553,6 +556,13 @@ class SearchRepositoryImpl(
         val m = date.monthNumber.toString().padStart(2, '0')
         val d = date.dayOfMonth.toString().padStart(2, '0')
         return "$y-$m-$d"
+    }
+
+    private fun isValidCoordinate(latitude: Double?, longitude: Double?): Boolean {
+        if (latitude == null || longitude == null) return false
+        if (latitude.isNaN() || latitude.isInfinite() || longitude.isNaN() || longitude.isInfinite()) return false
+        if (latitude == 0.0 && longitude == 0.0) return false
+        return latitude in -90.0..90.0 && longitude in -180.0..180.0
     }
 
     private fun formatCoordinate(value: Double): String {

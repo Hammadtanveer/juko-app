@@ -25,65 +25,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
-@Serializable
-data class RouteLocationDto(
-    @SerialName("id") val id: String,
-    @SerialName("name") val name: String,
-    @SerialName("order") val order: Int,
-    @SerialName("is_source") val isSource: Boolean = false,
-    @SerialName("is_destination") val isDestination: Boolean = false,
-    @SerialName("estimated_time") val estimatedTime: String = "",
-    @SerialName("price_from_previous") val priceFromPrevious: Int = 0,
-    @SerialName("price_per_seat") val pricePerSeat: Int? = null,
-    @SerialName("latitude") val latitude: Double? = null,
-    @SerialName("longitude") val longitude: Double? = null
-)
-
-@Serializable
-data class PassengerEntryDto(
-    @SerialName("id") val id: String = "",
-    @SerialName("name") val name: String,
-    @SerialName("boarding_stop") val boardingStop: String,
-    @SerialName("seats") val seats: Int,
-    @SerialName("total_fare") val totalFare: Int = 0,
-    @SerialName("phone") val phone: String = "",
-    @SerialName("avatar") val avatar: String? = null,
-    @SerialName("customer_id") val customerId: Int = 0,
-    @SerialName("ride_id") val rideId: Int = 0
-)
-
-@Serializable
-data class RideDto(
-    @SerialName("id") val id: String,
-    @SerialName("driver_id") val driverId: String? = null,
-    @SerialName("origin") val origin: String,
-    @SerialName("destination") val destination: String,
-    @SerialName("intermediate_stops") val intermediateStops: List<String> = emptyList(),
-    @SerialName("date_time") val dateTime: String? = null,
-    @SerialName("departure_date") val departureDate: String = "Today",
-    @SerialName("departure_time") val departureTime: String = "08:00 AM",
-    @SerialName("status") val status: String = "Active",
-    @SerialName("filled_seats") val filledSeats: Int = 0,
-    @SerialName("total_seats") val totalSeats: Int = 4,
-    @SerialName("price_per_seat") val pricePerSeat: Int = 450,
-    @SerialName("vehicle_name") val vehicleName: String = "Car",
-    @SerialName("vehicle_model") val vehicleModel: String? = null,
-    @SerialName("vehicle_plate") val vehiclePlate: String? = null,
-    @SerialName("driver_name") val driverName: String = "Driver",
-    @SerialName("driver_avatar") val driverAvatar: String? = null,
-    @SerialName("driver_rating") val driverRating: Double = 4.8,
-    @SerialName("is_driver_verified") val isDriverVerified: Boolean = true,
-    @SerialName("route_locations") val routeLocations: List<RouteLocationDto> = emptyList(),
-    @SerialName("destination_prices") val destinationPrices: Map<String, Int> = emptyMap(),
-    @SerialName("passengers") val passengersList: List<PassengerEntryDto> = emptyList(),
-    @SerialName("departure_distance_km") val departureDistanceKm: Double = 0.5,
-    @SerialName("arrival_distance_km") val arrivalDistanceKm: Double = 0.5,
-    @SerialName("duration_minutes") val durationMinutes: Int = 120,
-    @SerialName("front_seat_is_available") val frontSeatIsAvailable: Boolean = true,
-    @SerialName("front_seat_price") val frontSeatPrice: Int = 0,
-    @SerialName("auto_accept_booking") val autoAcceptBooking: Boolean = false
-)
-
 /**
  * Lenient deserializer that reads either raw numbers or strings into a String.
  * Prevents schema mismatch crashes if the backend returns numeric values for string fields.
@@ -343,145 +284,6 @@ data class SearchRideItemResponseDto(
         }
 }
 
-
-// Mappings: RouteLocation
-fun RouteLocationDto.toDomain(): RouteLocation = RouteLocation(
-    id = id,
-    name = name,
-    order = order,
-    isSource = isSource,
-    isDestination = isDestination,
-    estimatedTime = estimatedTime,
-    priceFromPrevious = priceFromPrevious,
-    pricePerSeat = pricePerSeat,
-    latitude = latitude,
-    longitude = longitude
-)
-
-fun RouteLocation.toDto(): RouteLocationDto = RouteLocationDto(
-    id = id,
-    name = name,
-    order = order,
-    isSource = isSource,
-    isDestination = isDestination,
-    estimatedTime = estimatedTime,
-    priceFromPrevious = priceFromPrevious,
-    pricePerSeat = pricePerSeat,
-    latitude = latitude,
-    longitude = longitude
-)
-
-// Mappings: PassengerEntry
-fun PassengerEntryDto.toDomain(): PassengerEntry = PassengerEntry(
-    id = id,
-    name = name,
-    boardingStop = boardingStop,
-    seats = seats,
-    totalFare = totalFare,
-    phone = phone,
-    avatar = avatar,
-    customerId = customerId,
-    rideId = rideId
-)
-
-fun PassengerEntry.toDto(): PassengerEntryDto = PassengerEntryDto(
-    id = id,
-    name = name,
-    boardingStop = boardingStop,
-    seats = seats,
-    totalFare = totalFare,
-    phone = phone,
-    avatar = avatar,
-    customerId = customerId,
-    rideId = rideId
-)
-
-// Mappings: RideDto <-> PublishedRideModel
-fun RideDto.toPublishedRideModel(): PublishedRideModel = PublishedRideModel(
-    id = id,
-    origin = origin,
-    destination = destination,
-    intermediateStops = intermediateStops,
-    dateTime = dateTime ?: "$departureDate, $departureTime",
-    departureTime = departureTime,
-    departureDate = departureDate,
-    status = status,
-    filledSeats = filledSeats,
-    totalSeats = totalSeats,
-    pricePerSeat = pricePerSeat,
-    vehicleName = vehicleName,
-    driverName = driverName,
-    driverAvatar = driverAvatar,
-    driverRating = driverRating,
-    routeLocations = routeLocations.map { it.toDomain() },
-    destinationPrices = destinationPrices,
-    passengersList = passengersList.map { it.toDomain() },
-    isDriverVerified = isDriverVerified,
-    departureDistanceKm = departureDistanceKm,
-    arrivalDistanceKm = arrivalDistanceKm,
-    durationMinutes = durationMinutes,
-    frontSeatIsAvailable = frontSeatIsAvailable,
-    frontSeatPrice = frontSeatPrice,
-    autoAcceptBooking = autoAcceptBooking,
-    driverId = driverId?.toIntOrNull() ?: 0
-)
-
-fun PublishedRideModel.toDto(): RideDto = RideDto(
-    id = id,
-    driverId = if (driverId > 0) driverId.toString() else null,
-    origin = origin,
-    destination = destination,
-    intermediateStops = intermediateStops,
-    dateTime = dateTime,
-    departureTime = departureTime,
-    departureDate = departureDate,
-    status = status,
-    filledSeats = filledSeats,
-    totalSeats = totalSeats,
-    pricePerSeat = pricePerSeat,
-    vehicleName = vehicleName,
-    driverName = driverName,
-    driverAvatar = driverAvatar,
-    driverRating = driverRating,
-    routeLocations = routeLocations.map { it.toDto() },
-    destinationPrices = destinationPrices,
-    passengersList = passengersList.map { it.toDto() },
-    isDriverVerified = isDriverVerified,
-    departureDistanceKm = departureDistanceKm,
-    arrivalDistanceKm = arrivalDistanceKm,
-    durationMinutes = durationMinutes,
-    frontSeatIsAvailable = frontSeatIsAvailable,
-    frontSeatPrice = frontSeatPrice,
-    autoAcceptBooking = autoAcceptBooking
-)
-
-// Mappings: RideDto -> SearchRideItem
-fun RideDto.toSearchRideItem(): SearchRideItem = SearchRideItem(
-    id = id,
-    departureTime = departureTime,
-    departureLocation = origin,
-    viaStops = intermediateStops.joinToString(", ").ifBlank { "Direct" },
-    duration = "${durationMinutes / 60}h ${durationMinutes % 60}m",
-    arrivalTime = "Arrival",
-    arrivalLocation = destination,
-    price = pricePerSeat,
-    driverName = driverName,
-    driverRating = driverRating,
-    driverAvatar = driverAvatar,
-    seatsLeft = (totalSeats - filledSeats).coerceAtLeast(0),
-    vehicleName = vehicleName,
-    vehicleModel = vehicleModel ?: vehicleName,
-    vehiclePlate = vehiclePlate ?: "",
-    routeLocations = routeLocations.map { it.toDomain() },
-    isDriverVerified = isDriverVerified,
-    departureDistanceKm = departureDistanceKm,
-    arrivalDistanceKm = arrivalDistanceKm,
-    durationMinutes = durationMinutes,
-    frontSeatIsAvailable = frontSeatIsAvailable,
-    frontSeatPrice = frontSeatPrice,
-    driverId = driverId?.toIntOrNull() ?: 0,
-    destinationPrices = destinationPrices
-)
 
 private val MONTH_NAMES = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
@@ -1070,7 +872,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         frontSeatIsAvailable = resolvedFrontSeatAvailable,
         frontSeatPrice = resolvedFrontSeatPrice,
         autoAcceptBooking = autoAcceptBooking,
-        driverId = parsedDriverId
+        driverId = parsedDriverId,
+        departureYear = try { startTime?.let { Instant.parse(it).toLocalDateTime(TimeZone.currentSystemDefault()).year } } catch (_: Exception) { null }
     )
 }
 

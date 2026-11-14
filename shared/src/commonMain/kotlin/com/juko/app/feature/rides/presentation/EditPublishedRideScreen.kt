@@ -1,4 +1,5 @@
 package com.juko.app.feature.rides.presentation
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,8 +31,13 @@ import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.theme.LocalSpacing
+import com.juko.app.core.util.toUserFriendlyMessage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.DatePeriod
+import kotlinx.datetime.plus
 import kotlinx.datetime.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -48,7 +55,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         val spacing = LocalSpacing.current
         val coroutineScope = rememberCoroutineScope()
         val snackbarHostState = remember { SnackbarHostState() }
-        val primaryBlue = Color(0xFF0052CC)
+        val primaryBlue = JukoPrimary
         val rideRepository = koinInject<RideRepository>()
 
         val publishedList by rideRepository.publishedRides.collectAsState()
@@ -91,6 +98,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         var intermediateStops by remember { mutableStateOf(ride.intermediateStops) }
         var departureDate by remember { mutableStateOf(ride.departureDate) }
         var departureTime by remember { mutableStateOf(ride.departureTime) }
+        var departureYear by remember(rideId, ride.departureYear) { mutableStateOf(ride.departureYear) }
         var totalSeats by remember { mutableStateOf(ride.totalSeats) }
         var pricePerSeat by remember { mutableStateOf(ride.pricePerSeat.toString()) }
         var newStopInput by remember { mutableStateOf("") }
@@ -146,16 +154,19 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         // Route Calculation State
         var estimatedArrival by remember { mutableStateOf("") }
         var approxJourneyTime by remember { mutableStateOf("") }
+        var arrivalDate by remember { mutableStateOf("") }
+        var routeDurationMinutes by remember { mutableStateOf<Int?>(null) }
         val placesService = remember { DefaultPlacesAutocompleteService() }
 
-        fun recalculateSchedule() {
-            coroutineScope.launch {
+        suspend fun recalculateSchedule() {
                 val dummyPickup = intermediateStops.map { PlaceLocation(name = it, isConfirmed = true) }
                 val durationMins = placesService.calculateRouteDurationMinutes(
                     origin = origin,
                     destination = destination,
                     pickupPoints = dummyPickup
                 )
+                currentCoroutineContext().ensureActive()
+                if (durationMins <= 0) return
                 val hours = durationMins / 60
                 val mins = durationMins % 60
                 approxJourneyTime = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
@@ -182,11 +193,23 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                     arrHour24 > 12 -> arrHour24 - 12
                     else -> arrHour24
                 }
+                val partsDate = departureDate.trim().split(" ")
+                val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+                val day = partsDate.firstOrNull()?.toIntOrNull() ?: return
+                val month = months.indexOf(partsDate.getOrNull(1)?.lowercase()) + 1
+                val year = departureYear ?: return
+                val date = try { LocalDate(year, month, day) } catch (_: IllegalArgumentException) { return }
+                val endDate = date.plus(DatePeriod(days = totalMins / (24 * 60)))
+                arrivalDate = "${endDate.dayOfMonth} ${endDate.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
                 estimatedArrival = "${arrHour12.toString().padStart(2, '0')}:${arrMin.toString().padStart(2, '0')} $arrAmPm"
-            }
+                routeDurationMinutes = durationMins
         }
 
-        LaunchedEffect(origin, destination, intermediateStops, departureDate, departureTime) {
+        LaunchedEffect(origin, destination, intermediateStops, departureDate, departureTime, departureYear) {
+            routeDurationMinutes = null
+            estimatedArrival = ""
+            arrivalDate = ""
+            approxJourneyTime = ""
             recalculateSchedule()
         }
 
@@ -213,7 +236,8 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                     TextButton(onClick = {
                         datePickerState.selectedDateMillis?.let { millis ->
                             val instant = kotlinx.datetime.Instant.fromEpochMilliseconds(millis)
-                            val localDate = instant.toLocalDateTime(TimeZone.currentSystemDefault()).date
+                            val localDate = instant.toLocalDateTime(TimeZone.UTC).date
+                            departureYear = localDate.year
                             departureDate = "${localDate.dayOfMonth} ${localDate.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
                         }
                         showDatePicker = false
@@ -348,7 +372,13 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                         label = { Text("Stop / Town Name") },
                         placeholder = { Text("e.g. Chandpur, Noorpur") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            cursorColor = Color.White,
+                            errorCursorColor = Color.White
+                        )
                     )
                 },
                 confirmButton = {
@@ -368,7 +398,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 showAddStopDialog = false
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue)
+                        colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                     ) {
                         Text("Add")
                     }
@@ -409,14 +439,14 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                         }
 
                         Surface(
-                            color = if (ride.status == "Active") Color(0xFFE3FCEF) else Color(0xFFDFE0E0),
+                            color = if (ride.status == "Active") JukoSuccessContainer else JukoSecondaryContainer,
                             shape = RoundedCornerShape(percent = 50)
                         ) {
                             Text(
                                 text = ride.status.uppercase(),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (ride.status == "Active") Color(0xFF006644) else Color(0xFF616363),
+                                color = if (ride.status == "Active") JukoSuccess else JukoOnSecondaryContainer,
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -455,30 +485,32 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 }
                                 if (origin.isBlank() || destination.isBlank()) {
                                     coroutineScope.launch {
-                                        snackbarHostState.showSnackbar("Origin and destination cannot be blank")
+                                        snackbarHostState.showSnackbar("Please select both a departure location and destination")
                                     }
                                     return@JukoButton
                                 }
 
                                 coroutineScope.launch {
                                     try {
-                                        rideRepository.updatePublishedRide(
+                                        val updated = rideRepository.updatePublishedRide(
                                             rideId = ride.id,
                                             origin = origin.trim(),
                                             destination = destination.trim(),
                                             intermediateStops = intermediateStops,
-                                            departureDate = departureDate,
+                                            departureDate = "$departureDate $departureYear",
                                             departureTime = departureTime,
+                                            routeDurationMinutes = routeDurationMinutes,
                                             totalSeats = totalSeats,
                                             pricePerSeat = priceInt,
                                             destinationPrices = destinationPrices
                                         )
-                                        navigator.pop()
+                                        if (updated) navigator.pop() else snackbarHostState.showSnackbar("Unable to update ride. Please check the route and try again.")
                                     } catch (e: Exception) {
-                                        snackbarHostState.showSnackbar(e.message ?: "Failed to update ride")
+                                        snackbarHostState.showSnackbar(e.toUserFriendlyMessage("Unable to update ride. Please try again."))
                                     }
                                 }
                             },
+                            enabled = routeDurationMinutes != null,
                             modifier = Modifier.weight(1.5f).height(50.dp),
                             shape = RoundedCornerShape(12.dp)
                         )
@@ -500,11 +532,11 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = JukoSurfaceContainerLow),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("ROUTE & STOPS", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685), fontWeight = FontWeight.Bold)
+                        Text("ROUTE & STOPS", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant, fontWeight = FontWeight.Bold)
 
                         OutlinedTextField(
                             value = origin,
@@ -512,23 +544,29 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             label = { Text("Departure Origin") },
                             leadingIcon = { Icon(Icons.Outlined.TripOrigin, contentDescription = null, tint = primaryBlue) },
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                cursorColor = Color.White,
+                                errorCursorColor = Color.White
+                            )
                         )
 
                         // Intermediate Stops List
                         if (intermediateStops.isNotEmpty()) {
-                            Text("Intermediate Pickup Stops", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = Color(0xFF737685))
+                            Text("Intermediate Pickup Stops", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = JukoOnSurfaceVariant)
                             intermediateStops.forEachIndexed { index, stopName ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .background(Color(0xFFF8F9FA), RoundedCornerShape(8.dp))
+                                        .background(JukoSurfaceContainer, RoundedCornerShape(8.dp))
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = Color(0xFF0052CC), modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Outlined.LocationOn, contentDescription = null, tint = JukoPrimary, modifier = Modifier.size(18.dp))
                                         Text("${index + 1}. $stopName", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                     }
                                     IconButton(
@@ -544,7 +582,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                         },
                                         modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = Color.Gray, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.Close, contentDescription = "Remove", tint = JukoOnSurfaceVariant, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -564,9 +602,15 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             value = destination,
                             onValueChange = { destination = it },
                             label = { Text("Final Destination") },
-                            leadingIcon = { Icon(Icons.Outlined.Place, contentDescription = null, tint = Color(0xFF006844)) },
+                            leadingIcon = { Icon(Icons.Outlined.Place, contentDescription = null, tint = JukoSuccess) },
                             modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                cursorColor = Color.White,
+                                errorCursorColor = Color.White
+                            )
                         )
                     }
                 }
@@ -575,20 +619,20 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = JukoSurfaceContainerLow),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("SCHEDULE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685), fontWeight = FontWeight.Bold)
+                        Text("SCHEDULE", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant, fontWeight = FontWeight.Bold)
 
                         // DEPARTURE
-                        Text("DEPARTURE", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                        Text("DEPARTURE", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .border(1.dp, Color(0xFFE8EDFF), RoundedCornerShape(8.dp))
+                                    .border(1.dp, JukoBrandTint, RoundedCornerShape(8.dp))
                                     .clickable { showDatePicker = true }
                                     .padding(12.dp)
                             ) {
@@ -601,7 +645,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .border(1.dp, Color(0xFFE8EDFF), RoundedCornerShape(8.dp))
+                                    .border(1.dp, JukoBrandTint, RoundedCornerShape(8.dp))
                                     .clickable { showTimePicker = true }
                                     .padding(12.dp)
                             ) {
@@ -611,7 +655,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             }
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F3FF))
+                        HorizontalDivider(color = JukoSurfaceContainerLow)
 
                         // ESTIMATED ARRIVAL (Auto-calculated on the basis of route)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -620,7 +664,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("ESTIMATED ARRIVAL", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685))
+                                Text("ESTIMATED ARRIVAL", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant)
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = primaryBlue, modifier = Modifier.size(12.dp))
                                     Text("Calculated via Route", style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = primaryBlue)
@@ -628,23 +672,27 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                    Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = Color(0xFF737685), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.CalendarToday, contentDescription = null, tint = JukoOnSurfaceVariant, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(spacing.xs))
-                                    Text(departureDate, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                    Text(arrivalDate.ifBlank { departureDate }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                    Icon(Icons.Outlined.AccessTime, contentDescription = null, tint = Color(0xFF737685), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Outlined.AccessTime, contentDescription = null, tint = JukoOnSurfaceVariant, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(spacing.xs))
                                     Text(estimatedArrival.ifBlank { "--:-- --" }, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
 
-                        Surface(color = Color(0xFFE3FCEF), shape = RoundedCornerShape(8.dp)) {
+                        if (departureYear == null) {
+                            Text("Select a departure date to calculate arrival.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+                        }
+
+                        Surface(color = JukoSuccessContainer, shape = RoundedCornerShape(8.dp)) {
                             Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.Timer, contentDescription = null, tint = Color(0xFF006644), modifier = Modifier.size(16.dp))
+                                Icon(Icons.Outlined.Timer, contentDescription = null, tint = JukoSuccess, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Approx. journey time: ${approxJourneyTime.ifBlank { "calculating..." }}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF006644), fontWeight = FontWeight.Bold)
+                                Text("Approx. journey time: ${approxJourneyTime.ifBlank { "calculating..." }}", style = MaterialTheme.typography.labelSmall, color = JukoSuccess, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -654,11 +702,11 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    colors = CardDefaults.cardColors(containerColor = JukoSurfaceContainerLow),
                     elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("SEATS & PRICING", style = MaterialTheme.typography.labelSmall, color = Color(0xFF737685), fontWeight = FontWeight.Bold)
+                        Text("SEATS & PRICING", style = MaterialTheme.typography.labelSmall, color = JukoOnSurfaceVariant, fontWeight = FontWeight.Bold)
 
                         // Seats Stepper
                         Row(
@@ -668,26 +716,26 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                         ) {
                             Column {
                                 Text("Passenger Seats Offered", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text("Available for passengers", style = MaterialTheme.typography.bodySmall, color = Color(0xFF737685))
+                                Text("Available for passengers", style = MaterialTheme.typography.bodySmall, color = JukoOnSurfaceVariant)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 IconButton(
                                     onClick = { if (totalSeats > 1) totalSeats-- },
-                                    modifier = Modifier.size(36.dp).background(Color(0xFFF4F5F7), CircleShape)
+                                    modifier = Modifier.size(36.dp).background(JukoSurfaceContainerHigh, CircleShape)
                                 ) {
-                                    Icon(Icons.Outlined.Remove, contentDescription = "Decrease", tint = if (totalSeats > 1) Color.Black else Color.Gray)
+                                    Icon(Icons.Outlined.Remove, contentDescription = "Decrease", tint = if (totalSeats > 1) MaterialTheme.colorScheme.onSurface else JukoOutlineVariant)
                                 }
                                 Text("$totalSeats", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 IconButton(
                                     onClick = { if (totalSeats < 6) totalSeats++ },
-                                    modifier = Modifier.size(36.dp).background(Color(0xFFF4F5F7), CircleShape)
+                                    modifier = Modifier.size(36.dp).background(JukoSurfaceContainerHigh, CircleShape)
                                 ) {
-                                    Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = if (totalSeats < 6) Color.Black else Color.Gray)
+                                    Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = if (totalSeats < 6) MaterialTheme.colorScheme.onSurface else JukoOutlineVariant)
                                 }
                             }
                         }
 
-                        HorizontalDivider(color = Color(0xFFF1F3FF))
+                        HorizontalDivider(color = JukoSurfaceContainerLow)
 
                         // Full Fare per Seat (Base: Origin to Destination)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -702,33 +750,40 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                     }
                                 },
                                 label = { Text("Price per Seat (Full Fare: $origin → $destination)") },
-                                prefix = { Text("₹ ", fontWeight = FontWeight.Bold, color = primaryBlue) },
+                                prefix = { Text("₹ ", fontWeight = FontWeight.Bold, color = Color.White) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    cursorColor = Color.White,
+                                    errorCursorColor = Color.White
+                                )
                             )
                             Text(
                                 "Base fare from origin to final destination",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                color = Color(0xFF737685)
+                                color = JukoOnSurfaceVariant
                             )
                         }
 
                         // Dynamic Pickup Points Pricing Section
                         if (intermediateStops.isNotEmpty()) {
-                            HorizontalDivider(color = Color(0xFFF1F3FF))
+                            HorizontalDivider(color = JukoSurfaceContainerLow)
 
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     "PICKUP POINT FARES (TO $destination)",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF737685),
+                                    color = JukoOnSurfaceVariant,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     "Dynamically calculated based on route distance. You can adjust each stop's price individually:",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                    color = Color(0xFF8C8E99)
+                                    color = JukoOnSurfaceVariant
                                 )
 
                                 intermediateStops.forEach { stopName ->
@@ -736,8 +791,8 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFFF8F9FD),
-                                        border = BorderStroke(1.dp, Color(0xFFE8EDFF))
+                                        color = JukoSurfaceContainer,
+                                        border = BorderStroke(1.dp, JukoBrandTint)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -748,11 +803,11 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(stopName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = Color(0xFF737685))
+                                                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(12.dp), tint = JukoOnSurfaceVariant)
                                                     Spacer(modifier = Modifier.width(4.dp))
-                                                    Text(destination, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5D5F5F))
+                                                    Text(destination, style = MaterialTheme.typography.bodyMedium, color = JukoSecondary)
                                                 }
-                                                Text("Pickup to final destination", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = Color(0xFF737685))
+                                                Text("Pickup to final destination", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = JukoOnSurfaceVariant)
                                             }
 
                                             Row(
@@ -768,16 +823,16 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                     },
                                                     modifier = Modifier
                                                         .size(28.dp)
-                                                        .background(Color.White, CircleShape)
-                                                        .border(1.dp, Color(0xFFC3C6D6), CircleShape)
+                                                        .background(JukoSurfaceContainerHigh, CircleShape)
+                                                        .border(1.dp, JukoOutlineVariant, CircleShape)
                                                 ) {
                                                     Icon(Icons.Outlined.Remove, contentDescription = "Decrease", modifier = Modifier.size(14.dp))
                                                 }
 
                                                 Surface(
-                                                    color = Color.White,
+                                                    color = JukoSurface,
                                                     shape = RoundedCornerShape(6.dp),
-                                                    border = BorderStroke(1.dp, Color(0xFFD0D7F5)),
+                                                    border = BorderStroke(1.dp, JukoOutlineVariant),
                                                     modifier = Modifier.width(68.dp).height(32.dp)
                                                 ) {
                                                     Row(
@@ -785,7 +840,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                         horizontalArrangement = Arrangement.Center,
                                                         modifier = Modifier.padding(horizontal = 4.dp)
                                                     ) {
-                                                        Text("₹", fontWeight = FontWeight.Bold, color = primaryBlue, fontSize = 13.sp)
+                                                        Text("₹", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
                                                         Spacer(modifier = Modifier.width(2.dp))
                                                         BasicTextField(
                                                             value = stopPrice.toString(),
@@ -795,11 +850,12 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                                 updated[stopName] = num
                                                                 destinationPrices = updated
                                                             },
+                                                            cursorBrush = SolidColor(Color.White),
                                                             keyboardOptions = KeyboardOptions(
                                                                 keyboardType = KeyboardType.Number,
                                                                 imeAction = ImeAction.Done
                                                             ),
-                                                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                                            textStyle = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, color = Color.White),
                                                             singleLine = true
                                                         )
                                                     }
@@ -816,7 +872,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                                         .size(28.dp)
                                                         .background(primaryBlue, CircleShape)
                                                 ) {
-                                                    Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = Color.White, modifier = Modifier.size(14.dp))
+                                                    Icon(Icons.Outlined.Add, contentDescription = "Increase", tint = JukoOnPrimary, modifier = Modifier.size(14.dp))
                                                 }
                                             }
                                         }
@@ -827,7 +883,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
 
                         // Vehicle Info
                         Row(
-                            modifier = Modifier.fillMaxWidth().background(Color(0xFFF8F9FA), RoundedCornerShape(8.dp)).padding(12.dp),
+                            modifier = Modifier.fillMaxWidth().background(JukoSurfaceContainer, RoundedCornerShape(8.dp)).padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {

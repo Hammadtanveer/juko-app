@@ -1,4 +1,5 @@
 package com.juko.app.feature.main
+import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -66,7 +67,7 @@ class MainContainerScreen : Screen {
                     val getProfileUseCase = org.koin.compose.koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
                     LaunchedEffect(isLoggedIn) {
                         if (isLoggedIn) {
-                            getProfileUseCase()
+                            getProfileUseCase(forceRefresh = true)
                         } else {
                             if (rootNavigator.canPop) {
                                 rootNavigator.popUntilRoot()
@@ -122,13 +123,13 @@ class MainContainerScreen : Screen {
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(Color(0xFFE8EDFF)),
+                                .background(JukoBrandTint),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 androidx.compose.material.icons.Icons.Default.Lock,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = JukoOnPrimary
                             )
                         }
                     },
@@ -177,7 +178,7 @@ class MainContainerScreen : Screen {
                 Dialog(onDismissRequest = {}) {
                     Surface(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                        color = Color.White,
+                        color = JukoSurface,
                         shadowElevation = 8.dp
                     ) {
                         Row(
@@ -214,21 +215,24 @@ private fun JukoBottomNavigation(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .height(72.dp)
             .drawBehind {
                 drawLine(
-                    color = Color(0xFFC3C6D6),
+                    color = JukoOutlineVariant,
                     start = Offset(0f, 0f),
                     end = Offset(size.width, 0f),
                     strokeWidth = 1.dp.toPx()
                 )
             },
-        color = Color.White,
-        shadowElevation = 8.dp
+        color = JukoSurfaceContainerLow,
+        shadowElevation = 0.dp
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.SpaceAround
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(64.dp),
+            horizontalArrangement = Arrangement.SpaceAround,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             TabNavigationItem(SearchTab, isLoggedIn, onRequireAuth)
             TabNavigationItem(PublishTab, isLoggedIn, onRequireAuth, onCustomClick = onPublishClick)
@@ -251,7 +255,7 @@ private fun RowScope.TabNavigationItem(
     val tabTitle = tab.options.title
     
     val activeColor = MaterialTheme.colorScheme.primary
-    val inactiveColor = Color(0xFF5D5F5F)
+    val inactiveColor = JukoSecondary
 
     NavigationBarItem(
         selected = selected,
