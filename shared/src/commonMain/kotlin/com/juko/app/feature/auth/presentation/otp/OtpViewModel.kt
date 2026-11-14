@@ -172,7 +172,7 @@ class OtpViewModel(
                     val friendly = if (isNoActiveOtp) {
                         "Your verification code has expired. Please request a new one."
                     } else {
-                        error.toUserFriendlyMessage("Verification failed. Please check the code and try again.")
+                        error.toUserFriendlyMessage("The code you entered is incorrect or has expired. Please try again.")
                     }
                     _state.update {
                         it.copy(

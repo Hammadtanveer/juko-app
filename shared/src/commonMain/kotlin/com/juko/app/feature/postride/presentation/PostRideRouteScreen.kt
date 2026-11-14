@@ -68,7 +68,7 @@ class PostRideRouteScreen : Screen {
                         snackbarHostState.showSnackbar(effect.message)
                     }
                     is PostRideSideEffect.ShowError -> {
-                        snackbarHostState.showSnackbar(sanitizeErrorMessage(effect.message, "Unable to publish ride. Please try again."))
+                        snackbarHostState.showSnackbar(sanitizeErrorMessage(effect.message, "We couldn't publish your ride. Please try again."))
                     }
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         viewModel.onEvent(PostRideEvent.ResetForm)
@@ -439,7 +439,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Cannot select past time for today",
+                                    text = "Please select a future departure time.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.SemiBold

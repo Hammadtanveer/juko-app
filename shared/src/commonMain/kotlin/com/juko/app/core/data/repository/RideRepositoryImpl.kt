@@ -179,13 +179,13 @@ class RideRepositoryImpl(
         // 1. Resolve coordinates for Origin
         val originCoords = resolvePlaceCoordinates(origin, originLocation)
             ?: throw IllegalArgumentException(
-                "Unable to resolve valid geographic coordinates for departure location: '$origin'. Please select a valid location."
+                "We couldn't find this departure location. Please select it again. (Unable to resolve valid geographic coordinates for departure location: '$origin'. Please select a valid location.)"
             )
 
         // 2. Resolve coordinates for Destination
         val destCoords = resolvePlaceCoordinates(destination, destinationLocation)
             ?: throw IllegalArgumentException(
-                "Unable to resolve valid geographic coordinates for destination: '$destination'. Please select a valid location."
+                "We couldn't find this destination. Please select it again. (Unable to resolve valid geographic coordinates for destination: '$destination'. Please select a valid location.)"
             )
 
         // 3. Resolve intermediate stops
@@ -194,7 +194,7 @@ class RideRepositoryImpl(
             val loc = pickupLocations.getOrNull(index)
             val stopCoords = resolvePlaceCoordinates(stopName, loc)
                 ?: throw IllegalArgumentException(
-                    "Unable to resolve valid geographic coordinates for intermediate stop: '$stopName'. Please select a valid location."
+                    "We couldn't find this stop. Please select it again. (Unable to resolve valid geographic coordinates for intermediate stop: '$stopName'. Please select a valid location.)"
                 )
             val stopPickupTime = parseToIsoDateTime(departureDate, departureTime, fallbackHourOffset = (index + 1))
             val stopPrice = destinationPrices[stopName] ?: pricePerSeat
@@ -543,7 +543,7 @@ class RideRepositoryImpl(
             destinationLoc = PlaceLocation(name = safeDestination, latitude = dLat, longitude = dLng),
             pickupPoints = (intermediateStops ?: emptyList()).map { PlaceLocation(name = it) }
         )
-        require(duration > 0) { "Unable to calculate arrival time. Please try again." }
+        require(duration > 0) { "We couldn't calculate the arrival time. Please try again." }
         val startIso = startInstant.toString()
         val endIso = (startInstant + duration.minutes).toString()
 

@@ -16,20 +16,20 @@ sealed class NetworkResult<out T> {
         ) : Error()
 
         data class Connectivity(
-            val message: String = "Unable to connect to server. Please check your internet connection."
+            val message: String = "We couldn't connect. Please check your internet connection and try again."
         ) : Error()
 
         data class Serialization(
-            val message: String = "Failed to parse response from server.",
+            val message: String = "Something went wrong. Please try again.",
             val cause: Throwable? = null
         ) : Error()
 
         data class Timeout(
-            val message: String = "The request timed out. Please try again."
+            val message: String = "Connection timed out. Please check your internet connection and try again."
         ) : Error()
 
         data class Unknown(
-            val message: String = "An unexpected error occurred.",
+            val message: String = "Something went wrong. Please try again.",
             val cause: Throwable? = null
         ) : Error()
     }

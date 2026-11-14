@@ -959,7 +959,7 @@ data class ProfileScreen(
                                                     vehicles = vehicles.map { if (it.id == updatedVehicle.id) updatedVehicle else it }
                                                     DriverProfileManager.vehicles = vehicles
                                                     coroutineScope.launch {
-                                                        snackbarHostState.showSnackbar("Updated ${updatedVehicle.model}")
+                                                        snackbarHostState.showSnackbar("Vehicle updated successfully.")
                                                     }
                                                 }
                                             )
@@ -1036,7 +1036,7 @@ data class ProfileScreen(
 
                                 if (userResult.isFailure) {
                                     isSavingProfile = false
-                                    val msg = userResult.exceptionOrNull()?.message ?: "Failed to update profile. Please try again."
+                                    val msg = userResult.exceptionOrNull()?.message ?: "We couldn't update your profile. Please try again."
                                     snackbarHostState.showSnackbar(msg)
                                     return@launch
                                 }
@@ -1117,8 +1117,8 @@ data class ProfileScreen(
                                             snackbarHostState.showSnackbar("Profile and driver details saved successfully.")
                                         }
                                     }.onFailure { error ->
-                                        val msg = error.toUserFriendlyMessage("driving licence details could not be saved. Please check the photos and try again.")
-                                        snackbarHostState.showSnackbar("Profile updated, but $msg")
+                                        val msg = error.toUserFriendlyMessage("We couldn't save your driving licence details. Please check your photos and try again.")
+                                        snackbarHostState.showSnackbar("Your profile was updated, but some details couldn't be saved.")
                                     }
                                 } else {
                                     isSavingProfile = false

@@ -120,7 +120,7 @@ class AuthRepositoryImpl(
             throw e
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Login exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to connect to authentication server. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't connect. Please check your internet connection and try again.")))
         }
     }
 
@@ -207,7 +207,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Signup exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to connect to registration server. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't connect. Please check your internet connection and try again.")))
         }
     }
 
@@ -461,9 +461,9 @@ class AuthRepositoryImpl(
                     return detail.content
                 }
             }
-            "Request failed with status ${status.value}"
+            "Something went wrong. Please try again."
         } catch (_: Exception) {
-            "Request failed with status ${status.value}"
+            "Something went wrong. Please try again."
         }
     }
 }

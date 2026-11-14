@@ -318,11 +318,11 @@ data class ChatScreen(
                                             messages = messages.map { if (it.id == tempId) remoteMsg else it }.distinctBy { it.id }
                                         }.onFailure { err ->
                                             JukoLogger.e("ChatDebug", "sendMessage failed: ${err.message}")
-                                            // Keep the message with "Failed - tap to retry" state instead of removing silently
+                                            // Keep the message with "Not sent · Tap to retry" state instead of removing silently
                                             messages = messages.map {
-                                                if (it.id == tempId) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                                if (it.id == tempId) it.copy(timestamp = "Not sent · Tap to retry", isFailed = true) else it
                                             }
-                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message failed to send. Please check your connection and tap to retry."))
+                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message not sent. Check your connection and try again."))
                                         }
                                     }
                                 }
@@ -406,9 +406,9 @@ data class ChatScreen(
                                         }.onFailure { err ->
                                             JukoLogger.e("ChatDebug", "Retry failed: ${err.message}")
                                             messages = messages.map {
-                                                if (it.id == message.id) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                                if (it.id == message.id) it.copy(timestamp = "Not sent · Tap to retry", isFailed = true) else it
                                             }
-                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message failed to send. Please check your connection and tap to retry."))
+                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message not sent. Check your connection and try again."))
                                         }
                                     }
                                 }

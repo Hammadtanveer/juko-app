@@ -329,7 +329,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Cannot select past time for today",
+                                        text = "Please select a future departure time.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.SemiBold

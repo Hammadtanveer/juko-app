@@ -162,7 +162,7 @@ class ProfileRepositoryImpl(
                     cachedProfile = userData
                     Result.success(userData)
                 } else {
-                    Result.failure(Exception("Failed to parse user profile"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -288,7 +288,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(updatedData)
                 } else {
-                    Result.failure(Exception("Failed to parse updated profile data"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -410,7 +410,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(driverData)
                 } else {
-                    Result.failure(Exception("Failed to parse driver details response"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -533,7 +533,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(driverData)
                 } else {
-                    Result.failure(Exception("Failed to parse updated driver details response"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -650,7 +650,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(vehicleData)
                 } else {
-                    Result.failure(Exception("Failed to parse vehicle details response"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -806,7 +806,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(vehicleData)
                 } else {
-                    Result.failure(Exception("Failed to parse updated vehicle details response"))
+                    Result.failure(Exception("We couldn't update your vehicle. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -928,9 +928,9 @@ class ProfileRepositoryImpl(
                     return message.content
                 }
             }
-            "Request failed with status $status"
+            "Something went wrong. Please try again."
         } catch (_: Exception) {
-            "Request failed with status $status"
+            "Something went wrong. Please try again."
         }
     }
 }

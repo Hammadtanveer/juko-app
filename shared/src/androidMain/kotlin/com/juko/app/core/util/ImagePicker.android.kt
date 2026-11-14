@@ -144,6 +144,6 @@ private suspend fun validateAndProcessImage(context: Context, uri: Uri): ImageVa
         )
     } catch (e: Exception) {
         JukoLogger.e("ImagePicker", "Image processing error: ${e.message}")
-        ImageValidationResult(error = "Failed to process image: ${e.message}")
+        ImageValidationResult(error = "We couldn't process this image. Please try another one.")
     }
 }

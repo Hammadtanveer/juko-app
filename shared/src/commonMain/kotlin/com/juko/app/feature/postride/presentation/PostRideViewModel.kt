@@ -459,10 +459,10 @@ class PostRideViewModel(
                 )
 
                 _state.update { it.copy(isLoading = false) }
-                _effect.send(PostRideSideEffect.ShowToast("Ride published successfully!"))
+                _effect.send(PostRideSideEffect.ShowToast("Your ride has been published successfully."))
                 _effect.send(PostRideSideEffect.NavigateToPublishedDetail(publishedRide.id))
             } catch (e: Exception) {
-                val friendly = e.toUserFriendlyMessage("Unable to publish ride. Please try again.")
+                val friendly = e.toUserFriendlyMessage("We couldn't publish your ride. Please try again.")
                 _state.update { it.copy(isLoading = false, error = friendly) }
                 _effect.send(PostRideSideEffect.ShowError(friendly))
             }

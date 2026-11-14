@@ -267,13 +267,13 @@ data class RideDetailsScreen(
                                         }
                                         showBookingSuccessDialog = true
                                     }.onFailure { error ->
-                                        val rawMsg = error.message ?: "Booking failed"
+                                        val rawMsg = error.message ?: "We couldn't complete your booking. Please try again."
                                         val displayMsg = when {
                                             rawMsg.contains("front", ignoreCase = true) && rawMsg.contains("available", ignoreCase = true) ->
                                                 "The front seat is no longer available. Please deselect front seat and try again."
                                             rawMsg.contains("seat", ignoreCase = true) && (rawMsg.contains("cannot be booked", ignoreCase = true) || rawMsg.contains("not available", ignoreCase = true)) ->
                                                 "These seats are no longer available. Please select fewer seats or choose another ride."
-                                            else -> error.toUserFriendlyMessage("Unable to complete booking. Please try again.")
+                                            else -> error.toUserFriendlyMessage("We couldn't complete your booking. Please try again.")
                                         }
                                         snackbarHostState.showSnackbar(displayMsg)
                                     }

@@ -558,7 +558,7 @@ class BookingRepositoryImpl(
 
         if (safePickupLat == null || safePickupLng == null) {
 
-            return Result.failure(IllegalArgumentException("Unable to resolve valid geographic coordinates for pickup location: $finalSource"))
+            return Result.failure(IllegalArgumentException("We couldn't find your pickup location. Please select it again. (Unable to resolve valid geographic coordinates for pickup location: $finalSource)"))
 
         }
 
@@ -590,7 +590,7 @@ class BookingRepositoryImpl(
 
         if (safeDestLat == null || safeDestLng == null) {
 
-            return Result.failure(IllegalArgumentException("Unable to resolve valid geographic coordinates for destination location: $finalDestination"))
+            return Result.failure(IllegalArgumentException("We couldn't find your destination. Please select it again. (Unable to resolve valid geographic coordinates for destination location: $finalDestination)"))
 
         }
 

@@ -32,6 +32,7 @@ import com.juko.app.feature.profile.domain.repository.ProfileRepository
 import com.juko.app.feature.profile.domain.usecase.DeleteAccountUseCase
 import com.juko.app.feature.profile.presentation.ProfileRole
 import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
+import com.juko.app.core.util.toUserFriendlyMessage
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -427,7 +428,7 @@ fun MainDrawerContent(
                                 profileRepository.clearCache()
                                 com.juko.app.core.data.AuthStateManager.clearSessionAsync()
                             }.onFailure { err ->
-                                closeAccountError = err.message ?: "Failed to delete account. Please try again."
+                                closeAccountError = err.toUserFriendlyMessage("We couldn't delete your account. Please try again.")
                             }
                         }
                     },

@@ -154,7 +154,7 @@ class ForgotPasswordScreen(
                 result.onSuccess {
                     navigator.push(ResetPasswordScreen(email = trimmedEmail))
                 }.onFailure { error ->
-                    errorMessage = error.toUserFriendlyMessage("Verification failed. Please check the code and try again.")
+                    errorMessage = error.toUserFriendlyMessage("The code you entered is incorrect or has expired. Please try again.")
                 }
             }
         }
