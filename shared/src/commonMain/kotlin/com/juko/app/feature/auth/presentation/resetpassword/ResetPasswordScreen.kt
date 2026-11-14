@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.domain.usecase.ResetPasswordUseCase
@@ -144,6 +145,7 @@ class ResetPasswordScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(horizontal = spacing.edgeMargin)
                     .statusBarsPadding()
@@ -248,7 +250,7 @@ class ResetPasswordScreen(
                             ),
                             singleLine = true,
                             shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,
@@ -290,7 +292,7 @@ class ResetPasswordScreen(
                             keyboardActions = KeyboardActions(onDone = { performReset() }),
                             singleLine = true,
                             shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
                                 unfocusedTextColor = Color.White,

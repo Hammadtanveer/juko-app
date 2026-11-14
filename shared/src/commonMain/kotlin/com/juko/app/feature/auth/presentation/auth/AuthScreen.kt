@@ -41,6 +41,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoSegmentedControl
 import com.juko.app.core.presentation.components.JukoTextField
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.feature.auth.presentation.login.LoginEvent
 import com.juko.app.feature.auth.presentation.login.LoginSideEffect
 import com.juko.app.feature.auth.presentation.login.LoginState
@@ -201,6 +202,7 @@ private fun AuthContent(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(horizontal = spacing.edgeMargin, vertical = spacing.md),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -339,7 +341,7 @@ private fun LoginForm(
                 OutlinedTextField(
                     value = state.password,
                     onValueChange = { if (it.length <= 16) onEvent(LoginEvent.PasswordChanged(it)) },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = Modifier.fillMaxWidth().height(56.dp).bringIntoViewOnFocus(),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
@@ -572,7 +574,7 @@ private fun SignupForm(
                                 onEvent(SignupEvent.PhoneChanged(digitsOnly))
                             }
                         },
-                        modifier = Modifier.weight(1f).height(56.dp),
+                        modifier = Modifier.weight(1f).height(56.dp).bringIntoViewOnFocus(),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Phone,

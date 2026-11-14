@@ -40,6 +40,7 @@ import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.network.dto.toDomain
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoTextField
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.util.ProfileImageData
 import com.juko.app.core.util.rememberPhotoPickerLauncher
 import com.juko.app.core.util.sanitizeErrorMessage
@@ -439,7 +440,8 @@ data class ProfileScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .imePadding(),
                 contentPadding = PaddingValues(
                     start = spacing.edgeMargin,
                     end = spacing.edgeMargin,
@@ -707,7 +709,7 @@ data class ProfileScreen(
                                         phoneError = if (digits.isNotEmpty() && digits.length < 10) "Phone number must be exactly 10 digits" else null
                                     },
                                     isError = phoneError != null,
-                                    modifier = Modifier.weight(1f).height(56.dp),
+                                    modifier = Modifier.weight(1f).height(56.dp).bringIntoViewOnFocus(),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
                                         keyboardType = KeyboardType.Phone,

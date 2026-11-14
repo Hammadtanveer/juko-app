@@ -33,6 +33,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
 import com.juko.app.core.presentation.components.JukoGhostButton
+import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.presentation.components.LocationAutocompleteRow
 import com.juko.app.core.util.sanitizeErrorMessage
 import com.juko.app.feature.profile.presentation.components.ProfileIncompleteDialog
@@ -133,6 +134,7 @@ class PostRideRouteScreen : Screen {
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
                     .verticalScroll(scrollState)
                     .padding(spacing.md),
                 verticalArrangement = Arrangement.spacedBy(spacing.lg)
@@ -737,7 +739,7 @@ private fun DestinationPriceCard(
                                 color = Color.White
                             ),
                             singleLine = true,
-                            modifier = Modifier.width(IntrinsicSize.Min)
+                            modifier = Modifier.width(IntrinsicSize.Min).bringIntoViewOnFocus()
                         )
                     }
                 }
