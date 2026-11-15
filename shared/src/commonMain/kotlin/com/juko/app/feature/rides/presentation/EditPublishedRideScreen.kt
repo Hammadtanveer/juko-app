@@ -505,9 +505,9 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                             pricePerSeat = priceInt,
                                             destinationPrices = destinationPrices
                                         )
-                                        if (updated) navigator.pop() else snackbarHostState.showSnackbar("Unable to update ride. Please check the route and try again.")
+                                        if (updated) navigator.pop() else snackbarHostState.showSnackbar("We couldn't update your ride. Please check the route and try again.")
                                     } catch (e: Exception) {
-                                        snackbarHostState.showSnackbar(e.toUserFriendlyMessage("Unable to update ride. Please try again."))
+                                        snackbarHostState.showSnackbar(e.toUserFriendlyMessage("We couldn't update your ride. Please try again."))
                                     }
                                 }
                             },

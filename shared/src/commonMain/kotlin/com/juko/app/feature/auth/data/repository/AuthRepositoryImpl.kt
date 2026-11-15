@@ -286,7 +286,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Verify OTP exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to verify the code. Please try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("The code you entered is incorrect or has expired. Please try again.")))
         }
     }
 
@@ -319,7 +319,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Resend OTP exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to resend verification code. Please try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't resend the verification code. Please try again.")))
         }
     }
 
@@ -348,7 +348,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Forgot password exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to send reset code. Please try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't send the reset code. Please try again.")))
         }
     }
 
@@ -381,7 +381,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Reset password exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to reset password. Please try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't reset your password. Please try again.")))
         }
     }
 
@@ -420,7 +420,7 @@ class AuthRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("AuthAPI", "Change password exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to change password. Please try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your password. Please try again.")))
         }
     }
 

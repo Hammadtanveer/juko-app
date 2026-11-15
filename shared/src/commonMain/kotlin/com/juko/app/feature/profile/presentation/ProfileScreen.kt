@@ -142,7 +142,7 @@ data class ProfileScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -158,7 +158,7 @@ data class ProfileScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -180,7 +180,7 @@ data class ProfileScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -890,7 +890,7 @@ data class ProfileScreen(
                                                 vehicles = listOf(newVehicle)
                                                 DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Vehicle '${newVehicle.model}' added successfully.")
+                                                    snackbarHostState.showSnackbar("Vehicle added successfully.")
                                                 }
                                             }
                                         )
@@ -920,7 +920,7 @@ data class ProfileScreen(
                                                 vehicles = listOf(newVehicle)
                                                 DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Vehicle '${newVehicle.model}' added successfully.")
+                                                    snackbarHostState.showSnackbar("Vehicle added successfully.")
                                                 }
                                             }
                                         )
@@ -1287,7 +1287,7 @@ data class ProfileScreen(
                                 }.onFailure { error ->
                                     showDeleteAccountDialog = false
                                     snackbarHostState.showSnackbar(
-                                        error.toUserFriendlyMessage("Unable to delete account. Please try again.")
+                                        error.toUserFriendlyMessage("We couldn't delete your account. Please try again.")
                                     )
                                 }
                             }
@@ -1354,9 +1354,9 @@ data class ProfileScreen(
                                     result.onSuccess {
                                         vehicles = vehicles.filter { it.id != toDelete.id }
                                         DriverProfileManager.vehicles = vehicles
-                                        snackbarHostState.showSnackbar("Vehicle deleted successfully")
+                                        snackbarHostState.showSnackbar("Vehicle deleted successfully.")
                                     }.onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Unable to delete vehicle. Please try again."))
+                                        snackbarHostState.showSnackbar(err.toUserFriendlyMessage("We couldn't delete this vehicle. Please try again."))
                                     }
                                 }
                             } else {

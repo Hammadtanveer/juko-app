@@ -101,12 +101,12 @@ private suspend fun validateAndProcessImage(context: Context, uri: Uri): ImageVa
         }
 
         val inputStream = contentResolver.openInputStream(uri)
-            ?: return@withContext ImageValidationResult(error = "Unable to read selected image.")
+            ?: return@withContext ImageValidationResult(error = "We couldn't read this image. Please select another one.")
         val originalBitmap = BitmapFactory.decodeStream(inputStream)
         inputStream.close()
 
         if (originalBitmap == null) {
-            return@withContext ImageValidationResult(error = "Invalid or corrupted image file.")
+            return@withContext ImageValidationResult(error = "We couldn't process this image. Please try another one.")
         }
 
         // Downscale image to max 512px dimension for optimal profile upload size

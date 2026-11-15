@@ -84,7 +84,7 @@ data class ChatScreen(
 
         LaunchedEffect(hasValidTarget) {
             if (!hasValidTarget) snackbarHostState.showSnackbar(
-                "Unable to load conversation. Please return to your Inbox and try again."
+                "We couldn't load this conversation. Please try again."
             )
         }
 
@@ -292,7 +292,7 @@ data class ChatScreen(
                                     val textToSend = messageText.trim()
                                     if (!hasValidTarget) {
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Unable to send message. Please return to your ride and try again.")
+                                            snackbarHostState.showSnackbar("We couldn't send your message. Please try again.")
                                         }
                                         return@IconButton
                                     }

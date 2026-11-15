@@ -114,7 +114,7 @@ class ResetPasswordScreen(
                     delay(1200)
                     navigateToLogin()
                 }.onFailure { error ->
-                    errorMessage = error.toUserFriendlyMessage("Unable to reset password. Please try again.")
+                    errorMessage = error.toUserFriendlyMessage("We couldn't reset your password. Please try again.")
                 }
             }
         }

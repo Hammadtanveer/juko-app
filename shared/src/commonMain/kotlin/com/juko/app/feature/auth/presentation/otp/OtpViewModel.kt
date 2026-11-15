@@ -115,7 +115,7 @@ class OtpViewModel(
                     startResendTimer()
                 }
                 .onFailure { error ->
-                    val friendly = error.toUserFriendlyMessage("Unable to send verification code. Please try again.")
+                    val friendly = error.toUserFriendlyMessage("We couldn't send the verification code. Please try again.")
                     _state.update {
                         it.copy(
                             isSendingOtp = false,

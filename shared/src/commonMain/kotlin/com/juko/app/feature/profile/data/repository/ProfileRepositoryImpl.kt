@@ -170,7 +170,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Profile exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to retrieve profile. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't load your profile. Please check your connection and try again.")))
         }
     }
 
@@ -296,7 +296,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update profile exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update profile. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your profile. Please check your connection and try again.")))
         }
     }
 
@@ -418,7 +418,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Create driver details exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to save driver details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't save your driver details. Please check your connection and try again.")))
         }
     }
 
@@ -541,7 +541,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update driver details exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update driver details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your driver details. Please check your connection and try again.")))
         }
     }
 
@@ -658,7 +658,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Create driver vehicle exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to save vehicle details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't save your vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -696,7 +696,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Retrieve vehicle exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to retrieve vehicle details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't load your vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -814,7 +814,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update driver vehicle exception: ${e.message}")
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update vehicle details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your vehicle. Please check your connection and try again.")))
         }
     }
 
@@ -856,7 +856,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Delete driver vehicle exception: ${e.message}")
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to delete vehicle. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't delete this vehicle. Please try again.")))
         }
     }
 
@@ -889,7 +889,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Delete account exception: ${e.message}")
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to delete account. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't delete your account. Please try again.")))
         }
     }
 

@@ -626,10 +626,10 @@ data class BookedRideDetailScreen(
                                 isCancelling = false
                                 if (success) {
                                     showCancelDialog = false
-                                    snackbarHostState.showSnackbar("Booking cancelled successfully")
+                                    snackbarHostState.showSnackbar("Booking cancelled successfully.")
                                     navigator.pop()
                                 } else {
-                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
+                                    snackbarHostState.showSnackbar("We couldn't cancel your booking. Please try again.")
                                 }
                             }
                         },

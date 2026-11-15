@@ -74,7 +74,7 @@ class LoginViewModel(
                     }
                 }
                 .onFailure { error ->
-                    val friendlyMsg = error.toUserFriendlyMessage("Unable to log in. Please check your credentials and try again.")
+                    val friendlyMsg = error.toUserFriendlyMessage("We couldn't log you in. Please check your credentials and try again.")
                     _state.update { 
                         it.copy(
                             isLoading = false, 

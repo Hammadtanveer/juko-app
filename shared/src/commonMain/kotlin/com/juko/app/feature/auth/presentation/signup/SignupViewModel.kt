@@ -123,7 +123,7 @@ class SignupViewModel(
                 _state.update { it.copy(isLoading = false) }
                 _effect.send(SignupSideEffect.NavigateToOtp(email = email))
             }.onFailure { error ->
-                val friendlyMsg = error.toUserFriendlyMessage("Unable to sign up. Please try again.")
+                val friendlyMsg = error.toUserFriendlyMessage("We couldn't create your account. Please try again.")
                 _state.update { 
                     it.copy(
                         isLoading = false, 

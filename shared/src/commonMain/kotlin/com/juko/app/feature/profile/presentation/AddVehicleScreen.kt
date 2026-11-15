@@ -143,7 +143,7 @@ data class AddVehicleScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -658,7 +658,7 @@ data class AddVehicleScreen(
                                         onVehicleSaved(item)
                                         navigator.pop()
                                     }.onFailure { error ->
-                                        val msg = error.toUserFriendlyMessage("Unable to update vehicle details. Please try again.")
+                                        val msg = error.toUserFriendlyMessage("We couldn't update your vehicle. Please try again.")
                                         validationError = msg
                                         snackbarHostState.showSnackbar(msg)
                                     }
@@ -700,7 +700,7 @@ data class AddVehicleScreen(
                                     onVehicleSaved(item)
                                     navigator.pop()
                                 }.onFailure { error ->
-                                    val msg = error.toUserFriendlyMessage("Unable to save vehicle details. Please try again.")
+                                    val msg = error.toUserFriendlyMessage("We couldn't save your vehicle details. Please try again.")
                                     validationError = msg
                                     snackbarHostState.showSnackbar(msg)
                                 }

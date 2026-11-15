@@ -297,9 +297,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             coroutineScope.launch {
                                                 val success = rideRepository.cancelPublishedRide(ride.id)
                                                 if (success) {
-                                                    snackbarHostState.showSnackbar("Ride cancelled successfully")
+                                                    snackbarHostState.showSnackbar("Ride cancelled successfully.")
                                                 } else {
-                                                    snackbarHostState.showSnackbar("Unable to cancel the ride. Please try again.")
+                                                    snackbarHostState.showSnackbar("We couldn't cancel this ride. Please try again.")
                                                 }
                                             }
                                         }
@@ -357,9 +357,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             coroutineScope.launch {
                                                 val success = bookingRepository.cancelBooking(booking.id)
                                                 if (success) {
-                                                    snackbarHostState.showSnackbar("Booking cancelled successfully")
+                                                    snackbarHostState.showSnackbar("Booking cancelled successfully.")
                                                 } else {
-                                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
+                                                    snackbarHostState.showSnackbar("We couldn't cancel your booking. Please try again.")
                                                 }
                                             }
                                         },
@@ -1252,9 +1252,9 @@ private fun ViewPassengersDialog(
                                             coroutineScope.launch {
                                                 val success = bookingRepository.acceptRequest(p.id)
                                                 if (success) {
-                                                    snackbarHostState?.showSnackbar("Booking accepted successfully")
+                                                    snackbarHostState?.showSnackbar("Booking accepted successfully.")
                                                 } else {
-                                                    snackbarHostState?.showSnackbar("Unable to accept booking. Please try again.")
+                                                    snackbarHostState?.showSnackbar("We couldn't accept this booking. Please try again.")
                                                 }
                                                 bookingRepository.getDriverRideBookings(ride.id)
                                             }
@@ -1274,9 +1274,9 @@ private fun ViewPassengersDialog(
                                             coroutineScope.launch {
                                                 val success = bookingRepository.rejectRequest(p.id)
                                                 if (success) {
-                                                    snackbarHostState?.showSnackbar("Booking declined")
+                                                    snackbarHostState?.showSnackbar("Booking declined.")
                                                 } else {
-                                                    snackbarHostState?.showSnackbar("Unable to decline booking. Please try again.")
+                                                    snackbarHostState?.showSnackbar("We couldn't decline this booking. Please try again.")
                                                 }
                                                 bookingRepository.getDriverRideBookings(ride.id)
                                             }

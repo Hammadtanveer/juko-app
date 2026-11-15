@@ -118,7 +118,7 @@ class ForgotPasswordScreen(
                     successMessage = "A 4-digit verification code has been sent to your email."
                     startTimer()
                 }.onFailure { error ->
-                    errorMessage = error.toUserFriendlyMessage("Unable to send verification code. Please try again.")
+                    errorMessage = error.toUserFriendlyMessage("We couldn't send the verification code. Please try again.")
                 }
             }
         }
