@@ -351,7 +351,7 @@ class PostRideViewModel(
                         destinationLocation = _state.value.destinationLocation,
                         pickupLocations = _state.value.pickupPoints
                     )
-                    _effect.send(PostRideSideEffect.ShowToast("Draft saved successfully!"))
+                    _effect.send(PostRideSideEffect.ShowToast("Draft saved successfully."))
                     _effect.send(PostRideSideEffect.NavigateToPublishedDetail(published.id))
                 }
             }

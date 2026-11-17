@@ -215,7 +215,7 @@ class PublishedRideDetailScreen(
                             }
                             Column {
                                 Text(
-                                    text = "Ride Published Successfully!",
+                                    text = "Ride published successfully.",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = JukoSuccess
