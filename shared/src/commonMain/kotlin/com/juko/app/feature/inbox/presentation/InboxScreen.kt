@@ -114,15 +114,12 @@ class InboxScreen : Screen {
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        IconButton(onClick = {
-                            navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                        }) {
-                            Icon(
-                                Icons.Outlined.Notifications,
-                                contentDescription = "Notifications",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        com.juko.app.core.presentation.components.NotificationBellButton(
+                            onClick = {
+                                navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                            },
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             },

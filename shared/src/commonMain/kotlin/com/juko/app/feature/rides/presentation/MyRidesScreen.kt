@@ -175,35 +175,17 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box(contentAlignment = Alignment.TopEnd) {
-                                    IconButton(
-                                        onClick = {
-                                            navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                                        },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.Notifications,
-                                            contentDescription = "Notifications",
-                                            tint = primaryBlue,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    // Unread notification dot badge
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface)
-                                            .padding(1.5.dp)
-                                            .clip(CircleShape)
-                                            .background(JukoError)
-                                    )
-                                }
+                                com.juko.app.core.presentation.components.NotificationBellButton(
+                                    onClick = {
+                                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                    },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                                    iconModifier = Modifier.size(20.dp),
+                                    tint = primaryBlue
+                                )
                             }
                         }
 

@@ -134,27 +134,12 @@ data class SearchResultsScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                IconButton(onClick = {
+                            com.juko.app.core.presentation.components.NotificationBellButton(
+                                onClick = {
                                     navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                                }) {
-                                    Icon(
-                                        Icons.Outlined.Notifications,
-                                        contentDescription = "Alerts",
-                                        tint = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 8.dp, end = 8.dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(JukoSurface)
-                                        .padding(1.dp)
-                                        .clip(CircleShape)
-                                        .background(JukoError)
-                                )
-                            }
+                                },
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
 
                         // Route Summary Box

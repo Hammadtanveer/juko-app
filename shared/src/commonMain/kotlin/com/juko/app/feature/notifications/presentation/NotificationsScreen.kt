@@ -1,8 +1,11 @@
 package com.juko.app.feature.notifications.presentation
 import com.juko.app.core.presentation.theme.*
 import androidx.compose.ui.text.style.TextAlign
-import com.juko.app.core.config.AppConfig
-import com.juko.app.core.config.AppEnvironment
+import com.juko.app.core.data.NotificationHistoryManager
+import com.juko.app.core.model.StoredNotification
+import com.juko.app.core.navigation.NotificationRoute
+import com.juko.app.core.navigation.NotificationRouter
+import kotlinx.datetime.Clock
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -39,7 +42,8 @@ data class NotificationItem(
     val iconBgColor: Color,
     val iconTint: Color,
     val isUnread: Boolean,
-    val section: String
+    val section: String,
+    val payload: Map<String, String> = emptyMap()
 )
 
 class NotificationsScreen : Screen {
@@ -50,11 +54,14 @@ class NotificationsScreen : Screen {
         val spacing = LocalSpacing.current
         val primaryBlue = JukoPrimary
 
-        // shortcut: in-memory mock notifications for development preview, replace with GET /v1/notifications/ API once backend in-app notification endpoints are deployed.
-        var notifications by remember {
-            mutableStateOf(
-                if (AppConfig.environment == AppEnvironment.PROD) emptyList() else getInitialNotifications()
-            )
+        LaunchedEffect(Unit) {
+            NotificationHistoryManager.loadInitial()
+        }
+
+        val storedNotifications by NotificationHistoryManager.notifications.collectAsState()
+        val nowMillis = remember(storedNotifications) { Clock.System.now().toEpochMilliseconds() }
+        val notifications = remember(storedNotifications, nowMillis) {
+            storedNotifications.map { it.toNotificationItem(nowMillis) }
         }
 
         val hasUnread = notifications.any { it.isUnread }
@@ -96,7 +103,7 @@ class NotificationsScreen : Screen {
 
                         TextButton(
                             onClick = {
-                                notifications = notifications.map { it.copy(isUnread = false) }
+                                NotificationHistoryManager.markAllAsRead()
                             },
                             enabled = hasUnread
                         ) {
@@ -155,7 +162,7 @@ class NotificationsScreen : Screen {
                         }
                     }
                 } else {
-                    val sections = listOf("TODAY", "YESTERDAY", "THIS WEEK")
+                    val sections = listOf("TODAY", "YESTERDAY", "THIS WEEK", "EARLIER")
 
                     sections.forEach { sectionName ->
                         val sectionItems = notifications.filter { it.section == sectionName }
@@ -176,8 +183,10 @@ class NotificationsScreen : Screen {
                                             NotificationCard(
                                                 item = item,
                                                 onClick = {
-                                                    notifications = notifications.map {
-                                                        if (it.id == item.id) it.copy(isUnread = false) else it
+                                                    NotificationHistoryManager.markAsRead(item.id)
+                                                    val route = NotificationRouter.resolveRoute(item.payload)
+                                                    if (route != null && route !is NotificationRoute.Notifications) {
+                                                        NotificationRouter.handlePayload(item.payload)
                                                     }
                                                 }
                                             )
@@ -295,90 +304,52 @@ private fun NotificationCard(
     }
 }
 
-private fun getInitialNotifications(): List<NotificationItem> {
-    val primaryBlue = JukoPrimary
-    return listOf(
-        // TODAY
-        NotificationItem(
-            id = "notif_1",
-            title = "Booking Confirmed",
-            timeAgo = "5m ago",
-            description = "Your ride to Pune is confirmed for tomorrow 9:00 AM",
-            icon = Icons.Outlined.DirectionsCar,
-            iconBgColor = primaryBlue,
-            iconTint = JukoOnPrimary,
-            isUnread = true,
-            section = "TODAY"
-        ),
-        NotificationItem(
-            id = "notif_2",
-            title = "New Ride Request",
-            timeAgo = "15m ago",
-            description = "Rohan wants to join your ride to Delhi",
-            icon = Icons.Outlined.Person,
-            iconBgColor = primaryBlue,
-            iconTint = JukoOnPrimary,
-            isUnread = true,
-            section = "TODAY"
-        ),
-        NotificationItem(
-            id = "notif_3",
-            title = "Ride Starting Soon",
-            timeAgo = "30m ago",
-            description = "Your ride to Seohara starts in 30 minutes",
-            icon = Icons.Outlined.Schedule,
-            iconBgColor = JukoWarningContainer,
-            iconTint = JukoWarning,
-            isUnread = false,
-            section = "TODAY"
-        ),
-        NotificationItem(
-            id = "notif_4",
-            title = "Driver is arriving",
-            timeAgo = "2h ago",
-            description = "Your driver is 2 minutes away from the pickup point",
-            icon = Icons.Outlined.DirectionsCar,
-            iconBgColor = primaryBlue,
-            iconTint = JukoOnPrimary,
-            isUnread = false,
-            section = "TODAY"
-        ),
+private fun StoredNotification.toNotificationItem(nowMillis: Long): NotificationItem {
+    val (icon, bgColor, tintColor) = when {
+        type in setOf("chat", "chat_message", "new_message", "message") ->
+            Triple(Icons.AutoMirrored.Outlined.Chat, JukoPrimary, JukoOnPrimary)
+        "cancel" in type || "declin" in type ->
+            Triple(Icons.Outlined.Cancel, JukoSecondaryContainer, JukoSecondary)
+        type in setOf("booking_request", "new_booking_request") ->
+            Triple(Icons.Outlined.Person, JukoPrimary, JukoOnPrimary)
+        type == "ride_starting_soon" ->
+            Triple(Icons.Outlined.Schedule, JukoWarningContainer, JukoWarning)
+        type == "ride_completed" || "confirm" in type || "accept" in type ->
+            Triple(Icons.Outlined.CheckCircle, JukoSuccessContainer, JukoSuccess)
+        else ->
+            Triple(Icons.Outlined.DirectionsCar, JukoPrimary, JukoOnPrimary)
+    }
 
-        // YESTERDAY
-        NotificationItem(
-            id = "notif_5",
-            title = "Ride Completed",
-            timeAgo = "1d ago",
-            description = "Hope you had a great ride! Rate your experience.",
-            icon = Icons.Outlined.CheckCircle,
-            iconBgColor = JukoSuccessContainer,
-            iconTint = JukoSuccess,
-            isUnread = false,
-            section = "YESTERDAY"
-        ),
-        NotificationItem(
-            id = "notif_6",
-            title = "Booking Cancelled",
-            timeAgo = "1d ago",
-            description = "The passenger cancelled the request for your Delhi ride",
-            icon = Icons.Outlined.Cancel,
-            iconBgColor = JukoSecondaryContainer,
-            iconTint = JukoSecondary,
-            isUnread = false,
-            section = "YESTERDAY"
-        ),
+    val diffMillis = (nowMillis - timestampMillis).coerceAtLeast(0L)
+    val minutes = diffMillis / 60_000L
+    val hours = diffMillis / 3_600_000L
+    val days = diffMillis / 86_400_000L
 
-        // THIS WEEK
-        NotificationItem(
-            id = "notif_7",
-            title = "New Message",
-            timeAgo = "2d ago",
-            description = "Hey, where should I wait for the pickup?",
-            icon = Icons.AutoMirrored.Outlined.Chat,
-            iconBgColor = primaryBlue,
-            iconTint = JukoOnPrimary,
-            isUnread = false,
-            section = "THIS WEEK"
-        )
+    val timeAgo = when {
+        minutes < 1 -> "Just now"
+        minutes < 60 -> "${minutes}m ago"
+        hours < 24 -> "${hours}h ago"
+        days < 7 -> "${days}d ago"
+        else -> "${days / 7}w ago"
+    }
+
+    val section = when {
+        days < 1 -> "TODAY"
+        days == 1L -> "YESTERDAY"
+        days < 7 -> "THIS WEEK"
+        else -> "EARLIER"
+    }
+
+    return NotificationItem(
+        id = id,
+        title = title,
+        timeAgo = timeAgo,
+        description = body,
+        icon = icon,
+        iconBgColor = bgColor,
+        iconTint = tintColor,
+        isUnread = isUnread,
+        section = section,
+        payload = payload
     )
 }

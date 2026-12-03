@@ -65,6 +65,7 @@ class MainContainerScreen : Screen {
             ) {
                 TabNavigator(SearchTab) { tabNavigator ->
                     val getProfileUseCase = org.koin.compose.koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
+                    val pendingNotificationRoute by com.juko.app.core.navigation.NotificationRouter.pendingRoute.collectAsState()
                     LaunchedEffect(isLoggedIn) {
                         if (isLoggedIn) {
                             getProfileUseCase(forceRefresh = true)
@@ -75,6 +76,23 @@ class MainContainerScreen : Screen {
                             if (tabNavigator.current != SearchTab) {
                                 tabNavigator.current = SearchTab
                             }
+                        }
+                    }
+                    LaunchedEffect(pendingNotificationRoute, isLoggedIn) {
+                        if (!isLoggedIn) return@LaunchedEffect
+                        when (pendingNotificationRoute) {
+                            is com.juko.app.core.navigation.NotificationRoute.Chat -> {
+                                if (tabNavigator.current != InboxTab) {
+                                    tabNavigator.current = InboxTab
+                                }
+                            }
+                            is com.juko.app.core.navigation.NotificationRoute.Booking,
+                            is com.juko.app.core.navigation.NotificationRoute.PublishedRide -> {
+                                if (tabNavigator.current != YourRidesTab) {
+                                    tabNavigator.current = YourRidesTab
+                                }
+                            }
+                            else -> {}
                         }
                     }
 

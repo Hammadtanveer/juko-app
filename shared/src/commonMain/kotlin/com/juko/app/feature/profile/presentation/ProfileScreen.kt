@@ -413,15 +413,12 @@ data class ProfileScreen(
                                     )
                                 }
 
-                                IconButton(onClick = {
-                                    navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                                }) {
-                                    Icon(
-                                        Icons.Outlined.Notifications,
-                                        contentDescription = "Notifications",
-                                        tint = primaryBlue
-                                    )
-                                }
+                                com.juko.app.core.presentation.components.NotificationBellButton(
+                                    onClick = {
+                                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                    },
+                                    tint = primaryBlue
+                                )
                             }
                         }
                     }

@@ -1,11 +1,14 @@
 package `in`.co.juko
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
+import com.juko.app.core.navigation.NotificationRouter
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -18,7 +21,10 @@ class MainActivity : ComponentActivity() {
         }
         com.juko.app.core.storage.AndroidPlatformContext.context = applicationContext
         com.juko.app.core.data.RecentSearchesManager.loadInitialSearches()
+        com.juko.app.core.data.NotificationHistoryManager.loadInitial()
         com.juko.app.core.data.RideStateManager.restoreFromStorage()
+
+        handleNotificationIntent(intent)
 
         // Request runtime notification permission on Android 13+ (API 33+)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -30,6 +36,35 @@ class MainActivity : ComponentActivity() {
         setContent {
             App()
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val extras = intent?.extras ?: return
+        val payload = buildMap {
+            for (key in extras.keySet()) {
+                @Suppress("DEPRECATION")
+                extras.get(key)?.toString()?.let { put(key, it) }
+            }
+        }
+        val notifId = payload["juko_notif_id"] ?: payload["google.message_id"]
+        val title = payload["juko_notif_title"] ?: payload["title"]
+        val body = payload["juko_notif_body"] ?: payload["body"] ?: payload["message"]
+        if (notifId != null || title != null || body != null) {
+            com.juko.app.core.data.NotificationHistoryManager.recordIncoming(
+                id = notifId,
+                title = title ?: "Juko",
+                body = body ?: "",
+                data = payload,
+                markRead = true
+            )
+        }
+        NotificationRouter.handlePayload(payload)
     }
 }
 

@@ -80,10 +80,44 @@ internal object YourRidesTab : Tab {
     @Composable
     override fun Content() {
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        val bookingRepository = org.koin.compose.koinInject<com.juko.app.core.domain.repository.BookingRepository>()
+        val pendingRoute by com.juko.app.core.navigation.NotificationRouter.pendingRoute.collectAsState()
         Navigator(com.juko.app.feature.rides.presentation.MyRidesScreen()) { navigator ->
             LaunchedEffect(isLoggedIn) {
                 if (!isLoggedIn && navigator.canPop) {
                     navigator.popUntilRoot()
+                }
+            }
+            LaunchedEffect(pendingRoute, isLoggedIn, navigator.lastItem) {
+                if (!isLoggedIn) return@LaunchedEffect
+                when (val route = pendingRoute) {
+                    is com.juko.app.core.navigation.NotificationRoute.Booking -> {
+                        bookingRepository.selectRidesTab(1)
+                        if (route.bookingId.isNotBlank()) {
+                            val current = navigator.lastItem as? com.juko.app.feature.rides.presentation.BookedRideDetailScreen
+                            if (current?.bookingId != route.bookingId) {
+                                if (navigator.canPop) navigator.popUntilRoot()
+                                navigator.push(com.juko.app.feature.rides.presentation.BookedRideDetailScreen(route.bookingId))
+                            }
+                        } else if (navigator.canPop) {
+                            navigator.popUntilRoot()
+                        }
+                        com.juko.app.core.navigation.NotificationRouter.consume(route)
+                    }
+                    is com.juko.app.core.navigation.NotificationRoute.PublishedRide -> {
+                        bookingRepository.selectRidesTab(0)
+                        if (route.rideId.isNotBlank()) {
+                            val current = navigator.lastItem as? com.juko.app.feature.postride.presentation.PublishedRideDetailScreen
+                            if (current?.rideId != route.rideId) {
+                                if (navigator.canPop) navigator.popUntilRoot()
+                                navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(route.rideId))
+                            }
+                        } else if (navigator.canPop) {
+                            navigator.popUntilRoot()
+                        }
+                        com.juko.app.core.navigation.NotificationRouter.consume(route)
+                    }
+                    else -> {}
                 }
             }
             CurrentScreen()
@@ -108,11 +142,34 @@ internal object InboxTab : Tab {
     @Composable
     override fun Content() {
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
+        val pendingRoute by com.juko.app.core.navigation.NotificationRouter.pendingRoute.collectAsState()
+        val currentUserId by com.juko.app.core.data.AuthStateManager.currentUserId.collectAsState()
         Navigator(com.juko.app.feature.inbox.presentation.InboxScreen()) { navigator ->
             LaunchedEffect(isLoggedIn) {
                 if (!isLoggedIn && navigator.canPop) {
                     navigator.popUntilRoot()
                 }
+            }
+            LaunchedEffect(pendingRoute, isLoggedIn, navigator.lastItem) {
+                if (!isLoggedIn) return@LaunchedEffect
+                val route = pendingRoute as? com.juko.app.core.navigation.NotificationRoute.Chat ?: return@LaunchedEffect
+                val otherUserId = com.juko.app.core.navigation.NotificationRouter.resolveChatOtherUserId(route, currentUserId)
+                if (route.rideId > 0 && otherUserId > 0) {
+                    val current = navigator.lastItem as? com.juko.app.feature.inbox.presentation.ChatScreen
+                    if (current?.rideId != route.rideId || current.receiverId != otherUserId) {
+                        if (navigator.canPop) navigator.popUntilRoot()
+                        navigator.push(
+                            com.juko.app.feature.inbox.presentation.ChatScreen(
+                                conversationId = "chat_${route.rideId}_$otherUserId",
+                                participantName = route.participantName,
+                                routeInfo = route.routeInfo,
+                                rideId = route.rideId,
+                                receiverId = otherUserId
+                            )
+                        )
+                    }
+                }
+                com.juko.app.core.navigation.NotificationRouter.consume(route)
             }
             CurrentScreen()
         }

@@ -20,6 +20,9 @@ object AuthStateManager {
     private val _isLoggedIn = MutableStateFlow(false)
     val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
 
+    private val _isInitialized = MutableStateFlow(false)
+    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
+
     private val _currentUserId = MutableStateFlow<Int?>(null)
     val currentUserId: StateFlow<Int?> = _currentUserId.asStateFlow()
 
@@ -34,6 +37,10 @@ object AuthStateManager {
 
     fun initialize(tokenManager: TokenManager) {
         this.tokenManager = tokenManager
+    }
+
+    fun markInitialized() {
+        _isInitialized.value = true
     }
 
     /**

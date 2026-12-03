@@ -234,12 +234,11 @@ private fun HomeHeader(
                     )
                 }
             } else {
-                IconButton(
+                com.juko.app.core.presentation.components.NotificationBellButton(
                     onClick = onNotificationClick,
-                    modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-                ) {
-                    Icon(Icons.Outlined.Notifications, contentDescription = "Notifications")
-                }
+                    modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

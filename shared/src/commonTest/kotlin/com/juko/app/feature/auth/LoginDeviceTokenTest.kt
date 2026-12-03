@@ -46,7 +46,9 @@ class LoginDeviceTokenTest {
             assertEquals("user@example.com", first["email"]?.jsonPrimitive?.content)
             assertEquals("password", first["password"]?.jsonPrimitive?.content)
             assertEquals("fcm_first", first["device_id"]?.jsonPrimitive?.content)
+            assertEquals("fcm_first", first["fcm_token"]?.jsonPrimitive?.content)
             assertEquals("fcm_rotated", second["device_id"]?.jsonPrimitive?.content)
+            assertEquals("fcm_rotated", second["fcm_token"]?.jsonPrimitive?.content)
         } finally {
             AuthStateManager.clearSessionAsync()
             client.close()
@@ -66,7 +68,11 @@ class LoginDeviceTokenTest {
             assertTrue(repository.login("user@example.com", "password").isSuccess)
             token = "   "
             assertTrue(repository.login("user@example.com", "password").isSuccess)
-            bodies.forEach { assertEquals(JsonNull, json.parseToJsonElement(it).jsonObject["device_id"]) }
+            bodies.forEach { body ->
+                val obj = json.parseToJsonElement(body).jsonObject
+                assertEquals(JsonNull, obj["device_id"])
+                assertEquals(JsonNull, obj["fcm_token"])
+            }
         } finally {
             AuthStateManager.clearSessionAsync()
             client.close()
@@ -84,9 +90,32 @@ class LoginDeviceTokenTest {
         try {
             AppConfig.deviceTokenProvider = { "platform_fcm" }
             assertTrue(AuthRepositoryImpl(client, InMemoryTokenManager()).login("user@example.com", "password").isSuccess)
-            assertEquals("platform_fcm", json.parseToJsonElement(body).jsonObject["device_id"]?.jsonPrimitive?.content)
+            val obj = json.parseToJsonElement(body).jsonObject
+            assertEquals("platform_fcm", obj["device_id"]?.jsonPrimitive?.content)
+            assertEquals("platform_fcm", obj["fcm_token"]?.jsonPrimitive?.content)
         } finally {
             AppConfig.deviceTokenProvider = previousProvider
+            AuthStateManager.clearSessionAsync()
+            client.close()
+        }
+    }
+
+    @Test
+    fun signupSendsFcmTokenAndDeviceId() = runTest {
+        var capturedBody = ""
+        val signupSuccess = """{"data":{"id":10,"name":"New User","email":"new@example.com","phone_number":"+919876543210","is_email_verified":false}}"""
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("/v1/users/register/", request.url.encodedPath)
+            capturedBody = (request.body as TextContent).text
+            respond(signupSuccess, HttpStatusCode.Created, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(json) } }
+        val repository = AuthRepositoryImpl(client, InMemoryTokenManager(), deviceTokenProvider = { "signup_fcm_123" })
+        try {
+            assertTrue(repository.signup("New User", "new@example.com", "9876543210", "Pass@123", "Pass@123").isSuccess)
+            val obj = json.parseToJsonElement(capturedBody).jsonObject
+            assertEquals("signup_fcm_123", obj["device_id"]?.jsonPrimitive?.content)
+            assertEquals("signup_fcm_123", obj["fcm_token"]?.jsonPrimitive?.content)
+        } finally {
             AuthStateManager.clearSessionAsync()
             client.close()
         }

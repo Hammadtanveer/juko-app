@@ -68,15 +68,27 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
             ?: ""
 
         if (body.isNotBlank() || title.isNotBlank()) {
-            showNotification(title, body, remoteMessage.data)
+            val notifId = remoteMessage.messageId ?: "fcm_${System.currentTimeMillis()}"
+            com.juko.app.core.storage.AndroidPlatformContext.context = applicationContext
+            com.juko.app.core.data.NotificationHistoryManager.recordIncoming(
+                id = notifId,
+                title = title,
+                body = body,
+                data = remoteMessage.data
+            )
+            showNotification(notifId, title, body, remoteMessage.data)
         }
     }
 
-    private fun showNotification(title: String, body: String, data: Map<String, String>) {
+    private fun showNotification(notifId: String, title: String, body: String, data: Map<String, String>) {
         createNotificationChannel(this)
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("juko_notification", "true")
+            putExtra("juko_notif_id", notifId)
+            putExtra("juko_notif_title", title)
+            putExtra("juko_notif_body", body)
             data.forEach { (key, value) ->
                 putExtra(key, value)
             }

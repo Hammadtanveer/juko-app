@@ -152,7 +152,13 @@ class ChatRepositoryImpl(
 
             if (response.status.isSuccess()) {
                 val historyResponse = json.decodeFromString<com.juko.app.core.network.dto.ChatHistoryResponseDto>(responseText)
-                val items = historyResponse.data?.map { it.toChatMessage(otherUserId = otherUserId) } ?: emptyList()
+                val sorted = historyResponse.data.orEmpty().sortedWith(
+                    compareBy<com.juko.app.core.network.dto.ChatHistoryOutputDto>(
+                        { parseTimestampMillis(it.dateCreated) },
+                        { it.id }
+                    )
+                )
+                val items = sorted.map { it.toChatMessage(otherUserId = otherUserId) }
                 Result.success(items)
             } else {
                 val errorMsg = extractErrorMessage(response.status.value, responseText)
@@ -227,6 +233,15 @@ class ChatRepositoryImpl(
             "Request failed with status $statusCode"
         } catch (_: Exception) {
             "Request failed with status $statusCode"
+        }
+    }
+
+    private fun parseTimestampMillis(raw: String?): Long {
+        if (raw.isNullOrBlank()) return Long.MAX_VALUE
+        return try {
+            kotlinx.datetime.Instant.parse(raw).toEpochMilliseconds()
+        } catch (_: Exception) {
+            Long.MAX_VALUE
         }
     }
 }

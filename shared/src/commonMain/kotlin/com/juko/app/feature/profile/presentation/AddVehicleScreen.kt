@@ -181,15 +181,12 @@ data class AddVehicleScreen(
                                 )
                             }
 
-                            IconButton(onClick = {
-                                navigator.push(NotificationsScreen())
-                            }) {
-                                Icon(
-                                    Icons.Outlined.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = primaryBlue
-                                )
-                            }
+                            com.juko.app.core.presentation.components.NotificationBellButton(
+                                onClick = {
+                                    navigator.push(NotificationsScreen())
+                                },
+                                tint = primaryBlue
+                            )
                         }
                     }
                 }

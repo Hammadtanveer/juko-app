@@ -8,7 +8,8 @@ import kotlinx.serialization.json.JsonElement
 data class LoginRequestDto(
     @SerialName("email") val email: String,
     @SerialName("password") val password: String,
-    @SerialName("device_id") val deviceId: String? = null
+    @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("fcm_token") val fcmToken: String? = null
 )
 
 @Serializable
@@ -18,7 +19,9 @@ data class SignupRequestDto(
     @SerialName("phone_number") val phoneNumber: String,
     @SerialName("password") val password: String,
     @SerialName("confirm_password") val confirmPassword: String,
-    @SerialName("profile_image") val profileImage: String? = null
+    @SerialName("profile_image") val profileImage: String? = null,
+    @SerialName("device_id") val deviceId: String? = null,
+    @SerialName("fcm_token") val fcmToken: String? = null
 )
 
 @Serializable

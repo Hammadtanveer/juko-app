@@ -38,7 +38,7 @@ import org.koin.compose.koinInject
  * 2. By tapping any card in Your Rides -> PUBLISH tab.
  */
 class PublishedRideDetailScreen(
-    private val rideId: String
+    val rideId: String
 ) : Screen {
 
     @Composable
@@ -54,10 +54,16 @@ class PublishedRideDetailScreen(
 
         val publishedList by rideRepository.publishedRides.collectAsState()
         val ride = publishedList.find { it.id == rideId }
+        var isLoading by remember(rideId) { mutableStateOf(ride == null) }
 
         LaunchedEffect(rideId) {
-            rideRepository.getRideById(rideId)
-            bookingRepository.getDriverRideBookings(rideId)
+            isLoading = ride == null
+            try {
+                rideRepository.getRideById(rideId)
+                bookingRepository.getDriverRideBookings(rideId)
+            } finally {
+                isLoading = false
+            }
         }
 
         val primaryBlue = JukoPrimary
@@ -185,7 +191,11 @@ class PublishedRideDetailScreen(
                     modifier = Modifier.fillMaxSize().padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("Ride not found or removed", style = MaterialTheme.typography.bodyLarge)
+                    if (isLoading) {
+                        CircularProgressIndicator(color = primaryBlue)
+                    } else {
+                        Text("Ride not found or removed", style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             } else {
                 Column(

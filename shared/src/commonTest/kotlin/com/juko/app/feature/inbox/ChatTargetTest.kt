@@ -56,4 +56,30 @@ class ChatTargetTest {
         assertTrue(body.contains("\"ride\":456"))
         client.close()
     }
+
+    @Test
+    fun getChatHistorySortsNewestFirstResponseChronologically() = runTest {
+        val responseJson = """
+            {
+              "data": [
+                {"id": 3, "ride": 456, "sender": 789, "receiver": 100, "text": "Third", "date_created": "2026-12-02T11:02:00Z"},
+                {"id": 1, "ride": 456, "sender": 100, "receiver": 789, "text": "First", "date_created": "2026-12-02T11:00:00Z"},
+                {"id": 2, "ride": 456, "sender": 789, "receiver": 100, "text": "Second", "date_created": "2026-12-02T11:01:00Z"}
+              ]
+            }
+        """.trimIndent()
+        val client = HttpClient(MockEngine {
+            respond(
+                content = responseJson,
+                status = HttpStatusCode.OK,
+                headers = io.ktor.http.headersOf(io.ktor.http.HttpHeaders.ContentType, "application/json")
+            )
+        }) { install(ContentNegotiation) { json(createJson()) } }
+
+        val result = ChatRepositoryImpl(client).getChatHistory(rideId = 456, otherUserId = 789)
+        assertTrue(result.isSuccess)
+        val texts = result.getOrThrow().map { it.text }
+        assertEquals(listOf("First", "Second", "Third"), texts)
+        client.close()
+    }
 }

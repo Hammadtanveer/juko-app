@@ -59,9 +59,15 @@ data class BookedRideDetailScreen(
         val bookingsList by bookingRepository.customerBookings.collectAsState()
         val publishedRides by rideRepository.publishedRides.collectAsState()
         val booking = bookingsList.find { it.id == bookingId }
+        var isLoading by remember(bookingId) { mutableStateOf(booking == null) }
 
         LaunchedEffect(bookingId) {
-            bookingRepository.getBookingById(bookingId)
+            isLoading = booking == null
+            try {
+                bookingRepository.getBookingById(bookingId)
+            } finally {
+                isLoading = false
+            }
         }
 
         var showCancelDialog by remember { mutableStateOf(false) }
@@ -185,19 +191,23 @@ data class BookedRideDetailScreen(
                         .padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
-                    ) {
-                        Icon(
-                            Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = JukoOnSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text("This booking was not found or has already been cancelled.", style = MaterialTheme.typography.bodyLarge)
-                        Button(onClick = { navigator.pop() }) {
-                            Text("Back to Rides")
+                    if (isLoading) {
+                        CircularProgressIndicator(color = primaryBlue)
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = JukoOnSurfaceVariant,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text("This booking was not found or has already been cancelled.", style = MaterialTheme.typography.bodyLarge)
+                            Button(onClick = { navigator.pop() }) {
+                                Text("Back to Rides")
+                            }
                         }
                     }
                 }

@@ -60,7 +60,7 @@ class AuthRepositoryImpl(
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                setBody(LoginRequestDto(email = email.trim(), password = password, deviceId = deviceId))
+                setBody(LoginRequestDto(email = email.trim(), password = password, deviceId = deviceId, fcmToken = deviceId))
             }
 
             val statusCode = response.status.value
@@ -134,6 +134,7 @@ class AuthRepositoryImpl(
     ): Result<User> {
         return try {
             val formattedPhone = if (phone.startsWith("+")) phone else "+91$phone"
+            val deviceToken = deviceTokenProvider()?.takeIf { it.isNotBlank() }
 
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/register/")
             JukoLogger.d("AuthAPI", "Body: [REGISTRATION_PII_REDACTED], hasImage=${profileImage != null}")
@@ -147,6 +148,10 @@ class AuthRepositoryImpl(
                         append("phone_number", formattedPhone)
                         append("password", password)
                         append("confirm_password", confirmPassword)
+                        if (deviceToken != null) {
+                            append("device_id", deviceToken)
+                            append("fcm_token", deviceToken)
+                        }
                         append(
                             key = "profile_image",
                             value = profileImage.bytes,
@@ -168,7 +173,9 @@ class AuthRepositoryImpl(
                     phoneNumber = formattedPhone,
                     password = password,
                     confirmPassword = confirmPassword,
-                    profileImage = null
+                    profileImage = null,
+                    deviceId = deviceToken,
+                    fcmToken = deviceToken
                 )
                 httpClient.post("${appConfig.baseUrl}/v1/users/register/") {
                     contentType(ContentType.Application.Json)
