@@ -43,7 +43,9 @@ import org.koin.compose.koinInject
  * in Your Rides -> BOOKING tab.
  */
 data class BookedRideDetailScreen(
-    val bookingId: String
+    val bookingId: String,
+    val notificationTitle: String = "",
+    val notificationBody: String = ""
 ) : Screen {
 
     @Composable
@@ -60,6 +62,12 @@ data class BookedRideDetailScreen(
         val publishedRides by rideRepository.publishedRides.collectAsState()
         val booking = bookingsList.find { it.id == bookingId }
         var isLoading by remember(bookingId) { mutableStateOf(booking == null) }
+        val statusUpper = booking?.status?.uppercase().orEmpty()
+        val isNegativeStatus = statusUpper.contains("CANCEL") ||
+            statusUpper.contains("DECLIN") ||
+            statusUpper.contains("REJECT")
+        val isPendingStatus = statusUpper.contains("PENDING")
+        val isInactiveStatus = isNegativeStatus || statusUpper.contains("COMPLET")
 
         LaunchedEffect(bookingId) {
             isLoading = booking == null
@@ -108,17 +116,27 @@ data class BookedRideDetailScreen(
                             )
                         }
 
-                        Surface(
-                            color = JukoSuccessContainer,
-                            shape = RoundedCornerShape(percent = 50)
-                        ) {
-                            Text(
-                                text = booking?.status?.uppercase() ?: "CONFIRMED",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = JukoSuccess,
-                                fontWeight = FontWeight.Bold
-                            )
+                        if (booking != null) {
+                            Surface(
+                                color = when {
+                                    isNegativeStatus -> JukoErrorContainer
+                                    isPendingStatus -> JukoWarningContainer
+                                    else -> JukoSuccessContainer
+                                },
+                                shape = RoundedCornerShape(percent = 50)
+                            ) {
+                                Text(
+                                    text = statusUpper.ifBlank { "CONFIRMED" },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when {
+                                        isNegativeStatus -> JukoError
+                                        isPendingStatus -> JukoWarning
+                                        else -> JukoSuccess
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -136,17 +154,19 @@ data class BookedRideDetailScreen(
                                 .navigationBarsPadding(),
                             horizontalArrangement = Arrangement.spacedBy(spacing.md)
                         ) {
-                            OutlinedButton(
-                                onClick = { showCancelDialog = true },
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                            ) {
-                                Text(
-                                    text = "Cancel Booking",
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            if (!isInactiveStatus) {
+                                OutlinedButton(
+                                    onClick = { showCancelDialog = true },
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text(
+                                        text = "Cancel Booking",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
 
                             Button(
@@ -204,7 +224,18 @@ data class BookedRideDetailScreen(
                                 tint = JukoOnSurfaceVariant,
                                 modifier = Modifier.size(48.dp)
                             )
-                            Text("This booking was not found or has already been cancelled.", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                text = notificationTitle.ifBlank { "Booking Details Unavailable" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = notificationBody.ifBlank { "This booking was not found or has already been cancelled." },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JukoOnSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
                             Button(onClick = { navigator.pop() }) {
                                 Text("Back to Rides")
                             }

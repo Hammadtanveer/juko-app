@@ -97,7 +97,13 @@ internal object YourRidesTab : Tab {
                             val current = navigator.lastItem as? com.juko.app.feature.rides.presentation.BookedRideDetailScreen
                             if (current?.bookingId != route.bookingId) {
                                 if (navigator.canPop) navigator.popUntilRoot()
-                                navigator.push(com.juko.app.feature.rides.presentation.BookedRideDetailScreen(route.bookingId))
+                                navigator.push(
+                                    com.juko.app.feature.rides.presentation.BookedRideDetailScreen(
+                                        bookingId = route.bookingId,
+                                        notificationTitle = route.title,
+                                        notificationBody = route.body
+                                    )
+                                )
                             }
                         } else if (navigator.canPop) {
                             navigator.popUntilRoot()
@@ -105,15 +111,42 @@ internal object YourRidesTab : Tab {
                         com.juko.app.core.navigation.NotificationRouter.consume(route)
                     }
                     is com.juko.app.core.navigation.NotificationRoute.PublishedRide -> {
-                        bookingRepository.selectRidesTab(0)
                         if (route.rideId.isNotBlank()) {
-                            val current = navigator.lastItem as? com.juko.app.feature.postride.presentation.PublishedRideDetailScreen
-                            if (current?.rideId != route.rideId) {
-                                if (navigator.canPop) navigator.popUntilRoot()
-                                navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(route.rideId))
+                            var matchedBooking = bookingRepository.customerBookings.value.find { it.rideId == route.rideId }
+                            if (matchedBooking == null) {
+                                bookingRepository.getCustomerBookings()
+                                matchedBooking = bookingRepository.customerBookings.value.find { it.rideId == route.rideId }
                             }
-                        } else if (navigator.canPop) {
-                            navigator.popUntilRoot()
+                            if (matchedBooking != null) {
+                                bookingRepository.selectRidesTab(1)
+                                val current = navigator.lastItem as? com.juko.app.feature.rides.presentation.BookedRideDetailScreen
+                                if (current?.bookingId != matchedBooking.id) {
+                                    if (navigator.canPop) navigator.popUntilRoot()
+                                    navigator.push(
+                                        com.juko.app.feature.rides.presentation.BookedRideDetailScreen(
+                                            bookingId = matchedBooking.id,
+                                            notificationTitle = route.title,
+                                            notificationBody = route.body
+                                        )
+                                    )
+                                }
+                            } else {
+                                bookingRepository.selectRidesTab(0)
+                                val current = navigator.lastItem as? com.juko.app.feature.postride.presentation.PublishedRideDetailScreen
+                                if (current?.rideId != route.rideId) {
+                                    if (navigator.canPop) navigator.popUntilRoot()
+                                    navigator.push(
+                                        com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(
+                                            rideId = route.rideId,
+                                            notificationTitle = route.title,
+                                            notificationBody = route.body
+                                        )
+                                    )
+                                }
+                            }
+                        } else {
+                            bookingRepository.selectRidesTab(0)
+                            if (navigator.canPop) navigator.popUntilRoot()
                         }
                         com.juko.app.core.navigation.NotificationRouter.consume(route)
                     }

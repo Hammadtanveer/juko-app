@@ -38,7 +38,9 @@ import org.koin.compose.koinInject
  * 2. By tapping any card in Your Rides -> PUBLISH tab.
  */
 class PublishedRideDetailScreen(
-    val rideId: String
+    val rideId: String,
+    val notificationTitle: String = "",
+    val notificationBody: String = ""
 ) : Screen {
 
     @Composable
@@ -53,18 +55,22 @@ class PublishedRideDetailScreen(
         val bookingRepository = koinInject<BookingRepository>()
 
         val publishedList by rideRepository.publishedRides.collectAsState()
-        val ride = publishedList.find { it.id == rideId }
+        var fetchedRide by remember(rideId) { mutableStateOf<com.juko.app.core.model.PublishedRideModel?>(null) }
+        val ride = publishedList.find { it.id == rideId } ?: fetchedRide
         var isLoading by remember(rideId) { mutableStateOf(ride == null) }
 
         LaunchedEffect(rideId) {
             isLoading = ride == null
             try {
-                rideRepository.getRideById(rideId)
+                fetchedRide = rideRepository.getRideById(rideId)
                 bookingRepository.getDriverRideBookings(rideId)
             } finally {
                 isLoading = false
             }
         }
+
+        val isCancelled = ride?.status?.equals("Cancelled", ignoreCase = true) == true ||
+            ride?.status?.equals("Canceled", ignoreCase = true) == true
 
         val primaryBlue = JukoPrimary
 
@@ -108,7 +114,7 @@ class PublishedRideDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (ride != null) {
-                                if (ride.filledSeats == 0) {
+                                if (ride.filledSeats == 0 && !isCancelled) {
                                     IconButton(
                                         onClick = {
                                             navigator.push(com.juko.app.feature.rides.presentation.EditPublishedRideScreen(ride.id))
@@ -119,14 +125,22 @@ class PublishedRideDetailScreen(
                                     }
                                 }
                                 Surface(
-                                    color = if (ride.status == "Active") JukoSuccessContainer else JukoWarningContainer,
+                                    color = when {
+                                        isCancelled -> JukoErrorContainer
+                                        ride.status == "Active" -> JukoSuccessContainer
+                                        else -> JukoWarningContainer
+                                    },
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Text(
                                         text = ride.status.uppercase(),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (ride.status == "Active") JukoSuccess else JukoWarning,
+                                        color = when {
+                                            isCancelled -> JukoError
+                                            ride.status == "Active" -> JukoSuccess
+                                            else -> JukoWarning
+                                        },
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -147,9 +161,9 @@ class PublishedRideDetailScreen(
                             .navigationBarsPadding(),
                         horizontalArrangement = Arrangement.spacedBy(spacing.md)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                if (ride != null) {
+                        if (ride != null && !isCancelled) {
+                            OutlinedButton(
+                                onClick = {
                                     coroutineScope.launch {
                                         val success = rideRepository.cancelPublishedRide(ride.id)
                                         if (success) {
@@ -161,13 +175,13 @@ class PublishedRideDetailScreen(
                                             snackbarHostState.showSnackbar("We couldn't cancel this ride. Please try again.")
                                         }
                                     }
-                                }
-                            },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                        ) {
-                            Text("Cancel Ride", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                                },
+                                modifier = Modifier.weight(1f).height(48.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                            ) {
+                                Text("Cancel Ride", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                            }
                         }
 
                         JukoButton(
@@ -188,13 +202,35 @@ class PublishedRideDetailScreen(
         ) { padding ->
             if (ride == null) {
                 Box(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = spacing.edgeMargin),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isLoading) {
                         CircularProgressIndicator(color = primaryBlue)
                     } else {
-                        Text("Ride not found or removed", style = MaterialTheme.typography.bodyLarge)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = if (notificationBody.isNotBlank()) Icons.Outlined.Cancel else Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = if (notificationBody.isNotBlank()) JukoError else JukoOnSurfaceVariant,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = notificationTitle.ifBlank { "Ride details unavailable" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = notificationBody.ifBlank { "This ride may have been cancelled or removed." },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JukoOnSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
                     }
                 }
             } else {
@@ -206,10 +242,10 @@ class PublishedRideDetailScreen(
                         .padding(spacing.md),
                     verticalArrangement = Arrangement.spacedBy(spacing.md)
                 ) {
-                    // Success Banner
+                    // Status Banner
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = JukoSuccessContainer,
+                        color = if (isCancelled) JukoErrorContainer else JukoSuccessContainer,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
@@ -218,22 +254,31 @@ class PublishedRideDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Box(
-                                modifier = Modifier.size(32.dp).clip(CircleShape).background(JukoSuccess),
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isCancelled) JukoError else JukoSuccess),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Outlined.Check, contentDescription = null, tint = JukoOnSuccess, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    imageVector = if (isCancelled) Icons.Outlined.Close else Icons.Outlined.Check,
+                                    contentDescription = null,
+                                    tint = if (isCancelled) JukoOnError else JukoOnSuccess,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                             Column {
                                 Text(
-                                    text = "Ride published successfully.",
+                                    text = if (isCancelled) "Ride Cancelled" else "Ride published successfully.",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = JukoSuccess
+                                    color = if (isCancelled) JukoError else JukoSuccess
                                 )
                                 Text(
-                                    text = "Passengers can now search and book seats on your route.",
+                                    text = if (isCancelled) "This ride has been cancelled and is no longer active."
+                                           else "Passengers can now search and book seats on your route.",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = JukoSuccess.copy(alpha = 0.8f)
+                                    color = (if (isCancelled) JukoError else JukoSuccess).copy(alpha = 0.8f)
                                 )
                             }
                         }
