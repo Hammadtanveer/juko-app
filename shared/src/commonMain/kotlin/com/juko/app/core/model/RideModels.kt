@@ -74,7 +74,9 @@ data class PublishedRideModel(
     val frontSeatPrice: Int = 0,
     val autoAcceptBooking: Boolean = false,
     val driverId: Int = 0,
-    val departureYear: Int? = null
+    val departureYear: Int? = null,
+    val allowFullVehicle: Boolean = false,
+    val wholeCarPrice: Int? = null
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
@@ -126,5 +128,7 @@ data class SearchRideItem(
     val frontSeatIsAvailable: Boolean = true,
     val frontSeatPrice: Int = 0,
     val driverId: Int = 0,
-    val destinationPrices: Map<String, Int> = emptyMap()
+    val destinationPrices: Map<String, Int> = emptyMap(),
+    val allowFullVehicle: Boolean = false,
+    val wholeCarPrice: Int? = null
 )

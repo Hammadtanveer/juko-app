@@ -77,6 +77,9 @@ data class RideDetailsScreen(
         }
         var destinationPrices by remember(ride) { mutableStateOf(ride.destinationPrices) }
         var currentBasePrice by remember(ride) { mutableStateOf(ride.price) }
+        var allowFullVehicle by remember(ride) { mutableStateOf(ride.allowFullVehicle) }
+        var wholeCarPrice by remember(ride) { mutableStateOf(ride.wholeCarPrice) }
+        var isWholeCarSelected by remember(ride) { mutableStateOf(false) }
 
         LaunchedEffect(ride.id) {
             try {
@@ -86,6 +89,13 @@ data class RideDetailsScreen(
                     frontSeatPrice = latest.frontSeatPrice
                     if (!latest.frontSeatIsAvailable) {
                         isFrontSeatSelected = false
+                    }
+                    allowFullVehicle = latest.allowFullVehicle
+                    if (latest.wholeCarPrice != null) {
+                        wholeCarPrice = latest.wholeCarPrice
+                    }
+                    if (!latest.allowFullVehicle || (latest.wholeCarPrice ?: 0) <= 0) {
+                        isWholeCarSelected = false
                     }
                     if (latest.availableSeats >= 0) {
                         currentAvailableSeats = latest.availableSeats
@@ -126,8 +136,10 @@ data class RideDetailsScreen(
             RouteHelper.calculateRidePrice(currentRouteLocations, selectedPickupIndex, currentBasePrice, destinationPrices)
         }
 
-        val basePrice = currentPricePerSeat * selectedSeats
-        val extraCost = if (isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
+        val canBookWholeCar = allowFullVehicle && (wholeCarPrice ?: 0) > 0 && currentAvailableSeats > 0
+        val isWholeCarActive = isWholeCarSelected && canBookWholeCar
+        val basePrice = if (isWholeCarActive) (wholeCarPrice ?: 0) else currentPricePerSeat * selectedSeats
+        val extraCost = if (!isWholeCarActive && isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
         val totalPrice = basePrice + extraCost
 
         var showBookingSuccessDialog by remember { mutableStateOf(false) }
@@ -239,8 +251,8 @@ data class RideDetailsScreen(
                                     val result = bookingRepository.bookRide(
                                         rideId = ride.id,
                                         pickupStopIndex = selectedPickupIndex,
-                                        seats = selectedSeats,
-                                        isFrontSeat = isFrontSeatSelected && isFrontSeatAvailable,
+                                        seats = if (isWholeCarActive) currentAvailableSeats else selectedSeats,
+                                        isFrontSeat = !isWholeCarActive && isFrontSeatSelected && isFrontSeatAvailable,
                                         isWindowSeat = false,
                                         passengerName = com.juko.app.core.data.AuthStateManager.currentUserName.value?.ifBlank { null }
                                             ?: com.juko.app.feature.profile.domain.DriverProfileManager.fullName.ifBlank { "Passenger" },
@@ -250,14 +262,15 @@ data class RideDetailsScreen(
                                         pickupLongitude = resolvedPickupLng,
                                         destinationLatitude = resolvedDestLat,
                                         destinationLongitude = resolvedDestLng,
-                                        bookingType = 1,
+                                        bookingType = if (isWholeCarActive) 2 else 1,
                                         driverName = ride.driverName,
                                         driverAvatar = ride.driverAvatar,
                                         vehicleName = ride.vehicleName,
                                         departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
                                         departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime },
                                         driverId = ride.driverId,
-                                        isFrontSeatAvailable = isFrontSeatAvailable
+                                        isFrontSeatAvailable = isFrontSeatAvailable,
+                                        isWholeCar = isWholeCarActive
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
@@ -288,7 +301,11 @@ data class RideDetailsScreen(
                             modifier = Modifier.height(48.dp)
                         ) {
                             Text(
-                                text = if (currentAvailableSeats > 0) "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}" else "Sold Out",
+                                text = when {
+                                    currentAvailableSeats <= 0 -> "Sold Out"
+                                    isWholeCarActive -> "Book Whole Car"
+                                    else -> "Book $selectedSeats Seat${if (selectedSeats > 1) "s" else ""}"
+                                },
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = JukoOnPrimary
@@ -535,6 +552,32 @@ data class RideDetailsScreen(
                                 fontWeight = FontWeight.Bold
                             )
 
+                            if (canBookWholeCar) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Book Whole Car", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "₹${wholeCarPrice ?: 0} for all $currentAvailableSeats seats",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = JukoOnSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isWholeCarSelected,
+                                        onCheckedChange = { isWholeCarSelected = it }
+                                    )
+                                }
+
+                                if (!isWholeCarActive) {
+                                    HorizontalDivider(color = JukoOutlineVariant)
+                                }
+                            }
+
+                            if (!isWholeCarActive) {
                             // Seat Count Stepper
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -592,6 +635,7 @@ data class RideDetailsScreen(
                                         onCheckedChange = { isFrontSeatSelected = it }
                                     )
                                 }
+                            }
                             }
 
 

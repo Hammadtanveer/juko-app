@@ -474,29 +474,39 @@ class PostRideViewModel(
         val generation = ++scheduleGeneration
         val snapshot = _state.value
         val departure = parseDeparture(snapshot)
-        _state.update { it.copy(departureDateTime = departure, arrivalDateTime = null, arrivalTime = "", journeyTime = "") }
+        _state.update {
+            it.copy(
+                departureDateTime = departure,
+                arrivalDateTime = null,
+                arrivalTime = "",
+                journeyTime = "",
+                routeDistancesKm = emptyMap()
+            )
+        }
         routeCalcJob = screenModelScope.launch {
-            if (snapshot.origin.isBlank() || snapshot.destination.isBlank() || departure == null) return@launch
-            val durationMinutes = placesAutocompleteService.calculateRouteDurationMinutes(
+            if (snapshot.origin.isBlank() || snapshot.destination.isBlank()) return@launch
+            val summary = placesAutocompleteService.calculateRouteSummary(
                 origin = snapshot.origin,
                 destination = snapshot.destination,
                 originLoc = snapshot.originLocation,
                 destinationLoc = snapshot.destinationLocation,
                 pickupPoints = snapshot.pickupPoints
-            ).coerceAtLeast(1)
+            )
             currentCoroutineContext().ensureActive()
             if (generation != scheduleGeneration) return@launch
+            val durationMinutes = summary.durationMinutes.coerceAtLeast(1)
             val zone = TimeZone.currentSystemDefault()
-            val arrival = (departure.toInstant(zone) + durationMinutes.minutes).toLocalDateTime(zone)
+            val arrival = departure?.let { (it.toInstant(zone) + durationMinutes.minutes).toLocalDateTime(zone) }
             val hours = durationMinutes / 60
             val minutes = durationMinutes % 60
             val journey = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
             _state.update {
                 if (generation != scheduleGeneration) it else it.copy(
                     arrivalDateTime = arrival,
-                    arrivalDate = formatScheduleDate(arrival),
-                    arrivalTime = formatScheduleTime(arrival),
-                    journeyTime = journey
+                    arrivalDate = arrival?.let(::formatScheduleDate) ?: "",
+                    arrivalTime = arrival?.let(::formatScheduleTime) ?: "",
+                    journeyTime = if (arrival != null) journey else "",
+                    routeDistancesKm = summary.distancesToDestinationKm
                 )
             }
         }

@@ -100,20 +100,30 @@ private suspend fun validateAndProcessImage(context: Context, uri: Uri): ImageVa
             )
         }
 
-        val inputStream = contentResolver.openInputStream(uri)
-            ?: return@withContext ImageValidationResult(error = "We couldn't read this image. Please select another one.")
-        val originalBitmap = BitmapFactory.decodeStream(inputStream)
-        inputStream.close()
-
-        if (originalBitmap == null) {
+        val maxDim = 512
+        val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val boundsOpened = contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOptions)
+            true
+        } ?: false
+        if (!boundsOpened) {
+            return@withContext ImageValidationResult(error = "We couldn't read this image. Please select another one.")
+        }
+        if (boundsOptions.outWidth <= 0 || boundsOptions.outHeight <= 0) {
             return@withContext ImageValidationResult(error = "We couldn't process this image. Please try another one.")
         }
 
+        val decodeOptions = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(boundsOptions.outWidth, boundsOptions.outHeight, maxDim, maxDim)
+        }
+        val originalBitmap = contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOptions)
+        } ?: return@withContext ImageValidationResult(error = "We couldn't process this image. Please try another one.")
+
         // Downscale image to max 512px dimension for optimal profile upload size
-        val maxDim = 512f
         val width = originalBitmap.width
         val height = originalBitmap.height
-        val scale = if (max(width, height) > maxDim) maxDim / max(width, height) else 1f
+        val scale = if (max(width, height) > maxDim) maxDim.toFloat() / max(width, height) else 1f
 
         val targetWidth = (width * scale).toInt().coerceAtLeast(1)
         val targetHeight = (height * scale).toInt().coerceAtLeast(1)
@@ -124,16 +134,27 @@ private suspend fun validateAndProcessImage(context: Context, uri: Uri): ImageVa
             originalBitmap
         }
 
-        val outputStream = ByteArrayOutputStream()
-        val (finalMime, outFileName) = if (isPng) {
-            scaledBitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
-            Pair("image/png", "profile.png")
-        } else {
-            scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream)
-            Pair("image/jpeg", "profile.jpg")
+        val byteArray: ByteArray
+        val finalMime: String
+        val outFileName: String
+        try {
+            val outputStream = ByteArrayOutputStream()
+            if (isPng) {
+                scaledBitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
+                finalMime = "image/png"
+                outFileName = "profile.png"
+            } else {
+                scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 85, outputStream)
+                finalMime = "image/jpeg"
+                outFileName = "profile.jpg"
+            }
+            byteArray = outputStream.toByteArray()
+        } finally {
+            if (scaledBitmap !== originalBitmap) {
+                scaledBitmap.recycle()
+            }
+            originalBitmap.recycle()
         }
-
-        val byteArray = outputStream.toByteArray()
 
         ImageValidationResult(
             imageData = ProfileImageData(
@@ -146,4 +167,16 @@ private suspend fun validateAndProcessImage(context: Context, uri: Uri): ImageVa
         JukoLogger.e("ImagePicker", "Image processing error: ${e.message}")
         ImageValidationResult(error = "We couldn't process this image. Please try another one.")
     }
+}
+
+internal fun calculateInSampleSize(width: Int, height: Int, reqWidth: Int, reqHeight: Int): Int {
+    var inSampleSize = 1
+    if (height > reqHeight || width > reqWidth) {
+        val halfHeight = height / 2
+        val halfWidth = width / 2
+        while (halfHeight / inSampleSize >= reqHeight && halfWidth / inSampleSize >= reqWidth) {
+            inSampleSize *= 2
+        }
+    }
+    return inSampleSize
 }

@@ -152,7 +152,9 @@ class SearchRepositoryImpl(
             if (response.status.isSuccess()) {
                 val responseText = response.bodyAsText()
                 JukoLogger.response("SearchAPI", statusCode, responseText)
-                val rides = parseSearchRidesResponse(responseText, json)
+                val rides = parseSearchRidesResponse(responseText, json).map { item ->
+                    item.withProximityDistances(pickupLat, pickupLng, destinationLat, destinationLng)
+                }
                 JukoLogger.d("SearchAPI", "Successfully parsed ${rides.size} ride(s).")
                 rides
             } else {
@@ -476,6 +478,13 @@ class SearchRepositoryImpl(
                             ?: 0
                     }
 
+                    val parsedAllowFullVehicle = parseJsonBool(targetObj["allow_full_vehicle"])
+                        ?: parseJsonBool(obj["allow_full_vehicle"])
+                        ?: false
+                    val wholeCarRaw = (targetObj["whole_car_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        ?: (obj["whole_car_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    val parsedWholeCarPrice = wholeCarRaw?.toDoubleOrNull()?.toInt() ?: wholeCarRaw?.toIntOrNull()
+
                     results.add(
                         SearchRideItem(
                             id = id,
@@ -501,7 +510,9 @@ class SearchRepositoryImpl(
                             frontSeatIsAvailable = resolvedFrontSeatAvailable,
                             frontSeatPrice = frontSeatPrice,
                             driverId = parsedDriverId,
-                            destinationPrices = destPricesMap
+                            destinationPrices = destPricesMap,
+                            allowFullVehicle = parsedAllowFullVehicle,
+                            wholeCarPrice = parsedWholeCarPrice
                         )
                     )
                 } catch (itemEx: Exception) {
@@ -575,6 +586,31 @@ class SearchRepositoryImpl(
         } else {
             str
         }
+    }
+
+    private fun SearchRideItem.withProximityDistances(
+        pickupLat: Double,
+        pickupLng: Double,
+        destinationLat: Double,
+        destinationLng: Double
+    ): SearchRideItem {
+        val boardingDistances = routeLocations
+            .filter { !it.isDestination && it.latitude != null && it.longitude != null }
+            .map { com.juko.app.core.location.haversineDistanceKm(pickupLat, pickupLng, it.latitude!!, it.longitude!!) }
+        val minDepartureKm = boardingDistances.minOrNull() ?: departureDistanceKm
+
+        val destLoc = routeLocations.lastOrNull { it.isDestination && it.latitude != null && it.longitude != null }
+            ?: routeLocations.lastOrNull { it.latitude != null && it.longitude != null }
+        val arrivalKm = if (destLoc?.latitude != null && destLoc.longitude != null) {
+            com.juko.app.core.location.haversineDistanceKm(destinationLat, destinationLng, destLoc.latitude, destLoc.longitude)
+        } else {
+            arrivalDistanceKm
+        }
+
+        return copy(
+            departureDistanceKm = minDepartureKm,
+            arrivalDistanceKm = arrivalKm
+        )
     }
 }
 

@@ -32,6 +32,7 @@ data class PostRideState(
     // Pricing: Each boarding point -> Final Destination
     val pricePerSeat: Int = 450, // Origin -> Final Destination price
     val destinationPrices: Map<String, Int> = emptyMap(), // Key: Boarding City Name, Value: Price to Final Destination
+    val routeDistancesKm: Map<String, Double> = emptyMap(), // Key: Boarding City Name, Value: Distance to Final Destination in km
 
     // Step 2: Preferences & Seats (Seats 1 to 6)
     val selectedVehicle: VehicleItem? = null,

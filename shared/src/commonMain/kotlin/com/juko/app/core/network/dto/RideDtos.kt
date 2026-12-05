@@ -551,6 +551,12 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         ?: (ride?.get("seats") as? JsonPrimitive)?.content?.toIntOrNull()
         ?: availableSeats
 
+    val effectiveAllowFullVehicle = allowFullVehicle ||
+        (ride?.get("allow_full_vehicle") as? JsonPrimitive)?.booleanOrNull == true
+    val effectiveWholeCarPriceRaw = wholeCarPrice ?: (ride?.get("whole_car_price") as? JsonPrimitive)?.content
+    val effectiveWholeCarPrice = effectiveWholeCarPriceRaw?.toDoubleOrNull()?.toInt()
+        ?: effectiveWholeCarPriceRaw?.toIntOrNull()
+
     return SearchRideItem(
         id = effectiveId,
         departureTime = departureDisplay.ifBlank { "08:00 AM" },
@@ -575,7 +581,9 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         frontSeatIsAvailable = frontSeatAvailableResolved,
         frontSeatPrice = frontSeatPriceResolved,
         driverId = driver?.id?.toIntOrNull() ?: 0,
-        destinationPrices = destPricesMap
+        destinationPrices = destPricesMap,
+        allowFullVehicle = effectiveAllowFullVehicle,
+        wholeCarPrice = effectiveWholeCarPrice
     )
 }
 
@@ -873,7 +881,9 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         frontSeatPrice = resolvedFrontSeatPrice,
         autoAcceptBooking = autoAcceptBooking,
         driverId = parsedDriverId,
-        departureYear = try { startTime?.let { Instant.parse(it).toLocalDateTime(TimeZone.currentSystemDefault()).year } } catch (_: Exception) { null }
+        departureYear = try { startTime?.let { Instant.parse(it).toLocalDateTime(TimeZone.currentSystemDefault()).year } } catch (_: Exception) { null },
+        allowFullVehicle = allowFullVehicle,
+        wholeCarPrice = wholeCarPrice?.toDoubleOrNull()?.toInt() ?: wholeCarPrice?.toIntOrNull()
     )
 }
 

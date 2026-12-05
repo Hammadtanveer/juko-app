@@ -642,6 +642,7 @@ private fun DestinationPricingBreakdown(state: PostRideState, onEvent: (PostRide
             DestinationPriceCard(
                 fromPoint = point,
                 toDestination = state.destination,
+                distanceKm = state.routeDistancesKm[point],
                 price = price,
                 onPriceChange = { newPrice ->
                     onEvent(PostRideEvent.DestinationPriceChanged(point, newPrice))
@@ -655,6 +656,7 @@ private fun DestinationPricingBreakdown(state: PostRideState, onEvent: (PostRide
 private fun DestinationPriceCard(
     fromPoint: String,
     toDestination: String,
+    distanceKm: Double?,
     price: Int,
     onPriceChange: (Int) -> Unit
 ) {
@@ -696,6 +698,20 @@ private fun DestinationPriceCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = JukoOnSurfaceVariant
                 )
+                if (distanceKm != null && distanceKm > 0.0) {
+                    val roundedTenths = kotlin.math.round(distanceKm * 10.0) / 10.0
+                    val distanceText = if (roundedTenths % 1.0 == 0.0) {
+                        "${roundedTenths.toInt()} km"
+                    } else {
+                        "$roundedTenths km"
+                    }
+                    Text(
+                        text = "Distance: $distanceText",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {

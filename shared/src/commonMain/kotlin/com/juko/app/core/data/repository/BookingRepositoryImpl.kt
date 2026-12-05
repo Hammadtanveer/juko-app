@@ -468,7 +468,9 @@ class BookingRepositoryImpl(
 
         driverId: Int,
 
-        isFrontSeatAvailable: Boolean
+        isFrontSeatAvailable: Boolean,
+
+        isWholeCar: Boolean
 
     ): Result<CustomerBookingModel> {
 
@@ -598,15 +600,17 @@ class BookingRepositoryImpl(
 
         // 3. For individual seat bookings, booking_type must strictly be 1 (SEAT).
 
-        // booking_type = 2 (WHOLE_CAR) is reserved exclusively for full vehicle bookings.
+        // booking_type = 2 (WHOLE_CAR) is reserved exclusively for explicit full vehicle bookings.
 
-        val safeBookingType = if (bookingType == 2) 1 else bookingType
+        val safeBookingType = if (isWholeCar) 2 else if (bookingType == 2) 1 else bookingType
 
 
 
-        // 3. Resolve seat type: 2 for Front seat, 1 for Normal seat
+        // 3. Resolve seat type: 2 for Front seat, 1 for Normal seat (always Normal for whole-car)
 
         val seatType = when {
+
+            isWholeCar -> 1
 
             isFrontSeat -> 2 // 2: Front seat per backend Enum
 

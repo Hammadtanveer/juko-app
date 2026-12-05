@@ -1547,6 +1547,71 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun bookingRepositorySendsBookingTypeTwoWhenIsWholeCarIsTrue() = runTest {
+        var capturedBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        capturedBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """
+                                {
+                                  "data": {
+                                    "id": 103,
+                                    "uuid": "uuid_103",
+                                    "ride": 999,
+                                    "customer": 1,
+                                    "seats_booked": 4,
+                                    "booking_type": 2,
+                                    "seat_type": 1,
+                                    "source": "Delhi",
+                                    "destination": "Agra",
+                                    "total_amount": "1500.00",
+                                    "booking_status": 1
+                                  },
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.Created,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 4,
+            isFrontSeat = true,
+            bookingType = 2,
+            source = "Delhi",
+            destination = "Agra",
+            isFrontSeatAvailable = true,
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081,
+            isWholeCar = true
+        )
+
+        assertTrue(result.isSuccess)
+        assertNotNull(capturedBody)
+        assertTrue(capturedBody!!.contains("\"booking_type\":2"), "Whole car booking must send booking_type 2")
+        assertTrue(capturedBody!!.contains("\"seat_type\":1"), "Whole car booking must send seat_type 1")
+    }
+
+    @Test
     fun searchRidesParsesCustomFrontSeatPrice() = runTest {
         val mockClient = HttpClient(MockEngine) {
             install(ContentNegotiation) { json(json) }

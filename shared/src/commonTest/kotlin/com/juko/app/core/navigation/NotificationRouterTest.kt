@@ -61,6 +61,34 @@ class NotificationRouterTest {
     }
 
     @Test
+    fun bookingRequestVariantsAndMissingRideIdRouteToDriverPublishTab() {
+        val variantRoute = NotificationRouter.resolveRoute(
+            mapOf(
+                "type" to "booking",
+                "booking_id" to "77",
+                "title" to "New Booking Request",
+                "body" to "A customer has requested to book a seat on your ride."
+            )
+        )
+        assertEquals(
+            NotificationRoute.PublishedRide(
+                rideId = "",
+                title = "New Booking Request",
+                body = "A customer has requested to book a seat on your ride."
+            ),
+            variantRoute
+        )
+
+        val requestTypeRoute = NotificationRouter.resolveRoute(
+            mapOf(
+                "type" to "booking_requested",
+                "ride_id" to "404"
+            )
+        )
+        assertEquals(NotificationRoute.PublishedRide(rideId = "404"), requestTypeRoute)
+    }
+
+    @Test
     fun bookingAcceptedRoutesPassengerToBookedRideDetail() {
         val route = NotificationRouter.resolveRoute(
             mapOf(

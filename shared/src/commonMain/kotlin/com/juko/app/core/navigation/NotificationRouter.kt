@@ -104,13 +104,17 @@ object NotificationRouter {
             }
         }
 
-        if (type in DRIVER_RIDE_TYPES) {
-            val targetRide = effectiveRideIdStr.orEmpty()
-            return if (targetRide.isNotBlank()) {
-                NotificationRoute.PublishedRide(rideId = targetRide, title = notifTitle, body = notifBody)
-            } else {
-                NotificationRoute.Notifications
-            }
+        val isDriverRequest = type in DRIVER_RIDE_TYPES ||
+            (type != null && ("request" in type || type == "new_booking")) ||
+            "booking request" in notifTitle.lowercase() ||
+            "requested to book" in notifBody.lowercase()
+
+        if (isDriverRequest) {
+            return NotificationRoute.PublishedRide(
+                rideId = effectiveRideIdStr.orEmpty(),
+                title = notifTitle,
+                body = notifBody
+            )
         }
 
         if (type != null && "booking" in type) {
