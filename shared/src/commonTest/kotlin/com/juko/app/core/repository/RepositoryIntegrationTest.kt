@@ -1633,7 +1633,7 @@ class RepositoryIntegrationTest {
                                       "seat_options": [
                                         {
                                           "id": 1,
-                                          "seat_type": 1,
+                                          "seat_type": 2,
                                           "additional_price": "100.00"
                                         }
                                       ],
@@ -2254,5 +2254,59 @@ class RepositoryIntegrationTest {
         assertEquals(300, estimates[0].minimumPrice)
         assertEquals(550, estimates[0].maximumPrice)
         assertEquals(380, estimates[1].recommendedPrice)
+    }
+
+    @Test
+    fun updatePublishedRidePreservesExistingSettings() = runTest {
+        var capturedUpdateBody: String? = null
+        val existingRide = PublishedRideModel(
+            id = "808",
+            origin = "Delhi",
+            destination = "Agra",
+            dateTime = "15 Oct, 09:00 AM",
+            departureDate = "2026-10-15",
+            departureTime = "09:00 AM",
+            totalSeats = 4,
+            pricePerSeat = 400,
+            frontSeatIsAvailable = true,
+            frontSeatPrice = 120,
+            autoAcceptBooking = true,
+            allowFullVehicle = true,
+            wholeCarPrice = 1500,
+            hasRoofRack = true,
+            routeLocations = listOf(
+                com.juko.app.core.model.RouteLocation(id = "s0", name = "Delhi", order = 0, isSource = true, latitude = 28.6139, longitude = 77.2090),
+                com.juko.app.core.model.RouteLocation(id = "s1", name = "Agra", order = 1, isDestination = true, latitude = 27.1767, longitude = 78.0081)
+            )
+        )
+        RideStateManager.setPublishedRides(listOf(existingRide))
+
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/808/update/") {
+                        capturedUpdateBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """{"data":{"id":808,"source":"Delhi","destination":"Agra","price_per_seat":"450","available_seats":4,"allow_full_vehicle":true,"whole_car_price":"1500","auto_accept_booking":true},"errors":null}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(content = """{"error":"Not Found"}""", status = HttpStatusCode.NotFound, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                    }
+                }
+            }
+        }
+
+        val repo = RideRepositoryImpl(mockClient, AppConfig)
+        val ok = repo.updatePublishedRide(rideId = "808", pricePerSeat = 450, routeDurationMinutes = 180)
+        assertTrue(ok)
+        assertNotNull(capturedUpdateBody)
+        assertTrue(capturedUpdateBody!!.contains("\"allow_full_vehicle\":true"))
+        assertTrue(capturedUpdateBody!!.contains("\"whole_car_price\":\"1500\""))
+        assertTrue(capturedUpdateBody!!.contains("\"auto_accept_booking\":true"))
+        assertTrue(capturedUpdateBody!!.contains("\"has_roof_rack\":true"))
+        assertTrue(capturedUpdateBody!!.contains("\"seat_type\":2"))
     }
 }

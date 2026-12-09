@@ -76,7 +76,8 @@ data class PublishedRideModel(
     val driverId: Int = 0,
     val departureYear: Int? = null,
     val allowFullVehicle: Boolean = false,
-    val wholeCarPrice: Int? = null
+    val wholeCarPrice: Int? = null,
+    val hasRoofRack: Boolean = false
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }

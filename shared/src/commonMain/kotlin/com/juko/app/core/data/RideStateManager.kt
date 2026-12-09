@@ -433,7 +433,7 @@ object RideStateManager {
         hasSyncedFromNetwork = true
         val cancelledIds = _cancelledRideIds.value
         val currentMap = _publishedRides.value.associateBy { it.id }
-        val active = rides.filter { it.status != "Cancelled" && it.id !in cancelledIds }.map { newRide ->
+        val active = rides.filter { it.status != "Cancelled" && it.status != "Completed" && it.id !in cancelledIds }.map { newRide ->
             val existing = currentMap[newRide.id]
             if (existing != null && newRide.passengersList.isEmpty() && existing.passengersList.isNotEmpty()) {
                 newRide.copy(
@@ -444,26 +444,27 @@ object RideStateManager {
                 newRide
             }
         }
-        val cancelled = rides.filter { it.status == "Cancelled" || it.id in cancelledIds }
+        val archivedRides = rides.filter { it.status == "Cancelled" || it.status == "Completed" || it.id in cancelledIds }
         _publishedRides.value = active
-        if (cancelled.isNotEmpty()) {
-            val histList = cancelled.map { r ->
+        if (archivedRides.isNotEmpty()) {
+            val histList = archivedRides.map { r ->
                 HistoryRideModel(
                     id = "hist_ride_${r.id}",
                     origin = r.origin,
                     destination = r.destination,
                     dateTime = r.dateTime,
                     price = r.pricePerSeat,
-                    status = "Cancelled",
-                    userRole = "DRIVER"
+                    status = if (r.status == "Completed") "Completed" else "Cancelled",
+                    userRole = "DRIVER",
+                    numericRideId = r.id.toIntOrNull()
                 )
             }
             _rideHistory.update { current ->
                 val newIds = histList.map { it.id }.toSet()
-                val legacyIds = cancelled.map { "hist_${it.id}" }.toSet()
+                val legacyIds = archivedRides.map { "hist_${it.id}" }.toSet()
                 val remaining = current.filterNot { item ->
                     item.id in newIds || item.id in legacyIds ||
-                    histList.any { nh -> nh.origin == item.origin && nh.destination == item.destination && nh.dateTime == item.dateTime && item.status == "Cancelled" }
+                    histList.any { nh -> nh.origin == item.origin && nh.destination == item.destination && nh.dateTime == item.dateTime && item.status == nh.status }
                 }
                 histList + remaining
             }

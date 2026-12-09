@@ -435,7 +435,7 @@ class SearchRepositoryImpl(
 
                     val frontSeatOption = seatOptionsArr?.mapNotNull { it as? kotlinx.serialization.json.JsonObject }?.firstOrNull { opt ->
                         val st = (opt["seat_type"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
-                        st == "2" || st == "1" || st.equals("front", ignoreCase = true) || st.equals("front_seat", ignoreCase = true)
+                        st == "2" || st.equals("front", ignoreCase = true) || st.equals("front_seat", ignoreCase = true)
                     }
                     val frontSeatPrice = frontSeatOption?.get("additional_price")?.let { priceElem ->
                         (priceElem as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
@@ -459,7 +459,7 @@ class SearchRepositoryImpl(
                                 seatOptionsArr.any { opt ->
                                     val st = (opt as? kotlinx.serialization.json.JsonObject)?.get("seat_type")
                                     val stContent = (st as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
-                                    stContent == "2" || stContent == "1" || stContent.equals("front", ignoreCase = true) || stContent.equals("front_seat", ignoreCase = true)
+                                    stContent == "2" || stContent.equals("front", ignoreCase = true) || stContent.equals("front_seat", ignoreCase = true)
                                 }
                             } else if (frontSeatPrice > 0) {
                                 true

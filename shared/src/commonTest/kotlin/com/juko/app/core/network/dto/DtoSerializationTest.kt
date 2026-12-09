@@ -714,7 +714,7 @@ class DtoSerializationTest {
               "front_seat_price": "100.00",
               "seat_options": [
                 {
-                  "seat_type": 1,
+                  "seat_type": 2,
                   "additional_price": "100.00"
                 }
               ]
@@ -725,6 +725,24 @@ class DtoSerializationTest {
         val published = parsed.toPublishedRideModel()
         assertEquals(true, published.frontSeatIsAvailable)
         assertEquals(100, published.frontSeatPrice)
+
+        val jsonNormalSeatOnly = """
+            {
+              "id": 779,
+              "source": "Delhi",
+              "destination": "Agra",
+              "status": 4,
+              "seat_options": [
+                {
+                  "seat_type": 1,
+                  "additional_price": "0.00"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedNormalOnly = json.decodeFromString<CreateRideDetailOutputDto>(jsonNormalSeatOnly).toPublishedRideModel()
+        assertEquals(false, parsedNormalOnly.frontSeatIsAvailable)
+        assertEquals("Completed", parsedNormalOnly.status)
 
         val jsonWithFalseFrontSeat = """
             {

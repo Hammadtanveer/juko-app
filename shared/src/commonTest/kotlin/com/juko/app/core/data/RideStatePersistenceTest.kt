@@ -224,4 +224,23 @@ class RideStatePersistenceTest {
 
         assertEquals(2, RideStateManager.selectedRidesTab.value)
     }
+
+    @Test
+    fun testCompletedRidesMoveToHistoryWithoutDuplicates() {
+        val completedRide = PublishedRideModel(
+            id = "501",
+            origin = "Delhi",
+            destination = "Jaipur",
+            dateTime = "10 Oct, 08:00 AM",
+            status = "Completed",
+            totalSeats = 4,
+            pricePerSeat = 500
+        )
+        RideStateManager.setPublishedRides(listOf(completedRide))
+        RideStateManager.setPublishedRides(listOf(completedRide))
+
+        assertTrue(RideStateManager.publishedRides.value.isEmpty())
+        assertEquals(1, RideStateManager.rideHistory.value.count { it.id == "hist_ride_501" })
+        assertEquals("Completed", RideStateManager.rideHistory.value.first { it.id == "hist_ride_501" }.status)
+    }
 }

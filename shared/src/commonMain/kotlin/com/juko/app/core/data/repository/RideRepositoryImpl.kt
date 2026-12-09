@@ -35,8 +35,10 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -388,7 +390,15 @@ class RideRepositoryImpl(
 
     private fun parseToIsoDateTime(dateStr: String?, timeStr: String?, fallbackHourOffset: Int = 0): String {
         val cleanDate = dateStr?.trim() ?: ""
+        val zone = TimeZone.currentSystemDefault()
         if (cleanDate.contains("T")) {
+            val hasExplicitZone = cleanDate.endsWith("Z", ignoreCase = true) ||
+                Regex("""[+-]\d{2}:?\d{2}$""").containsMatchIn(cleanDate.substringAfter("T"))
+            if (hasExplicitZone) {
+                try {
+                    return (Instant.parse(cleanDate) + fallbackHourOffset.hours).toString()
+                } catch (_: Exception) {}
+            }
             val tParts = cleanDate.split("T")
             val datePart = tParts[0]
             val timePart = tParts.getOrNull(1)?.substringBefore("+")?.substringBefore("Z")
@@ -399,24 +409,19 @@ class RideRepositoryImpl(
                 val year = ymdMatch.groupValues[1].toInt()
                 val month = ymdMatch.groupValues[2].toInt()
                 val day = ymdMatch.groupValues[3].toInt()
-                val finalH = (h + fallbackHourOffset) % 24
-                val yStr = year.toString().padStart(4, '0')
-                val mStr = month.toString().padStart(2, '0')
-                val dStr = day.toString().padStart(2, '0')
-                val hStr = finalH.toString().padStart(2, '0')
-                val minStr = m.toString().padStart(2, '0')
-                return "${yStr}-${mStr}-${dStr}T${hStr}:${minStr}:00Z"
+                val instant = LocalDateTime(year, month, day, h.coerceIn(0, 23), m.coerceIn(0, 59), 0).toInstant(zone)
+                return (instant + fallbackHourOffset.hours).toString()
             }
         }
 
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val now = Clock.System.now().toLocalDateTime(zone)
         val today = now.date
         var year = today.year
         var month = today.monthNumber
         var day = today.dayOfMonth
 
         if (cleanDate.equals("Tomorrow", ignoreCase = true)) {
-            val tomorrow = Clock.System.now().plus(kotlin.time.Duration.parse("24h")).toLocalDateTime(TimeZone.currentSystemDefault()).date
+            val tomorrow = Clock.System.now().plus(24.hours).toLocalDateTime(zone).date
             year = tomorrow.year
             month = tomorrow.monthNumber
             day = tomorrow.dayOfMonth
@@ -441,13 +446,9 @@ class RideRepositoryImpl(
             }
         }
 
-        val (parsedHour, parsedMin) = parseTime(timeStr, defaultHour = 8 + fallbackHourOffset)
-        val yStr = year.toString().padStart(4, '0')
-        val mStr = month.toString().padStart(2, '0')
-        val dStr = day.toString().padStart(2, '0')
-        val hStr = parsedHour.toString().padStart(2, '0')
-        val minStr = parsedMin.toString().padStart(2, '0')
-        return "${yStr}-${mStr}-${dStr}T${hStr}:${minStr}:00Z"
+        val (parsedHour, parsedMin) = parseTime(timeStr, defaultHour = 8)
+        val localInstant = LocalDateTime(year, month, day, parsedHour.coerceIn(0, 23), parsedMin.coerceIn(0, 59), 0).toInstant(zone)
+        return (localInstant + fallbackHourOffset.hours).toString()
     }
 
     private fun parseTime(timeStr: String?, defaultHour: Int = 8): Pair<Int, Int> {
@@ -535,11 +536,10 @@ class RideRepositoryImpl(
         }
 
         // Use the same route duration shown by the edit screen for the update request.
-        val localStart = LocalDateTime.parse(parseToIsoDateTime(
+        val startInstant = Instant.parse(parseToIsoDateTime(
             departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
             departureTime ?: existingRide?.departureTime ?: "08:00 AM"
-        ).removeSuffix("Z"))
-        val startInstant = localStart.toInstant(TimeZone.currentSystemDefault())
+        ))
         val duration = routeDurationMinutes ?: placesService.calculateRouteDurationMinutes(
             origin = safeOrigin,
             destination = safeDestination,
@@ -580,6 +580,17 @@ class RideRepositoryImpl(
             )
         } ?: emptyList()
 
+        val preservedSeatOptions = if (existingRide?.frontSeatIsAvailable == true) {
+            listOf(
+                CreateRideSeatOptionInputDto(
+                    seatType = 2,
+                    additionalPrice = existingRide.frontSeatPrice.toString()
+                )
+            )
+        } else {
+            emptyList()
+        }
+
         val requestDto = UpdateRideDetailInputDto(
             source = safeOrigin,
             destination = safeDestination,
@@ -587,15 +598,16 @@ class RideRepositoryImpl(
             endTime = endIso,
             totalOfferSeats = safeTotalSeats,
             pricePerSeat = safePrice,
-            allowFullVehicle = false,
-            wholeCarPrice = null,
-            autoAcceptBooking = false,
+            allowFullVehicle = existingRide?.allowFullVehicle ?: false,
+            wholeCarPrice = existingRide?.wholeCarPrice?.toString(),
+            autoAcceptBooking = existingRide?.autoAcceptBooking ?: false,
             pickupLatitude = formatCoordinate(pLat!!),
             pickupLongitude = formatCoordinate(pLng!!),
             destinationLatitude = formatCoordinate(dLat!!),
             destinationLongitude = formatCoordinate(dLng!!),
-            seatOptions = emptyList(),
-            stops = stopsList
+            seatOptions = preservedSeatOptions,
+            stops = stopsList,
+            hasRoofRack = existingRide?.hasRoofRack ?: false
         )
 
         JukoLogger.d("RideAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
