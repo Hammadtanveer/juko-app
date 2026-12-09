@@ -5,7 +5,10 @@ import com.juko.app.core.config.AppEnvironment
 import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.InMemoryTokenManager
 import com.juko.app.core.network.createJson
+import com.juko.app.core.network.dto.OtpPurpose
+import com.juko.app.core.network.dto.OtpType
 import com.juko.app.feature.auth.data.repository.AuthRepositoryImpl
+import com.juko.app.feature.profile.domain.DriverProfileManager
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -189,12 +192,117 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun verifyOtpForForgotPasswordReturnsResetTokenWithoutSavingSession() = runTest {
+        DriverProfileManager.reset()
+        val mockEngine = MockEngine { request ->
+            assertEquals("/v1/users/otp/verify/", request.url.encodedPath)
+            respond(
+                content = """
+                    {
+                        "data": {
+                            "reset_token": "reset_tok_abc",
+                            "user": {
+                                "id": 78,
+                                "uuid": "usr_78",
+                                "name": "Reset User",
+                                "email": "reset@juko.app",
+                                "is_email_verified": true
+                            },
+                            "tokens": {
+                                "access": "should_not_save_access",
+                                "refresh": "should_not_save_refresh"
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val forgotResult = repository.verifyOtp(
+            email = "reset@juko.app",
+            otp = "1234",
+            purpose = OtpPurpose.FORGOT_PASSWORD,
+            type = OtpType.EMAIL
+        )
+
+        assertTrue(forgotResult.isSuccess)
+        assertEquals("reset_tok_abc", forgotResult.getOrNull()?.resetToken)
+        assertEquals(null, tokenManager.getAccessToken())
+        assertEquals(null, tokenManager.getRefreshToken())
+        assertFalse(AuthStateManager.isLoggedIn.value)
+        assertEquals("", DriverProfileManager.email)
+
+        val resetPurposeResult = repository.verifyOtp(
+            email = "reset@juko.app",
+            otp = "1234",
+            purpose = OtpPurpose.PASSWORD_RESET,
+            type = OtpType.EMAIL
+        )
+        assertTrue(resetPurposeResult.isSuccess)
+        assertEquals("reset_tok_abc", resetPurposeResult.getOrNull()?.resetToken)
+        assertEquals(null, tokenManager.getAccessToken())
+        assertFalse(AuthStateManager.isLoggedIn.value)
+    }
+
+    @Test
+    fun verifyOtpExtractsTopLevelResetTokenWhenDataResetTokenIsBlankOrMissing() = runTest {
+        val mockEngine = MockEngine {
+            respond(
+                content = """
+                    {
+                        "reset_token": "top_level_reset_tok",
+                        "data": {
+                            "reset_token": "  ",
+                            "user": {
+                                "id": 79,
+                                "uuid": "usr_79",
+                                "name": "Reset User",
+                                "email": "reset@juko.app",
+                                "is_email_verified": true
+                            }
+                        }
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val client = HttpClient(mockEngine) {
+            install(ContentNegotiation) { json(json) }
+        }
+
+        val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
+        val result = repository.verifyOtp(
+            email = "reset@juko.app",
+            otp = "1234",
+            purpose = OtpPurpose.FORGOT_PASSWORD,
+            type = OtpType.EMAIL
+        )
+
+        assertTrue(result.isSuccess)
+        assertEquals("top_level_reset_tok", result.getOrNull()?.resetToken)
+        assertEquals(null, tokenManager.getAccessToken())
+    }
+
+    @Test
     fun logoutClearsTokenManagerAndAuthState() = runTest {
         tokenManager.saveAccessToken("active_token")
         tokenManager.saveRefreshToken("active_refresh")
         AuthStateManager.setLoggedIn(true, name = "Active", email = "active@juko.app")
 
-        val mockEngine = MockEngine {
+        var logoutPath: String? = null
+        var logoutBody: String? = null
+        val mockEngine = MockEngine { request ->
+            logoutPath = request.url.encodedPath
+            logoutBody = (request.body as? io.ktor.http.content.TextContent)?.text
             respond(
                 content = """{"message": "Logged out"}""",
                 status = HttpStatusCode.OK,
@@ -210,6 +318,8 @@ class AuthRepositoryTest {
         val result = repository.logout()
 
         assertTrue(result.isSuccess)
+        assertEquals("/v1/users/logout/", logoutPath)
+        assertTrue(logoutBody?.contains("\"refresh_token\":\"active_refresh\"") == true)
         assertEquals(null, tokenManager.getAccessToken())
         assertEquals(null, tokenManager.getRefreshToken())
         assertFalse(AuthStateManager.isLoggedIn.value)
@@ -263,11 +373,13 @@ class AuthRepositoryTest {
 
     @Test
     fun resetPasswordSuccessReturnsSuccessOn204() = runTest {
+        var requestBody: String? = null
         val mockEngine = MockEngine { request ->
             assertEquals("/v1/users/reset-password/", request.url.encodedPath)
             assertEquals("ride_sharing", request.headers["Product"])
             assertEquals("ride_sharing", request.headers["X-Product"])
             assertEquals("1", request.headers["X-Tunnel-Skip-Anti-Phishing-Page"])
+            requestBody = (request.body as? io.ktor.http.content.TextContent)?.text
             respond(
                 content = "",
                 status = HttpStatusCode.NoContent,
@@ -280,9 +392,10 @@ class AuthRepositoryTest {
         }
 
         val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
-        val result = repository.resetPassword("user@example.com", "NewPassword123!", "NewPassword123!")
+        val result = repository.resetPassword("user@example.com", "reset_token_123", "NewPassword123!", "NewPassword123!")
 
         assertTrue(result.isSuccess)
+        assertTrue(requestBody?.contains("\"reset_token\":\"reset_token_123\"") == true)
     }
 
     @Test
@@ -300,7 +413,7 @@ class AuthRepositoryTest {
         }
 
         val repository = AuthRepositoryImpl(client, tokenManager, AppConfig)
-        val result = repository.resetPassword("user@example.com", "Pass1", "Pass2")
+        val result = repository.resetPassword("user@example.com", "reset_token_123", "Pass1", "Pass2")
 
         assertTrue(result.isFailure)
         assertTrue(result.exceptionOrNull()?.message?.contains("Passwords do not match") == true)

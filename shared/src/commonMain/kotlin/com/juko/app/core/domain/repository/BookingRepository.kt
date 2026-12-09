@@ -28,7 +28,7 @@ interface BookingRepository {
     fun selectRidesTab(tabIndex: Int)
 
     /**
-     * Fetch customer bookings (GET /v1/rides/bookings/list/).
+     * Fetch customer bookings (GET /v1/rides/bookings/customer/list/).
      */
     suspend fun getCustomerBookings(bookingStatus: List<Int>? = null): List<CustomerBookingModel>
 

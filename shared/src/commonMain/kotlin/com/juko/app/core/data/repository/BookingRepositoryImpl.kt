@@ -21,6 +21,8 @@ import com.juko.app.core.model.HistoryRideModel
 
 import com.juko.app.core.network.createJson
 
+import com.juko.app.core.network.dto.BookingSeatItemDto
+
 import com.juko.app.core.network.dto.CreateBookingApiResponseDto
 
 import com.juko.app.core.network.dto.CreateBookingInputDto
@@ -150,7 +152,7 @@ class BookingRepositoryImpl(
 
         return try {
 
-            val urlBuilder = StringBuilder("${appConfig.baseUrl}/v1/rides/bookings/list/")
+            val urlBuilder = StringBuilder("${appConfig.baseUrl}/v1/rides/bookings/customer/list/")
 
             if (!bookingStatus.isNullOrEmpty()) {
 
@@ -620,15 +622,19 @@ class BookingRepositoryImpl(
 
 
 
+        val seatItems = if (safeBookingType == 2) {
+            emptyList()
+        } else {
+            listOf(BookingSeatItemDto(seatType = seatType, count = seats))
+        }
+
         val inputDto = CreateBookingInputDto(
 
             ride = numericRideId,
 
-            seatsBooked = seats,
-
             bookingType = safeBookingType,
 
-            seatType = seatType,
+            seats = seatItems,
 
             source = finalSource,
 
@@ -1260,7 +1266,7 @@ class BookingRepositoryImpl(
 
         return try {
 
-            JukoLogger.d("BookingAPI", "--> POST ${appConfig.baseUrl}/v1/rides/bookings/create/ (seats=${inputDto.seatsBooked}, seatType=${inputDto.seatType})")
+            JukoLogger.d("BookingAPI", "--> POST ${appConfig.baseUrl}/v1/rides/bookings/create/ (bookingType=${inputDto.bookingType}, seats=${inputDto.seats})")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
 

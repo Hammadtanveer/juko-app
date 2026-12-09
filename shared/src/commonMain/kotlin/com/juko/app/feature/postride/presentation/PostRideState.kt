@@ -2,6 +2,7 @@ package com.juko.app.feature.postride.presentation
 
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.location.PlaceSuggestion
+import com.juko.app.core.model.FareEstimate
 import com.juko.app.feature.profile.presentation.VehicleItem
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -29,9 +30,10 @@ data class PostRideState(
     val departureDateTime: LocalDateTime? = null,
     val arrivalDateTime: LocalDateTime? = null,
 
-    // Pricing: Each boarding point -> Final Destination
-    val pricePerSeat: Int = 450, // Origin -> Final Destination price
+    // Pricing: Each boarding point -> Final Destination (populated from backend /v1/fares/estimate/)
+    val pricePerSeat: Int = 0, // Origin -> Final Destination price
     val destinationPrices: Map<String, Int> = emptyMap(), // Key: Boarding City Name, Value: Price to Final Destination
+    val fareEstimates: Map<String, FareEstimate> = emptyMap(), // Key: Boarding City Name, Value: Backend fare estimate & range
     val routeDistancesKm: Map<String, Double> = emptyMap(), // Key: Boarding City Name, Value: Distance to Final Destination in km
 
     // Step 2: Preferences & Seats (Seats 1 to 6)

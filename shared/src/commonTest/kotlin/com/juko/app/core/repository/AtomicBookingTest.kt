@@ -183,8 +183,7 @@ class AtomicBookingTest {
 
         // Verifies exactly ONE atomic request was sent (never split sequentially)
         assertEquals(1, requestCount, "Multi-seat booking must be sent in a single atomic request")
-        assertTrue(capturedBody!!.contains("\"seats_booked\":3"))
-        assertTrue(capturedBody!!.contains("\"seat_type\":2"))
+        assertTrue(capturedBody!!.contains("\"seats\":[{\"seat_type\":2,\"count\":3}]"))
         assertNotNull(capturedIdempotencyKey, "Request must have an X-Idempotency-Key header")
 
         // Verifies only 1 customer booking exists in local state
@@ -298,8 +297,7 @@ class AtomicBookingTest {
         assertTrue(result.isSuccess)
         val booking = result.getOrThrow()
         assertEquals(1, booking.seatsBooked)
-        assertTrue(capturedBody!!.contains("\"seats_booked\":1"))
-        assertTrue(capturedBody!!.contains("\"seat_type\":1"))
+        assertTrue(capturedBody!!.contains("\"seats\":[{\"seat_type\":1,\"count\":1}]"))
         assertEquals(1, RideStateManager.customerBookings.value.size)
     }
 @Test

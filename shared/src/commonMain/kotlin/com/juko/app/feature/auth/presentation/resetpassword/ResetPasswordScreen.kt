@@ -44,6 +44,7 @@ import org.koin.compose.koinInject
 
 class ResetPasswordScreen(
     val email: String = "",
+    val resetToken: String = "",
     val otp: String = ""
 ) : Screen {
 
@@ -99,11 +100,17 @@ class ResetPasswordScreen(
                 errorMessage = "Email address is missing. Please start the password reset process again."
                 return
             }
+            val targetResetToken = resetToken.trim()
+            if (targetResetToken.isBlank()) {
+                errorMessage = "Reset token is missing or expired. Please verify your OTP again."
+                return
+            }
 
             coroutineScope.launch {
                 isLoading = true
                 val result = resetPasswordUseCase(
                     email = targetEmail,
+                    resetToken = targetResetToken,
                     newPassword = newPassword,
                     confirmPassword = confirmPassword
                 )

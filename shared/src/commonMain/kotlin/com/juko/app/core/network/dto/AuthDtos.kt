@@ -122,10 +122,12 @@ data class OtpResponseDto(
     @SerialName("access_token") val accessTokenLegacy: String? = null,
     @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
     @SerialName("access") val accessLegacy: String? = null,
-    @SerialName("refresh") val refreshLegacy: String? = null
+    @SerialName("refresh") val refreshLegacy: String? = null,
+    @SerialName("reset_token") val resetTokenLegacy: String? = null
 ) {
     val accessToken: String? get() = data?.accessToken ?: accessLegacy ?: accessTokenLegacy
     val refreshToken: String? get() = data?.refreshToken ?: refreshLegacy ?: refreshTokenLegacy
+    val resetToken: String? get() = data?.resetToken?.takeIf { it.isNotBlank() } ?: resetTokenLegacy?.takeIf { it.isNotBlank() }
 }
 
 @Serializable
@@ -136,7 +138,8 @@ data class OtpResponseDataDto(
     @SerialName("access_token") val accessTokenLegacy: String? = null,
     @SerialName("refresh_token") val refreshTokenLegacy: String? = null,
     @SerialName("access") val accessLegacy: String? = null,
-    @SerialName("refresh") val refreshLegacy: String? = null
+    @SerialName("refresh") val refreshLegacy: String? = null,
+    @SerialName("reset_token") val resetToken: String? = null
 ) {
     val accessToken: String? get() = tokens?.accessToken ?: accessLegacy ?: accessTokenLegacy
     val refreshToken: String? get() = tokens?.refreshToken ?: refreshLegacy ?: refreshTokenLegacy
@@ -150,6 +153,7 @@ data class ForgotPasswordRequestDto(
 @Serializable
 data class ResetPasswordRequestDto(
     @SerialName("email") val email: String,
+    @SerialName("reset_token") val resetToken: String,
     @SerialName("new_password") val newPassword: String,
     @SerialName("confirm_password") val confirmPassword: String
 )

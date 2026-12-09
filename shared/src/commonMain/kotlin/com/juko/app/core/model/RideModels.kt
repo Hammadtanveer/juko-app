@@ -132,3 +132,12 @@ data class SearchRideItem(
     val allowFullVehicle: Boolean = false,
     val wholeCarPrice: Int? = null
 )
+
+data class FareEstimate(
+    val latitude: Double,
+    val longitude: Double,
+    val distanceKm: Double,
+    val recommendedPrice: Int,
+    val minimumPrice: Int,
+    val maximumPrice: Int
+)

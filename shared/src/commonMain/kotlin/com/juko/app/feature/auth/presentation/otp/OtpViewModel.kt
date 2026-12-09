@@ -163,9 +163,21 @@ class OtpViewModel(
             _state.update { it.copy(isLoading = true, error = null, successMessage = null) }
 
             verifyOtpUseCase(email = email, otp = otp, purpose = purpose)
-                .onSuccess {
-                    _state.update { it.copy(isLoading = false) }
-                    _effect.send(OtpSideEffect.NavigateToNext(currentState.flow))
+                .onSuccess { user ->
+                    if (currentState.flow == OtpFlow.PASSWORD_RESET && user.resetToken.isNullOrBlank()) {
+                        val friendly = "Reset session could not be verified. Please request a new code."
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                error = friendly,
+                                canResend = true
+                            )
+                        }
+                        _effect.send(OtpSideEffect.ShowError(friendly))
+                    } else {
+                        _state.update { it.copy(isLoading = false, resetToken = user.resetToken) }
+                        _effect.send(OtpSideEffect.NavigateToNext(currentState.flow, user.resetToken))
+                    }
                 }
                 .onFailure { error ->
                     val isNoActiveOtp = error.message?.contains("No active OTP", ignoreCase = true) == true

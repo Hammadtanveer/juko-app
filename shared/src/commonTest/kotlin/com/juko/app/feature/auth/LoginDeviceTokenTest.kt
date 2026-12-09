@@ -4,10 +4,12 @@ import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.InMemoryTokenManager
 import com.juko.app.core.network.createJson
+import com.juko.app.core.util.ProfileImageData
 import com.juko.app.feature.auth.data.repository.AuthRepositoryImpl
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -15,7 +17,6 @@ import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -56,7 +57,7 @@ class LoginDeviceTokenTest {
     }
 
     @Test
-    fun missingOrBlankFcmTokenDoesNotPreventLoginOrSendAPlaceholder() = runTest {
+    fun missingOrBlankFcmTokenSendsFallbackDeviceIdAndFcmToken() = runTest {
         val bodies = mutableListOf<String>()
         val client = HttpClient(MockEngine { request ->
             bodies += (request.body as TextContent).text
@@ -70,8 +71,8 @@ class LoginDeviceTokenTest {
             assertTrue(repository.login("user@example.com", "password").isSuccess)
             bodies.forEach { body ->
                 val obj = json.parseToJsonElement(body).jsonObject
-                assertEquals(JsonNull, obj["device_id"])
-                assertEquals(JsonNull, obj["fcm_token"])
+                assertEquals(AuthRepositoryImpl.FALLBACK_DEVICE_TOKEN, obj["device_id"]?.jsonPrimitive?.content)
+                assertEquals(AuthRepositoryImpl.FALLBACK_DEVICE_TOKEN, obj["fcm_token"]?.jsonPrimitive?.content)
             }
         } finally {
             AuthStateManager.clearSessionAsync()
@@ -115,6 +116,47 @@ class LoginDeviceTokenTest {
             val obj = json.parseToJsonElement(capturedBody).jsonObject
             assertEquals("signup_fcm_123", obj["device_id"]?.jsonPrimitive?.content)
             assertEquals("signup_fcm_123", obj["fcm_token"]?.jsonPrimitive?.content)
+        } finally {
+            AuthStateManager.clearSessionAsync()
+            client.close()
+        }
+    }
+
+    @Test
+    fun signupWithMissingOrBlankFcmTokenSendsFallbackInJsonAndMultipart() = runTest {
+        val capturedPayloads = mutableListOf<String>()
+        val signupSuccess = """{"data":{"id":10,"name":"New User","email":"new@example.com","phone_number":"+919876543210","is_email_verified":false}}"""
+        val client = HttpClient(MockEngine { request ->
+            assertEquals("/v1/users/register/", request.url.encodedPath)
+            capturedPayloads += request.body.toByteArray().decodeToString()
+            respond(signupSuccess, HttpStatusCode.Created, headersOf(HttpHeaders.ContentType, "application/json"))
+        }) { install(ContentNegotiation) { json(json) } }
+        var token: String? = null
+        val repository = AuthRepositoryImpl(client, InMemoryTokenManager(), deviceTokenProvider = { token })
+        try {
+            // 1. JSON signup with null token
+            assertTrue(repository.signup("New User", "new@example.com", "9876543210", "Pass@123", "Pass@123").isSuccess)
+            val jsonObj = json.parseToJsonElement(capturedPayloads[0]).jsonObject
+            assertEquals(AuthRepositoryImpl.FALLBACK_DEVICE_TOKEN, jsonObj["device_id"]?.jsonPrimitive?.content)
+            assertEquals(AuthRepositoryImpl.FALLBACK_DEVICE_TOKEN, jsonObj["fcm_token"]?.jsonPrimitive?.content)
+
+            // 2. Multipart signup with blank token
+            token = "   "
+            val image = ProfileImageData(byteArrayOf(1, 2, 3), "avatar.jpg", "image/jpeg")
+            assertTrue(repository.signup("New User", "new@example.com", "9876543210", "Pass@123", "Pass@123", image).isSuccess)
+            val multipartPayload = capturedPayloads[1]
+            assertTrue(
+                multipartPayload.contains("name=device_id") || multipartPayload.contains("name=\"device_id\""),
+                "Expected device_id part in multipart payload: $multipartPayload"
+            )
+            assertTrue(
+                multipartPayload.contains("name=fcm_token") || multipartPayload.contains("name=\"fcm_token\""),
+                "Expected fcm_token part in multipart payload: $multipartPayload"
+            )
+            assertTrue(
+                multipartPayload.contains(AuthRepositoryImpl.FALLBACK_DEVICE_TOKEN),
+                "Expected fallback token in multipart payload: $multipartPayload"
+            )
         } finally {
             AuthStateManager.clearSessionAsync()
             client.close()

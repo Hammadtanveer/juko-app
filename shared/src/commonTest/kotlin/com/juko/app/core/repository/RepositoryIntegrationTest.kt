@@ -827,7 +827,7 @@ class RepositoryIntegrationTest {
     fun bookingRepositoryFetchesCustomerBookingsFromRemoteList() = runTest {
         var remoteListCalled = false
         val mockClient = createMockHttpClient { request ->
-            if (request.url.encodedPath == "/v1/rides/bookings/list/") {
+            if (request.url.encodedPath == "/v1/rides/bookings/customer/list/") {
                 remoteListCalled = true
                 assertEquals(HttpMethod.Get, request.method)
                 assertEquals("ride_sharing", request.headers["Product"])
@@ -894,7 +894,7 @@ class RepositoryIntegrationTest {
         val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
         val bookings = bookingRepo.getCustomerBookings()
 
-        assertTrue(remoteListCalled, "Must call /v1/rides/bookings/list/")
+        assertTrue(remoteListCalled, "Must call /v1/rides/bookings/customer/list/")
         assertEquals(1, bookings.size)
         val firstBooking = bookings.first()
         assertEquals("401", firstBooking.id)
@@ -1343,8 +1343,7 @@ class RepositoryIntegrationTest {
 
         // Verify exactly ONE atomic request was sent to the backend
         assertEquals(1, bookingCalls.size, "Should make exactly 1 atomic request for all seats")
-        assertTrue(bookingCalls[0].contains("\"seats_booked\":2"), "Request must book all 2 seats atomically")
-        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "Request must indicate front seat reservation")
+        assertTrue(bookingCalls[0].contains("\"seats\":[{\"seat_type\":2,\"count\":2}]"), "Request must book all 2 front seats atomically")
         assertNotNull(capturedIdempotencyKey, "Request must include an X-Idempotency-Key header for safe retries")
     }
 
@@ -1424,7 +1423,7 @@ class RepositoryIntegrationTest {
 
         assertTrue(result.isFailure, "A rejected seat type must be surfaced without changing the selection")
         assertEquals(1, attempts, "Must send only the selected seat type")
-        assertTrue(bookingBodies[0].contains("\"seat_type\":2"), "Initial attempt should send seat_type 2")
+        assertTrue(bookingBodies[0].contains("\"seats\":[{\"seat_type\":2,\"count\":1}]"), "Initial attempt should send seat_type 2")
 
     }
 
@@ -1480,7 +1479,7 @@ class RepositoryIntegrationTest {
 
         assertTrue(result.isFailure, "Booking must fail without retrying seat_type 2 when front seat is unavailable")
         assertEquals(1, attempts, "Should only attempt once and NEVER retry with seat_type 2 when front seat is unavailable")
-        assertTrue(bookingBodies[0].contains("\"seat_type\":1"), "Initial attempt should send seat_type 1")
+        assertTrue(bookingBodies[0].contains("\"seats\":[{\"seat_type\":1,\"count\":1}]"), "Initial attempt should send seat_type 1")
     }
 
     @Test
@@ -1608,7 +1607,7 @@ class RepositoryIntegrationTest {
         assertTrue(result.isSuccess)
         assertNotNull(capturedBody)
         assertTrue(capturedBody!!.contains("\"booking_type\":2"), "Whole car booking must send booking_type 2")
-        assertTrue(capturedBody!!.contains("\"seat_type\":1"), "Whole car booking must send seat_type 1")
+        assertTrue(capturedBody!!.contains("\"seats\":[]"), "Whole car booking must send empty seats list")
     }
 
     @Test
@@ -2189,5 +2188,71 @@ class RepositoryIntegrationTest {
         )
         assertTrue(results.isEmpty())
         assertFalse(networkDispatched, "Silent fallback to 0.0, 0.0 must never dispatch an HTTP request")
+    }
+
+    @Test
+    fun estimateFaresSendsCoordinatesAndParsesRecommendedRange() = runTest {
+        var capturedBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/fares/estimate/") {
+                        capturedBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "latitude": "29.205900",
+                                      "longitude": "78.463100",
+                                      "distance_km": "213.50",
+                                      "recommended_price": "420.00",
+                                      "minimum_price": "300.00",
+                                      "maximum_price": "550.00"
+                                    },
+                                    {
+                                      "latitude": "29.150000",
+                                      "longitude": "78.410000",
+                                      "distance_km": "192.80",
+                                      "recommended_price": "380.00",
+                                      "minimum_price": "270.00",
+                                      "maximum_price": "500.00"
+                                    }
+                                  ],
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val repo = RideRepositoryImpl(mockClient, AppConfig)
+        val estimates = repo.estimateFares(
+            startLocations = listOf(
+                PlaceLocation(name = "Seohara", latitude = 29.2059, longitude = 78.4631, isConfirmed = true),
+                PlaceLocation(name = "Noorpur", latitude = 29.1500, longitude = 78.4100, isConfirmed = true)
+            ),
+            destination = PlaceLocation(name = "Delhi", latitude = 28.6139, longitude = 77.2090, isConfirmed = true)
+        )
+
+        assertNotNull(capturedBody)
+        assertTrue(capturedBody!!.contains("\"start_locations\""))
+        assertTrue(capturedBody!!.contains("\"destination_latitude\":\"28.6139\""))
+        assertEquals(2, estimates.size)
+        assertEquals(420, estimates[0].recommendedPrice)
+        assertEquals(300, estimates[0].minimumPrice)
+        assertEquals(550, estimates[0].maximumPrice)
+        assertEquals(380, estimates[1].recommendedPrice)
     }
 }

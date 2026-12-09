@@ -54,7 +54,12 @@ class OtpScreen(
                     is OtpSideEffect.NavigateToNext -> {
                         when (effect.flow) {
                             OtpFlow.PASSWORD_RESET -> {
-                                navigator.push(ResetPasswordScreen(email = state.email))
+                                navigator.push(
+                                    ResetPasswordScreen(
+                                        email = state.email,
+                                        resetToken = effect.resetToken ?: state.resetToken.orEmpty()
+                                    )
+                                )
                             }
                             else -> {
                                 val hasMain = navigator.items.any { it is MainContainerScreen }

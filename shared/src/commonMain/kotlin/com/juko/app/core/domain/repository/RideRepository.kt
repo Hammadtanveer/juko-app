@@ -1,6 +1,7 @@
 package com.juko.app.core.domain.repository
 
 import com.juko.app.core.location.PlaceLocation
+import com.juko.app.core.model.FareEstimate
 import com.juko.app.core.model.PublishedRideModel
 import kotlinx.coroutines.flow.StateFlow
 
@@ -77,4 +78,12 @@ interface RideRepository {
      * Delete or cancel a published ride (delegates to cancelPublishedRide).
      */
     suspend fun deletePublishedRide(rideId: String): Boolean = cancelPublishedRide(rideId)
+
+    /**
+     * Estimate recommended, minimum, and maximum per-seat fares for each boarding point to destination.
+     */
+    suspend fun estimateFares(
+        startLocations: List<PlaceLocation>,
+        destination: PlaceLocation
+    ): List<FareEstimate> = emptyList()
 }

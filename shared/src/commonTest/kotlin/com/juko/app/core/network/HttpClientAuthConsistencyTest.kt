@@ -19,6 +19,9 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -266,7 +269,7 @@ class HttpClientAuthConsistencyTest {
 
         val client = HttpClient(MockEngine { request ->
             when (request.url.encodedPath) {
-                "/v1/rides/bookings/list/" -> {
+                "/v1/rides/bookings/customer/list/" -> {
                     val auth = request.headers[HttpHeaders.Authorization]
                     recordedAuthHeaders.add(auth)
                     if (auth == "Bearer token_version_1") {
@@ -379,5 +382,136 @@ class HttpClientAuthConsistencyTest {
 
         // Verify the exact same HttpClient instance is reused, preventing memory allocation churn
         assertSame(firstRefreshClient, secondRefreshClient, "The refresh client must be reused across refresh cycles without re-allocation")
+    }
+
+    @Test
+    fun concurrent401ResponsesTriggerSingleRefreshAndRetryBothWithNewToken() = runTest {
+        val tokenManager = InMemoryTokenManager().apply {
+            saveAccessToken("expired_token_1")
+            saveRefreshToken("valid_refresh_token")
+        }
+        var refreshCallCount = 0
+        val rideAuthHeaders = mutableListOf<String?>()
+        val inboxAuthHeaders = mutableListOf<String?>()
+
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/v1/rides/list/" -> {
+                    val auth = request.headers[HttpHeaders.Authorization]
+                    rideAuthHeaders.add(auth)
+                    if (auth == "Bearer expired_token_1") {
+                        respond(
+                            content = """{"detail": "Token expired"}""",
+                            status = HttpStatusCode.Unauthorized,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"data": []}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+                "/v1/messaging/inbox/" -> {
+                    val auth = request.headers[HttpHeaders.Authorization]
+                    inboxAuthHeaders.add(auth)
+                    if (auth == "Bearer expired_token_1") {
+                        respond(
+                            content = """{"detail": "Token expired"}""",
+                            status = HttpStatusCode.Unauthorized,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"data": []}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+                "/v1/users/token/refresh/" -> {
+                    refreshCallCount++
+                    delay(50)
+                    respond(
+                        content = """
+                            {
+                                "data": {
+                                    "access_token": "refreshed_token_2",
+                                    "refresh_token": "valid_refresh_token"
+                                }
+                            }
+                        """.trimIndent(),
+                        status = HttpStatusCode.OK,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json")
+                    )
+                }
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }) {
+            install(ContentNegotiation) { json(json) }
+            configureAuthPlugin(tokenManager, json)
+        }
+
+        val rideRepo = RideRepositoryImpl(client, AppConfig, tokenManager)
+        val chatRepo = ChatRepositoryImpl(client, AppConfig, tokenManager)
+
+        val (ridesResult, inboxResult) = awaitAll(
+            async { runCatching { rideRepo.getPublishedRides() } },
+            async { chatRepo.getInbox() }
+        )
+
+        assertTrue(ridesResult.isSuccess, "Concurrent ride request should succeed after token refresh")
+        assertTrue(inboxResult.isSuccess, "Concurrent inbox request should succeed after token refresh")
+        assertEquals(1, refreshCallCount, "Concurrent 401s must trigger only a single /v1/users/token/refresh/ call")
+        assertEquals("refreshed_token_2", tokenManager.getAccessToken())
+        assertEquals("Bearer refreshed_token_2", rideAuthHeaders.last())
+        assertEquals("Bearer refreshed_token_2", inboxAuthHeaders.last())
+    }
+
+    @Test
+    fun concurrent401ResponsesWithRejectedRefreshTriggerSingleRefreshAndClearSession() = runTest {
+        val tokenManager = InMemoryTokenManager().apply {
+            saveAccessToken("expired_token_1")
+            saveRefreshToken("expired_refresh_token")
+        }
+        var refreshCallCount = 0
+
+        val client = HttpClient(MockEngine { request ->
+            when (request.url.encodedPath) {
+                "/v1/rides/list/", "/v1/messaging/inbox/" -> respond(
+                    content = """{"detail": "Token expired"}""",
+                    status = HttpStatusCode.Unauthorized,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+                "/v1/users/token/refresh/" -> {
+                    refreshCallCount++
+                    delay(50)
+                    respond(
+                        content = """{"detail": "Refresh token expired"}""",
+                        status = HttpStatusCode.Unauthorized,
+                        headers = headersOf(HttpHeaders.ContentType, "application/json")
+                    )
+                }
+                else -> respond("", HttpStatusCode.NotFound)
+            }
+        }) {
+            install(ContentNegotiation) { json(json) }
+            configureAuthPlugin(tokenManager, json)
+        }
+
+        val rideRepo = RideRepositoryImpl(client, AppConfig, tokenManager)
+        val chatRepo = ChatRepositoryImpl(client, AppConfig, tokenManager)
+
+        val (ridesResponse, inboxResult) = awaitAll(
+            async { client.get("${AppConfig.baseUrl}/v1/rides/list/") },
+            async { chatRepo.getInbox() }
+        )
+
+        assertEquals(HttpStatusCode.Unauthorized, (ridesResponse as io.ktor.client.statement.HttpResponse).status)
+        assertTrue((inboxResult as Result<*>).isFailure)
+        assertEquals(1, refreshCallCount, "Concurrent 401s with definitive refresh rejection must trigger only a single refresh call")
+        assertEquals(null, tokenManager.getAccessToken())
+        assertEquals(null, tokenManager.getRefreshToken())
     }
 }

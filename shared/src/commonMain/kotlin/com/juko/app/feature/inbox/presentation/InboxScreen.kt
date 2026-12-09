@@ -9,11 +9,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
@@ -44,7 +45,8 @@ data class ConversationItem(
     val isUnread: Boolean,
     val isOnline: Boolean = false,
     val rideId: Int? = null,
-    val userId: Int? = null
+    val userId: Int? = null,
+    val rideEndTime: String? = null
 )
 
 class InboxScreen : Screen {
@@ -60,8 +62,14 @@ class InboxScreen : Screen {
         val getInboxUseCase = koinInject<GetInboxUseCase>()
         val snackbarHostState = remember { SnackbarHostState() }
         var conversations by remember { mutableStateOf<List<ConversationItem>>(emptyList()) }
+        var showArchived by remember { mutableStateOf(false) }
         var isLoading by remember { mutableStateOf(false) }
         var isRefreshing by remember { mutableStateOf(false) }
+
+        val (archivedConversations, activeConversations) = remember(conversations) {
+            conversations.partition { com.juko.app.core.network.dto.isRideChatArchived(it.rideEndTime) }
+        }
+        val visibleConversations = if (showArchived) archivedConversations else activeConversations
 
         suspend fun loadInbox() {
             try {
@@ -99,16 +107,16 @@ class InboxScreen : Screen {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(spacing.xs)
                         ) {
-                            IconButton(onClick = { drawerController.open() }) {
+                            IconButton(onClick = { if (showArchived) showArchived = false else drawerController.open() }) {
                                 Icon(
-                                    Icons.Outlined.Menu,
-                                    contentDescription = "Open Drawer",
+                                    if (showArchived) Icons.AutoMirrored.Outlined.ArrowBack else Icons.Outlined.Menu,
+                                    contentDescription = if (showArchived) "Back to Inbox" else "Open Drawer",
                                     tint = primaryBlue,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Text(
-                                text = "Inbox",
+                                text = if (showArchived) "Archived Chats" else "Inbox",
                                 style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -142,40 +150,8 @@ class InboxScreen : Screen {
                 Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 96.dp)
+                        contentPadding = PaddingValues(top = spacing.md, bottom = 16.dp)
                     ) {
-                        // Title and Search Button Row
-                        item {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = spacing.edgeMargin)
-                                    .padding(top = spacing.lg, bottom = spacing.md),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Text(
-                                    text = "Inbox",
-                                    style = MaterialTheme.typography.headlineLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                IconButton(
-                                    onClick = { /* Search inbox */ },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.5f))
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Search,
-                                        contentDescription = "Search",
-                                        tint = primaryBlue,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
-                            }
-                        }
-
                         // Filter Pill: All Messages
                         item {
                             Box(
@@ -197,10 +173,56 @@ class InboxScreen : Screen {
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = "All Messages",
+                                            text = if (showArchived) "Archived" else "All Messages",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = primaryBlue
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!showArchived && archivedConversations.isNotEmpty()) {
+                            item {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = spacing.edgeMargin)
+                                        .padding(bottom = spacing.sm)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { showArchived = true },
+                                    color = JukoSurface,
+                                    tonalElevation = 1.dp
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = spacing.md, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Archive,
+                                                contentDescription = "Archived Chats",
+                                                tint = primaryBlue,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                text = "Archived Chats",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                            contentDescription = "View Archived Chats",
+                                            tint = JukoOnSurfaceVariant
                                         )
                                     }
                                 }
@@ -216,7 +238,7 @@ class InboxScreen : Screen {
                                     CircularProgressIndicator(color = primaryBlue)
                                 }
                             }
-                        } else if (conversations.isEmpty()) {
+                        } else if (visibleConversations.isEmpty()) {
                             item {
                                 Column(
                                     modifier = Modifier
@@ -232,12 +254,18 @@ class InboxScreen : Screen {
                                         modifier = Modifier.size(56.dp)
                                     )
                                     Text(
-                                        text = "No messages yet",
+                                        text = if (showArchived) "No archived chats" else "No active messages",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Conversations with drivers and passengers will appear here.",
+                                        text = if (showArchived) {
+                                            "Chats move here 24 hours after a ride ends."
+                                        } else if (archivedConversations.isNotEmpty()) {
+                                            "Completed ride chats are in Archived Chats above."
+                                        } else {
+                                            "Conversations with drivers and passengers will appear here."
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = JukoOnSurfaceVariant,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -246,7 +274,7 @@ class InboxScreen : Screen {
                             }
                         } else {
                             // Conversation List
-                            itemsIndexed(conversations) { index, item ->
+                            itemsIndexed(visibleConversations) { index, item ->
                                 ConversationRow(
                                     item = item,
                                     onClick = {
@@ -293,7 +321,7 @@ class InboxScreen : Screen {
                                         )
                                     }
                                 )
-                                if (index < conversations.size - 1) {
+                                if (index < visibleConversations.size - 1) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = spacing.edgeMargin),
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
@@ -303,48 +331,31 @@ class InboxScreen : Screen {
                             }
                         }
 
-                        // End of Messages Footer
-                        item {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = spacing.xl, bottom = spacing.lg),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(spacing.xs)
-                            ) {
-                                Icon(
-                                    Icons.Outlined.ChatBubbleOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(40.dp)
-                                )
-                                Text(
-                                    text = "END OF MESSAGES",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                                    letterSpacing = 1.sp
-                                )
+                        if (visibleConversations.isNotEmpty()) {
+                            // End of Messages Footer
+                            item {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = spacing.xl, bottom = spacing.lg),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(spacing.xs)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ChatBubbleOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                        modifier = Modifier.size(40.dp)
+                                    )
+                                    Text(
+                                        text = "END OF MESSAGES",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                                        letterSpacing = 1.sp
+                                    )
+                                }
                             }
                         }
-                    }
-
-                    // Floating Action Button for New Message
-                    FloatingActionButton(
-                        onClick = { /* New Message / Compose */ },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = primaryBlue,
-                        contentColor = JukoOnPrimary,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(end = spacing.edgeMargin, bottom = spacing.edgeMargin)
-                            .size(56.dp),
-                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp)
-                    ) {
-                        Icon(
-                            Icons.Outlined.EditNote,
-                            contentDescription = "New Message",
-                            modifier = Modifier.size(28.dp)
-                        )
                     }
                 }
             }

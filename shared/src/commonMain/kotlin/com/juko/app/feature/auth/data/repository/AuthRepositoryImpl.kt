@@ -5,6 +5,7 @@ import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.network.dto.ForgotPasswordRequestDto
 import com.juko.app.core.network.dto.LoginRequestDto
+import com.juko.app.core.network.dto.OtpPurpose
 import com.juko.app.core.network.dto.ChangePasswordRequestDto
 import com.juko.app.core.network.dto.ResetPasswordRequestDto
 import com.juko.app.core.network.dto.SignupRequestDto
@@ -33,6 +34,7 @@ import com.juko.app.core.network.dto.LoginResponseDto
 import com.juko.app.core.network.dto.OtpResponseDto
 import com.juko.app.core.network.dto.RegistrationApiResponseDto
 import com.juko.app.core.network.dto.ResendOtpRequestDto
+import com.juko.app.core.network.dto.TokenRefreshRequestDto
 import com.juko.app.core.util.JukoLogger
 import com.juko.app.core.util.toUserFriendlyMessage
 import kotlinx.coroutines.CancellationException
@@ -53,7 +55,7 @@ class AuthRepositoryImpl(
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/login/")
             JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
 
-            val deviceId = deviceTokenProvider()?.takeIf { it.isNotBlank() }
+            val deviceId = deviceTokenProvider()?.takeIf { it.isNotBlank() } ?: FALLBACK_DEVICE_TOKEN
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/users/login/") {
                 contentType(ContentType.Application.Json)
@@ -134,7 +136,7 @@ class AuthRepositoryImpl(
     ): Result<User> {
         return try {
             val formattedPhone = if (phone.startsWith("+")) phone else "+91$phone"
-            val deviceToken = deviceTokenProvider()?.takeIf { it.isNotBlank() }
+            val deviceToken = deviceTokenProvider()?.takeIf { it.isNotBlank() } ?: FALLBACK_DEVICE_TOKEN
 
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/register/")
             JukoLogger.d("AuthAPI", "Body: [REGISTRATION_PII_REDACTED], hasImage=${profileImage != null}")
@@ -148,10 +150,8 @@ class AuthRepositoryImpl(
                         append("phone_number", formattedPhone)
                         append("password", password)
                         append("confirm_password", confirmPassword)
-                        if (deviceToken != null) {
-                            append("device_id", deviceToken)
-                            append("fcm_token", deviceToken)
-                        }
+                        append("device_id", deviceToken)
+                        append("fcm_token", deviceToken)
                         append(
                             key = "profile_image",
                             value = profileImage.bytes,
@@ -259,12 +259,16 @@ class AuthRepositoryImpl(
                 val userData = otpResponse?.data?.user
                 val accessToken = otpResponse?.accessToken ?: otpResponse?.data?.tokens?.accessToken
                 val refreshToken = otpResponse?.refreshToken ?: otpResponse?.data?.tokens?.refreshToken
+                val resetToken = otpResponse?.resetToken?.takeIf { it.isNotBlank() }
+                val isPasswordResetFlow = purpose == OtpPurpose.FORGOT_PASSWORD || purpose == OtpPurpose.PASSWORD_RESET
 
-                if (!accessToken.isNullOrBlank()) {
-                    tokenManager.saveAccessToken(accessToken)
-                }
-                if (!refreshToken.isNullOrBlank()) {
-                    tokenManager.saveRefreshToken(refreshToken)
+                if (!isPasswordResetFlow) {
+                    if (!accessToken.isNullOrBlank()) {
+                        tokenManager.saveAccessToken(accessToken)
+                    }
+                    if (!refreshToken.isNullOrBlank()) {
+                        tokenManager.saveRefreshToken(refreshToken)
+                    }
                 }
 
                 val user = User(
@@ -273,18 +277,21 @@ class AuthRepositoryImpl(
                     email = userData?.email ?: email,
                     phone = userData?.phoneNumber ?: "",
                     avatarUrl = userData?.profileImage,
-                    isVerified = true
+                    isVerified = true,
+                    resetToken = resetToken
                 )
 
-                val resolvedAvatar = user.avatarUrl?.takeIf { it.isNotBlank() }?.let { img ->
-                    if (img.startsWith("http://") || img.startsWith("https://")) img
-                    else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                if (!isPasswordResetFlow) {
+                    val resolvedAvatar = user.avatarUrl?.takeIf { it.isNotBlank() }?.let { img ->
+                        if (img.startsWith("http://") || img.startsWith("https://")) img
+                        else "${appConfig.baseUrl.trimEnd('/')}/${img.trimStart('/')}"
+                    }
+                    AuthStateManager.setLoggedIn(true, name = user.name, email = user.email, avatar = resolvedAvatar)
+                    com.juko.app.feature.profile.domain.DriverProfileManager.fullName = user.name
+                    com.juko.app.feature.profile.domain.DriverProfileManager.email = user.email
+                    com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = user.phone.removePrefix("+91")
+                    com.juko.app.feature.profile.domain.DriverProfileManager.profileImage = resolvedAvatar
                 }
-                AuthStateManager.setLoggedIn(true, name = user.name, email = user.email, avatar = resolvedAvatar)
-                com.juko.app.feature.profile.domain.DriverProfileManager.fullName = user.name
-                com.juko.app.feature.profile.domain.DriverProfileManager.email = user.email
-                com.juko.app.feature.profile.domain.DriverProfileManager.phoneNumber = user.phone.removePrefix("+91")
-                com.juko.app.feature.profile.domain.DriverProfileManager.profileImage = resolvedAvatar
 
                 Result.success(user)
             } else {
@@ -359,7 +366,12 @@ class AuthRepositoryImpl(
         }
     }
 
-    override suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
+    override suspend fun resetPassword(
+        email: String,
+        resetToken: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<Unit> {
         return try {
             JukoLogger.d("AuthAPI", "--> POST ${appConfig.baseUrl}/v1/users/reset-password/")
             JukoLogger.d("AuthAPI", "Body: [CREDENTIALS_REDACTED]")
@@ -371,6 +383,7 @@ class AuthRepositoryImpl(
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
                 setBody(ResetPasswordRequestDto(
                     email = email.trim(),
+                    resetToken = resetToken.trim(),
                     newPassword = newPassword,
                     confirmPassword = confirmPassword
                 ))
@@ -432,6 +445,22 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun logout(): Result<Unit> {
+        val refreshToken = tokenManager.getRefreshToken()?.takeIf { it.isNotBlank() }
+        if (refreshToken != null) {
+            try {
+                httpClient.post("${appConfig.baseUrl}/v1/users/logout/") {
+                    contentType(ContentType.Application.Json)
+                    header("Product", "ride_sharing")
+                    header("X-Product", "ride_sharing")
+                    header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                    setBody(TokenRefreshRequestDto(refreshToken = refreshToken))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JukoLogger.w("AuthAPI", "Server logout failed (continuing local clear): ${e.message}")
+            }
+        }
         tokenManager.clear()
         AuthStateManager.clearSessionAsync()
         return Result.success(Unit)
@@ -472,5 +501,9 @@ class AuthRepositoryImpl(
         } catch (_: Exception) {
             "Something went wrong. Please try again."
         }
+    }
+
+    companion object {
+        const val FALLBACK_DEVICE_TOKEN = "android-device-unavailable"
     }
 }

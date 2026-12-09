@@ -923,3 +923,37 @@ data class UpdateRideDetailInputDto(
     @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList()
 )
 
+@Serializable
+data class EstimateFareStartLocationInputDto(
+    @SerialName("latitude") val latitude: String,
+    @SerialName("longitude") val longitude: String
+)
+
+@Serializable
+data class EstimateFareInputDto(
+    @SerialName("start_locations") val startLocations: List<EstimateFareStartLocationInputDto>,
+    @SerialName("destination_latitude") val destinationLatitude: String,
+    @SerialName("destination_longitude") val destinationLongitude: String
+)
+
+@Serializable
+data class EstimateFareOutputDto(
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("latitude") val latitude: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("longitude") val longitude: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("distance_km") val distanceKm: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("recommended_price") val recommendedPrice: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("minimum_price") val minimumPrice: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("maximum_price") val maximumPrice: String
+)
+
+@Serializable
+data class EstimateFareApiResponseDto(
+    @SerialName("data") val data: List<EstimateFareOutputDto> = emptyList()
+)
+

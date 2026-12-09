@@ -7,6 +7,7 @@ import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.location.PlacesAutocompleteService
+import com.juko.app.core.model.FareEstimate
 import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.dto.CreateRideApiResponseDto
@@ -14,6 +15,9 @@ import com.juko.app.core.network.dto.CreateRideDetailInputDto
 import com.juko.app.core.network.dto.CreateRideDetailOutputDto
 import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
+import com.juko.app.core.network.dto.EstimateFareApiResponseDto
+import com.juko.app.core.network.dto.EstimateFareInputDto
+import com.juko.app.core.network.dto.EstimateFareStartLocationInputDto
 import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
 import com.juko.app.core.network.dto.UpdateRideStatusInputDto
@@ -672,5 +676,59 @@ class RideRepositoryImpl(
 
         // Local-only simulated ride
         return RideStateManager.deletePublishedRide(rideId)
+    }
+
+    override suspend fun estimateFares(
+        startLocations: List<PlaceLocation>,
+        destination: PlaceLocation
+    ): List<FareEstimate> {
+        val destLat = destination.latitude ?: return emptyList()
+        val destLng = destination.longitude ?: return emptyList()
+        val validStarts = startLocations.mapNotNull { loc ->
+            val lat = loc.latitude ?: return@mapNotNull null
+            val lng = loc.longitude ?: return@mapNotNull null
+            EstimateFareStartLocationInputDto(
+                latitude = formatCoordinate(lat),
+                longitude = formatCoordinate(lng)
+            )
+        }
+        if (validStarts.isEmpty()) return emptyList()
+
+        return try {
+            val payload = EstimateFareInputDto(
+                startLocations = validStarts,
+                destinationLatitude = formatCoordinate(destLat),
+                destinationLongitude = formatCoordinate(destLng)
+            )
+            JukoLogger.d("RideAPI", "--> POST ${appConfig.baseUrl}/v1/fares/estimate/")
+            val response = httpClient.post("${appConfig.baseUrl}/v1/fares/estimate/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                setBody(payload)
+            }
+            val responseText = response.bodyAsText()
+            JukoLogger.response("RideAPI", response.status.value, responseText)
+            if (!response.status.isSuccess()) {
+                JukoLogger.w("RideAPI", "estimateFares failed (${response.status.value}): $responseText")
+                return emptyList()
+            }
+
+            val parsed = json.decodeFromString<EstimateFareApiResponseDto>(responseText)
+            parsed.data.map { item ->
+                FareEstimate(
+                    latitude = item.latitude.toDoubleOrNull() ?: 0.0,
+                    longitude = item.longitude.toDoubleOrNull() ?: 0.0,
+                    distanceKm = item.distanceKm.toDoubleOrNull() ?: 0.0,
+                    recommendedPrice = item.recommendedPrice.toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: 0,
+                    minimumPrice = item.minimumPrice.toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: 0,
+                    maximumPrice = item.maximumPrice.toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: 0
+                )
+            }
+        } catch (e: Exception) {
+            JukoLogger.e("RideAPI", "estimateFares error: ${e.message}")
+            emptyList()
+        }
     }
 }

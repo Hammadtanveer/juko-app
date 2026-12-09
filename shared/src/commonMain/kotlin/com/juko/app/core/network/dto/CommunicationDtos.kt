@@ -5,6 +5,7 @@ import com.juko.app.feature.inbox.presentation.ChatMessage
 import com.juko.app.feature.inbox.presentation.ConversationItem
 import kotlinx.datetime.Clock
 import kotlinx.datetime.Instant
+import kotlin.time.Duration.Companion.hours
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -63,7 +64,8 @@ data class InboxRideDto(
     @SerialName("id") val id: Int = 0,
     @SerialName("source") val source: String = "",
     @SerialName("destination") val destination: String = "",
-    @SerialName("start_time") val startTime: String? = null
+    @SerialName("start_time") val startTime: String? = null,
+    @SerialName("end_time") val endTime: String? = null
 )
 
 /**
@@ -113,6 +115,20 @@ fun formatIsoTimeAgo(isoString: String?): String {
     }
 }
 
+fun isRideChatArchived(
+    endTime: String?,
+    now: Instant = Clock.System.now(),
+    graceHours: Long = 24L
+): Boolean {
+    if (endTime.isNullOrBlank()) return false
+    return try {
+        val endInstant = Instant.parse(endTime.trim())
+        now > endInstant + graceHours.hours
+    } catch (_: Exception) {
+        false
+    }
+}
+
 /**
  * Convert InboxOutputDto to domain ConversationItem
  */
@@ -152,7 +168,8 @@ fun InboxOutputDto.toConversationItem(myUserId: Int? = null): ConversationItem {
         isUnread = !isRead,
         isOnline = false,
         rideId = safeRideId,
-        userId = safeUserId
+        userId = safeUserId,
+        rideEndTime = ride?.endTime
     )
 }
 

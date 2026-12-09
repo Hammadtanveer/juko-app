@@ -10,6 +10,7 @@ data class OtpState(
     val email: String = "",
     val otp: String = "",
     val flow: OtpFlow = OtpFlow.SIGNUP,
+    val resetToken: String? = null,
     val isLoading: Boolean = false,
     val isSendingOtp: Boolean = false,
     val isAutoSending: Boolean = false,
@@ -35,7 +36,7 @@ sealed interface OtpEvent {
 }
 
 sealed interface OtpSideEffect {
-    data class NavigateToNext(val flow: OtpFlow) : OtpSideEffect
+    data class NavigateToNext(val flow: OtpFlow, val resetToken: String? = null) : OtpSideEffect
     data object NavigateBack : OtpSideEffect
     data class ShowError(val message: String) : OtpSideEffect
 }

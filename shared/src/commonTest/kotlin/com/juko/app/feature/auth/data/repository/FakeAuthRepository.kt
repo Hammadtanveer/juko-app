@@ -1,6 +1,7 @@
 package com.juko.app.feature.auth.data.repository
 
 import com.juko.app.core.data.TokenManager
+import com.juko.app.core.network.dto.OtpPurpose
 import com.juko.app.feature.auth.domain.model.User
 import com.juko.app.feature.auth.domain.repository.AuthRepository
 import kotlinx.coroutines.delay
@@ -72,6 +73,7 @@ class FakeAuthRepository(
             return Result.failure(Exception("Invalid OTP"))
         }
 
+        val isPasswordReset = purpose == OtpPurpose.FORGOT_PASSWORD || purpose == OtpPurpose.PASSWORD_RESET
         val user = User(
             id = "usr_verified_001",
             name = "Juko User",
@@ -80,10 +82,13 @@ class FakeAuthRepository(
             avatarUrl = null,
             rating = 4.5f,
             totalRides = 10,
-            isVerified = true
+            isVerified = true,
+            resetToken = if (isPasswordReset) "fake_reset_token" else null
         )
 
-        tokenManager.saveAccessToken("verified_fake_access_token")
+        if (!isPasswordReset) {
+            tokenManager.saveAccessToken("verified_fake_access_token")
+        }
 
         return Result.success(user)
     }
@@ -110,9 +115,14 @@ class FakeAuthRepository(
         }
     }
 
-    override suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit> {
+    override suspend fun resetPassword(
+        email: String,
+        resetToken: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<Unit> {
         delay(1_000)
-        return if (newPassword.isNotBlank() && newPassword == confirmPassword) {
+        return if (resetToken.isNotBlank() && newPassword.isNotBlank() && newPassword == confirmPassword) {
             Result.success(Unit)
         } else {
             Result.failure(Exception("Passwords do not match or are invalid"))

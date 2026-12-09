@@ -151,8 +151,13 @@ class ForgotPasswordScreen(
                 )
                 isVerifyingOtp = false
 
-                result.onSuccess {
-                    navigator.push(ResetPasswordScreen(email = trimmedEmail))
+                result.onSuccess { user ->
+                    val resetToken = user.resetToken?.takeIf { it.isNotBlank() }
+                    if (resetToken == null) {
+                        errorMessage = "Reset session could not be verified. Please request a new code."
+                    } else {
+                        navigator.push(ResetPasswordScreen(email = trimmedEmail, resetToken = resetToken))
+                    }
                 }.onFailure { error ->
                     errorMessage = error.toUserFriendlyMessage("The code you entered is incorrect or has expired. Please try again.")
                 }
