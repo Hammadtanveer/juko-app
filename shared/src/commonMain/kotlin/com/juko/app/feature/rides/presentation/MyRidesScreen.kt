@@ -458,19 +458,26 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                 isReviewingDriver = isPassenger,
                 onDismiss = { reviewTargetRide = null },
                 onSubmit = { rating, comment ->
-                    val targetId = reviewTargetRide!!.id
-                    val ratingToId = reviewTargetRide!!.targetUserId ?: 0
-                    val actionBy = if (isPassenger) RatingActionBy.CUSTOMER else RatingActionBy.DRIVER
+                    val targetRide = reviewTargetRide!!
+                    val targetId = targetRide.numericRideId?.toString() ?: targetRide.id
+                    val ratingToId = targetRide.targetUserId ?: 0
                     reviewTargetRide = null
                     coroutineScope.launch {
-                        bookingRepository.submitReview(
+                        if (ratingToId <= 0) {
+                            snackbarHostState.showSnackbar("Unable to submit review: missing recipient details.")
+                            return@launch
+                        }
+                        val success = bookingRepository.submitReview(
                             rideId = targetId,
                             rating = rating,
                             comment = comment,
-                            ratingToId = ratingToId,
-                            actionBy = actionBy
+                            ratingToId = ratingToId
                         )
-                        snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
+                        if (success) {
+                            snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
+                        } else {
+                            snackbarHostState.showSnackbar("We couldn't submit your review. Please try again.")
+                        }
                     }
                 }
             )

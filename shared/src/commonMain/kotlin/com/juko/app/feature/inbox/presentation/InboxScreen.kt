@@ -305,7 +305,8 @@ class InboxScreen : Screen {
                                                 participantAvatar = item.avatarUrl,
                                                 routeInfo = item.route,
                                                 rideId = targetRideId,
-                                                receiverId = targetReceiverId
+                                                receiverId = targetReceiverId,
+                                                isReadOnly = showArchived || com.juko.app.core.network.dto.isRideChatArchived(item.rideEndTime)
                                             )
                                         )
                                     },

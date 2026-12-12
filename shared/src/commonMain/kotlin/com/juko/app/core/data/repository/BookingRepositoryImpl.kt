@@ -40,8 +40,6 @@ import com.juko.app.core.network.dto.ListCustomerBookingsApiResponseDto
 
 import com.juko.app.core.network.dto.ListRatingResponseDto
 
-import com.juko.app.core.network.dto.RatingActionBy
-
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 
 import com.juko.app.core.network.dto.toCustomerBookingModel
@@ -622,10 +620,13 @@ class BookingRepositoryImpl(
 
 
 
-        val seatItems = if (safeBookingType == 2) {
-            emptyList()
-        } else {
-            listOf(BookingSeatItemDto(seatType = seatType, count = seats))
+        val seatItems = when {
+            safeBookingType == 2 -> emptyList()
+            isFrontSeat && seats > 1 -> listOf(
+                BookingSeatItemDto(seatType = 2, count = 1),
+                BookingSeatItemDto(seatType = 1, count = seats - 1)
+            )
+            else -> listOf(BookingSeatItemDto(seatType = seatType, count = seats))
         }
 
         val inputDto = CreateBookingInputDto(
@@ -1079,21 +1080,18 @@ class BookingRepositoryImpl(
 
         comment: String,
 
-        ratingToId: Int?,
-
-        actionBy: Int?
+        ratingToId: Int?
 
     ): Boolean {
 
-        val reviewed = RideStateManager.submitReview(rideId, rating, comment)
-
         val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val resolvedRatingToId = ratingToId ?: 0
+        if (numericId <= 0 || resolvedRatingToId <= 0) {
+            JukoLogger.w("FeedbackAPI", "submitReview aborted: invalid rideId='$rideId' or ratingToId=$resolvedRatingToId")
+            return false
+        }
 
         try {
-
-            val resolvedActionBy = actionBy ?: if (DriverProfileManager.isDriver) RatingActionBy.DRIVER else RatingActionBy.CUSTOMER
-
-            val resolvedRatingToId = ratingToId ?: 0
 
             val formattedRating = "$rating.0"
 
@@ -1104,8 +1102,6 @@ class BookingRepositoryImpl(
                 rideId = numericId,
 
                 ratingToId = resolvedRatingToId,
-
-                actionBy = resolvedActionBy,
 
                 rating = formattedRating,
 
@@ -1139,6 +1135,8 @@ class BookingRepositoryImpl(
 
             if (response.status.isSuccess()) {
 
+                RideStateManager.submitReview(rideId, rating, comment)
+
                 return true
 
             }
@@ -1149,7 +1147,7 @@ class BookingRepositoryImpl(
 
         }
 
-        return reviewed
+        return false
 
     }
 

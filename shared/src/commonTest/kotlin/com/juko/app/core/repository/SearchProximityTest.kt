@@ -90,6 +90,40 @@ class SearchProximityTest {
         assertEquals(1200, nearRide.wholeCarPrice)
         assertEquals(false, farRide.allowFullVehicle)
         assertEquals(null, farRide.wholeCarPrice)
+        assertEquals(false, farRide.isDriverVerified)
+        client.close()
+    }
+
+    @Test
+    fun formatCoordinateAvoidsScientificNotationAndSearchSerializesDecimalStringsAndTime() = runTest {
+        var capturedRequestBody: String? = null
+        val client = HttpClient(MockEngine { request ->
+            capturedRequestBody = (request.body as? io.ktor.http.content.TextContent)?.text
+            respond(
+                content = """{"data":[]}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }) { install(ContentNegotiation) { json(createJson()) } }
+
+        val repo = SearchRepositoryImpl(client, AppConfig)
+        assertEquals("0.00001", repo.formatCoordinate(0.00001))
+        assertEquals("-0.00001", repo.formatCoordinate(-0.00001))
+
+        repo.searchRidesSync(
+            origin = "Origin",
+            destination = "Dest",
+            originLat = 28.6139,
+            originLng = 77.2090,
+            destLat = 27.1767,
+            destLng = 78.0081,
+            date = "2026-12-10",
+            time = "08:30 AM",
+            seats = 2
+        )
+
+        assertTrue(capturedRequestBody!!.contains("\"pickup_latitude\":\"28.6139\""))
+        assertTrue(capturedRequestBody!!.contains("\"time\":\"08:30:00\""))
         client.close()
     }
 }

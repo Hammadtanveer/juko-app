@@ -56,7 +56,8 @@ data class ChatScreen(
     val routeInfo: String = "",
     val participantRole: ProfileRole = ProfileRole.PASSENGER,
     val rideId: Int = 0,
-    val receiverId: Int = 0
+    val receiverId: Int = 0,
+    val isReadOnly: Boolean = false
 ) : Screen {
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -254,6 +255,20 @@ data class ChatScreen(
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 4.dp
                     ) {
+                    if (isReadOnly) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.edgeMargin, vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "This ride has ended. Chat is closed.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JukoOnSurfaceVariant
+                            )
+                        }
+                    } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -339,6 +354,7 @@ data class ChatScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                    }
                     }
                 }
             },

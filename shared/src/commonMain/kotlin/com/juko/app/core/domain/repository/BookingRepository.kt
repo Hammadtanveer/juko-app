@@ -92,8 +92,7 @@ interface BookingRepository {
         rideId: String,
         rating: Int,
         comment: String,
-        ratingToId: Int? = null,
-        actionBy: Int? = null
+        ratingToId: Int? = null
     ): Boolean
 
     /**

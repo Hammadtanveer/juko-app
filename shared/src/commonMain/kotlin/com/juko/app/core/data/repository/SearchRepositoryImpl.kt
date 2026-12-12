@@ -6,6 +6,7 @@ import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.core.model.SearchRideItem
 import com.juko.app.core.network.createJson
+import com.juko.app.core.network.dto.SearchRidesApiRequestDto
 import com.juko.app.core.network.dto.SearchRidesApiResponseDto
 import com.juko.app.core.network.dto.SearchRideItemResponseDto
 import com.juko.app.core.network.dto.calculateIsoDurationMinutes
@@ -128,9 +129,18 @@ class SearchRepositoryImpl(
             val formattedPickupLng = formatCoordinate(pickupLng!!)
             val formattedDestLat = formatCoordinate(destinationLat!!)
             val formattedDestLng = formatCoordinate(destinationLng!!)
+            val resolvedTime = formatIsoTimeOrNull(time)
 
-            // Payload with 100% dynamic coordinates, date & seats (formatted to max 7 decimals to satisfy backend max 10 digits constraint):
-            val requestBodyString = """{"pickup_latitude":$formattedPickupLat,"pickup_longitude":$formattedPickupLng,"destination_latitude":$formattedDestLat,"destination_longitude":$formattedDestLng,"seats":$resolvedSeats,"date":"$resolvedDate","sort":"$resolvedSort"}"""
+            val requestDto = SearchRidesApiRequestDto(
+                pickupLatitude = formattedPickupLat,
+                pickupLongitude = formattedPickupLng,
+                destinationLatitude = formattedDestLat,
+                destinationLongitude = formattedDestLng,
+                seats = resolvedSeats,
+                date = resolvedDate,
+                time = resolvedTime,
+                sort = resolvedSort
+            )
 
             JukoLogger.d("SearchAPI", "--> POST ${appConfig.baseUrl}/v1/rides/search/")
             JukoLogger.d("SearchAPI", "--> Dynamic Payload dispatched (seats=$resolvedSeats, date=$resolvedDate, sort=$resolvedSort)")
@@ -141,7 +151,7 @@ class SearchRepositoryImpl(
                 header("Product", "ride_sharing")
                 header("X-Product", "ride_sharing")
                 header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
-                setBody(requestBodyString)
+                setBody(requestDto)
             }
             val durationMs = timeMark.elapsedNow().inWholeMilliseconds
 
@@ -485,6 +495,16 @@ class SearchRepositoryImpl(
                         ?: (obj["whole_car_price"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                     val parsedWholeCarPrice = wholeCarRaw?.toDoubleOrNull()?.toInt() ?: wholeCarRaw?.toIntOrNull()
 
+                    val driverObj = (targetObj["driver"] as? kotlinx.serialization.json.JsonObject)
+                        ?: (obj["driver"] as? kotlinx.serialization.json.JsonObject)
+                    val parsedDriverVerified = if (driverObj != null) {
+                        parseJsonBool(driverObj["is_verified"])
+                            ?: ((parseJsonBool(driverObj["is_email_verified"]) == true) ||
+                                (parseJsonBool(driverObj["is_phone_number_verified"]) == true))
+                    } else {
+                        false
+                    }
+
                     results.add(
                         SearchRideItem(
                             id = id,
@@ -503,7 +523,7 @@ class SearchRepositoryImpl(
                             vehicleModel = parsedVehicleModel,
                             vehiclePlate = parsedVehiclePlate,
                             routeLocations = routeLocs,
-                            isDriverVerified = true,
+                            isDriverVerified = parsedDriverVerified,
                             departureDistanceKm = 0.5,
                             arrivalDistanceKm = 0.5,
                             durationMinutes = durMinutes,
@@ -576,16 +596,34 @@ class SearchRepositoryImpl(
         return latitude in -90.0..90.0 && longitude in -180.0..180.0
     }
 
-    private fun formatCoordinate(value: Double): String {
-        // Round to max 7 decimal places (guarantees <= 10 total digits for backend validation)
-        val rounded = kotlin.math.round(value * 10_000_000.0) / 10_000_000.0
-        val str = rounded.toString()
-        val dotIndex = str.indexOf('.')
-        return if (dotIndex != -1 && str.length > dotIndex + 8) {
-            str.substring(0, dotIndex + 8)
-        } else {
-            str
+    internal fun formatCoordinate(value: Double): String {
+        val scaled = kotlin.math.round(value * 10_000_000.0).toLong()
+        if (scaled == 0L) return "0.0"
+        val sign = if (scaled < 0L) "-" else ""
+        val absScaled = kotlin.math.abs(scaled)
+        val whole = absScaled / 10_000_000L
+        val frac = (absScaled % 10_000_000L).toString().padStart(7, '0').trimEnd('0')
+        return if (frac.isEmpty()) "$sign$whole.0" else "$sign$whole.$frac"
+    }
+
+    private fun formatIsoTimeOrNull(rawTime: String?): String? {
+        val clean = rawTime?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val amPmMatch = Regex("""^(\d{1,2}):(\d{2})\s*(AM|PM)$""", RegexOption.IGNORE_CASE).matchEntire(clean)
+        if (amPmMatch != null) {
+            val h12 = amPmMatch.groupValues[1].toIntOrNull() ?: return null
+            val min = amPmMatch.groupValues[2].toIntOrNull() ?: return null
+            val isPm = amPmMatch.groupValues[3].equals("PM", ignoreCase = true)
+            val h24 = (h12 % 12) + if (isPm) 12 else 0
+            return "${h24.toString().padStart(2, '0')}:${min.toString().padStart(2, '0')}:00"
         }
+        val h24Match = Regex("""^(\d{1,2}):(\d{2})(?::(\d{2}))?$""").matchEntire(clean)
+        if (h24Match != null) {
+            val h = (h24Match.groupValues[1].toIntOrNull() ?: return null).coerceIn(0, 23)
+            val m = (h24Match.groupValues[2].toIntOrNull() ?: return null).coerceIn(0, 59)
+            val s = (h24Match.groupValues[3].toIntOrNull() ?: 0).coerceIn(0, 59)
+            return "${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}"
+        }
+        return null
     }
 
     private fun SearchRideItem.withProximityDistances(

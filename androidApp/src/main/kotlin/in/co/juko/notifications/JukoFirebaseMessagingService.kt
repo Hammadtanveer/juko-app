@@ -13,6 +13,7 @@ import com.google.firebase.messaging.RemoteMessage
 import com.juko.app.core.util.JukoLogger
 import `in`.co.juko.MainActivity
 import `in`.co.juko.R
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Handles Firebase Cloud Messaging token updates and incoming push notifications.
@@ -24,6 +25,9 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_NAME = "Juko Notifications"
         const val PREFS_NAME = "juko_fcm_prefs"
         const val KEY_FCM_TOKEN = "fcm_device_token"
+        private val notificationIdCounter = AtomicInteger(1000)
+
+        internal fun nextNotificationId(): Int = notificationIdCounter.getAndIncrement()
 
         /**
          * Ensures the default high-importance notification channel is created for Android 8.0+.
@@ -94,15 +98,16 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
             }
         }
 
+        val notificationId = nextNotificationId()
         val pendingIntent = PendingIntent.getActivity(
             this,
-            (System.currentTimeMillis() % 10000).toInt(),
+            notificationId,
             intent,
             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
@@ -112,7 +117,7 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
 
         val notificationManager = NotificationManagerCompat.from(this)
         try {
-            notificationManager.notify((System.currentTimeMillis() % 100000).toInt(), notificationBuilder.build())
+            notificationManager.notify(notificationId, notificationBuilder.build())
         } catch (e: SecurityException) {
             JukoLogger.w("FCM", "POST_NOTIFICATIONS permission not granted: ${e.message}")
         }

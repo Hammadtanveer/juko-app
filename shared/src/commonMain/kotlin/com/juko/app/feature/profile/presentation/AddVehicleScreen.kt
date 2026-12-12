@@ -561,7 +561,7 @@ data class AddVehicleScreen(
                                 }
                             }
                             Text(
-                                text = if (seatingCapacity == 5) "Supports up to 4 passenger seats" else "Supports up to 6 passenger seats",
+                                text = if (seatingCapacity <= 4) "Supports up to 4 passenger seats" else "Supports up to 6 passenger seats",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 color = JukoOnSurfaceVariant
                             )

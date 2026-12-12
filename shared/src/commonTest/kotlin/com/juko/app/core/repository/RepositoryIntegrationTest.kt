@@ -672,9 +672,9 @@ class RepositoryIntegrationTest {
         val rejected = bookingRepo.rejectRequest("1", reason = "Seat full")
         assertTrue(rejected)
 
-        // Submit review
-        val reviewSuccess = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
-        assertTrue(reviewSuccess)
+        // Submit review without ratingToId fails safely
+        val reviewInvalid = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
+        assertTrue(!reviewInvalid)
     }
 
     @Test
@@ -687,7 +687,6 @@ class RepositoryIntegrationTest {
                 val body = (request.body as? TextContent)?.text ?: ""
                 assertTrue(body.contains("\"ride_id\":101"))
                 assertTrue(body.contains("\"rating_to_id\":202"))
-                assertTrue(body.contains("\"action_by\":2"))
                 assertTrue(body.contains("\"rating\":\"5.0\""))
                 assertTrue(body.contains("\"comment\":\"Super ride!\""))
                 respond(
@@ -732,8 +731,7 @@ class RepositoryIntegrationTest {
             rideId = "101",
             rating = 5,
             comment = "Super ride!",
-            ratingToId = 202,
-            actionBy = 2
+            ratingToId = 202
         )
         assertTrue(success)
         assertTrue(remoteRatingCalled)
@@ -1343,7 +1341,7 @@ class RepositoryIntegrationTest {
 
         // Verify exactly ONE atomic request was sent to the backend
         assertEquals(1, bookingCalls.size, "Should make exactly 1 atomic request for all seats")
-        assertTrue(bookingCalls[0].contains("\"seats\":[{\"seat_type\":2,\"count\":2}]"), "Request must book all 2 front seats atomically")
+        assertTrue(bookingCalls[0].contains("\"seats\":[{\"seat_type\":2,\"count\":1},{\"seat_type\":1,\"count\":1}]"), "Request must split 1 front + remaining normal seats")
         assertNotNull(capturedIdempotencyKey, "Request must include an X-Idempotency-Key header for safe retries")
     }
 

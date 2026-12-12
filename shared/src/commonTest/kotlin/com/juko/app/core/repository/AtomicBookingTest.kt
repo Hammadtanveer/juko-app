@@ -183,7 +183,7 @@ class AtomicBookingTest {
 
         // Verifies exactly ONE atomic request was sent (never split sequentially)
         assertEquals(1, requestCount, "Multi-seat booking must be sent in a single atomic request")
-        assertTrue(capturedBody!!.contains("\"seats\":[{\"seat_type\":2,\"count\":3}]"))
+        assertTrue(capturedBody!!.contains("\"seats\":[{\"seat_type\":2,\"count\":1},{\"seat_type\":1,\"count\":2}]"))
         assertNotNull(capturedIdempotencyKey, "Request must have an X-Idempotency-Key header")
 
         // Verifies only 1 customer booking exists in local state

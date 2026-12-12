@@ -139,7 +139,7 @@ data class SearchRidesApiRequestDto(
     @SerialName("destination_longitude") val destinationLongitude: String,
     @SerialName("seats") val seats: Int = 1,
     @SerialName("date") val date: String,
-    @SerialName("time") val time: String,
+    @SerialName("time") val time: String? = null,
     @SerialName("sort") val sort: String = "earliest_departure"
 )
 
@@ -158,7 +158,10 @@ data class SearchRideDriverDto(
     @SerialName("name") val name: String? = null,
     @SerialName("email") val email: String? = null,
     @SerialName("phone_number") val phoneNumber: String? = null,
-    @SerialName("profile_image") val profileImage: String? = null
+    @SerialName("profile_image") val profileImage: String? = null,
+    @SerialName("is_verified") val isVerified: Boolean? = null,
+    @SerialName("is_email_verified") val isEmailVerified: Boolean = false,
+    @SerialName("is_phone_number_verified") val isPhoneNumberVerified: Boolean = false
 )
 
 @Serializable
@@ -564,17 +567,17 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         viaStops = if (stopNames.isNotEmpty()) stopNames.joinToString(", ") else "Direct",
         duration = durationStr,
         arrivalTime = arrivalDisplay.ifBlank { "10:00 AM" },
-        arrivalLocation = destination,
+        arrivalLocation = destName,
         price = priceInt,
         driverName = driver?.name?.ifBlank { "Driver" } ?: "Driver",
         driverRating = rating,
         driverAvatar = driver?.profileImage,
-        seatsLeft = availableSeats,
+        seatsLeft = effectiveSeats,
         vehicleName = parsedVehicleName,
         vehicleModel = parsedVehicleModel,
         vehiclePlate = parsedVehiclePlate,
         routeLocations = routeLocs,
-        isDriverVerified = true,
+        isDriverVerified = driver?.let { it.isVerified ?: (it.isEmailVerified || it.isPhoneNumberVerified) } ?: false,
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
