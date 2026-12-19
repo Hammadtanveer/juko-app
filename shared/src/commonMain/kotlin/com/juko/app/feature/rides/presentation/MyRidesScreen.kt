@@ -52,6 +52,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
@@ -177,7 +178,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                             ) {
                                 com.juko.app.core.presentation.components.NotificationBellButton(
                                     onClick = {
-                                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                        com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
                                     },
                                     modifier = Modifier
                                         .size(38.dp)
@@ -943,25 +944,61 @@ private fun HistorySection(
             }
         }
 
+        if (filteredHistory.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp, horizontal = spacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = null,
+                        tint = JukoOnSurfaceVariant,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = "No ride history yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Completed and cancelled rides will appear here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = JukoOnSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        } else {
         items(filteredHistory) { historyItem ->
             HistoryCardItem(
                 history = historyItem,
                 isPassengerView = historyItem.userRole == "PASSENGER",
                 onClick = {
                     if (historyItem.userRole == "DRIVER") {
-                        val published = rideRepository.publishedRides.value.find { it.id == historyItem.id }
-                        if (published != null) {
-                            navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(published.id))
+                        val targetRideId = historyItem.numericRideId?.takeIf { it > 0 }?.toString()
+                            ?: historyItem.id.removePrefix("hist_ride_").removePrefix("hist_").takeIf { it.toIntOrNull()?.let { n -> n > 0 } == true }
+                        if (!targetRideId.isNullOrBlank()) {
+                            navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(targetRideId))
                         }
                     } else {
-                        val booking = bookingRepository.customerBookings.value.find { it.id == historyItem.id }
+                        val targetBookingId = historyItem.id.removePrefix("hist_booking_").removePrefix("hist_")
+                        val booking = bookingRepository.customerBookings.value.find {
+                            it.id == targetBookingId || (historyItem.numericRideId != null && it.rideId == historyItem.numericRideId.toString())
+                        }
                         if (booking != null) {
                             navigator.push(BookedRideDetailScreen(booking.id))
+                        } else if (targetBookingId.toIntOrNull()?.let { it > 0 } == true) {
+                            navigator.push(BookedRideDetailScreen(targetBookingId))
                         }
                     }
                 },
                 onReviewClick = { onReviewClick(historyItem) }
             )
+        }
         }
     }
 }

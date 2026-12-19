@@ -243,4 +243,19 @@ class RideStatePersistenceTest {
         assertEquals(1, RideStateManager.rideHistory.value.count { it.id == "hist_ride_501" })
         assertEquals("Completed", RideStateManager.rideHistory.value.first { it.id == "hist_ride_501" }.status)
     }
+
+    @Test
+    fun testColdStartLoginRestoresCachedRidesAfterUnauthenticatedRestoreSkip() {
+        AuthStateManager.setLoggedIn(false)
+        mockStorage.storedState = """{"publishedRides":[{"id":"cached_101","origin":"Delhi","destination":"Agra","dateTime":"Tomorrow","departureTime":"09:00 AM","departureDate":"Tomorrow","status":"Active","filledSeats":0,"totalSeats":3,"pricePerSeat":400,"vehicleName":"Car","driverName":"Driver","driverAvatar":null,"driverRating":5.0,"routeLocations":[],"destinationPrices":{},"passengersList":[],"isDriverVerified":true,"departureDistanceKm":0.5,"arrivalDistanceKm":0.5,"durationMinutes":120,"frontSeatIsAvailable":false,"frontSeatPrice":0,"autoAcceptBooking":false,"driverId":101}],"customerBookings":[],"bookingRequests":[],"rideHistory":[],"selectedRidesTab":0,"cancelledRideIds":[],"acceptedBookingIds":[],"rejectedBookingIds":[],"userId":101}"""
+
+        // Cold-start restore runs while logged out and skips restoring private user data
+        RideStateManager.restoreFromStorage(force = false)
+        assertTrue(RideStateManager.publishedRides.value.isEmpty())
+
+        // Once AuthStateManager flips loggedIn=true, cached rides restore immediately
+        AuthStateManager.setLoggedIn(true, userId = 101)
+        assertEquals(1, RideStateManager.publishedRides.value.size)
+        assertEquals("cached_101", RideStateManager.publishedRides.value.first().id)
+    }
 }

@@ -38,6 +38,27 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="juko" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" android:host="juko.app" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="www.juko.app" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="juko.co.in" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="www.juko.co.in" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="juko.app" android:pathPrefix="/booking" />
+                <data android:scheme="https" android:host="www.juko.app" android:pathPrefix="/booking" />
+            </intent-filter>
         </activity>
 
         <!-- Firebase Cloud Messaging Service -->

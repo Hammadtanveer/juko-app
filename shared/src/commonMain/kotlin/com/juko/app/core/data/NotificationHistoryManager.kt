@@ -48,36 +48,86 @@ object NotificationHistoryManager {
         timestampMillis: Long = Clock.System.now().toEpochMilliseconds(),
         markRead: Boolean = false
     ) {
-        if (title.isBlank() && body.isBlank()) return
+        val incomingTitleRaw = title.trim().takeIf { it.isNotBlank() && it != "Juko" }
+            ?: data["juko_notif_title"]?.trim()?.takeIf { it.isNotBlank() && it != "Juko" }
+            ?: data["title"]?.trim()?.takeIf { it.isNotBlank() && it != "Juko" }
+        val resolvedBody = body.trim().ifBlank {
+            data["juko_notif_body"]?.trim()
+                ?: data["body"]?.trim()
+                ?: data["message"]?.trim()
+                ?: ""
+        }
+        if (title.isBlank() && incomingTitleRaw == null && resolvedBody.isBlank()) return
         loadInitial()
 
+        val displayTitle = incomingTitleRaw ?: title.trim().ifBlank { "Juko" }
         val resolvedId = id?.takeIf { it.isNotBlank() }
-            ?: "notif_${timestampMillis}_${title.hashCode()}"
+            ?: "notif_${timestampMillis}_${displayTitle.hashCode()}"
         val type = (data["type"] ?: data["notification_type"] ?: data["notificationType"] ?: "").lowercase()
 
         val current = _notifications.value
         val existingIndex = current.indexOfFirst { it.id == resolvedId }
         val updated = if (existingIndex >= 0) {
-            if (markRead && current[existingIndex].isUnread) {
-                current.mapIndexed { index, item ->
-                    if (index == existingIndex) item.copy(isUnread = false) else item
-                }
-            } else {
-                return
+            val existing = current[existingIndex]
+            val mergedTitle = when {
+                existing.title.isNotBlank() && existing.title != "Juko" -> existing.title
+                incomingTitleRaw != null -> incomingTitleRaw
+                existing.title.isNotBlank() -> existing.title
+                else -> displayTitle
+            }
+            val mergedBody = existing.body.ifBlank { resolvedBody }
+            val mergedType = existing.type.ifBlank { type }
+            val mergedPayload = buildPayloadWithContent(
+                base = existing.payload + data,
+                title = mergedTitle.takeIf { it.isNotBlank() && it != "Juko" },
+                body = mergedBody.takeIf { it.isNotBlank() }
+            )
+            val mergedUnread = if (markRead) false else existing.isUnread
+            val mergedItem = existing.copy(
+                title = mergedTitle,
+                body = mergedBody,
+                type = mergedType,
+                payload = mergedPayload,
+                isUnread = mergedUnread
+            )
+            if (mergedItem == existing) return
+            current.mapIndexed { index, item ->
+                if (index == existingIndex) mergedItem else item
             }
         } else {
+            val enrichedPayload = buildPayloadWithContent(
+                base = data,
+                title = incomingTitleRaw,
+                body = resolvedBody.takeIf { it.isNotBlank() }
+            )
             val newItem = StoredNotification(
                 id = resolvedId,
-                title = title.ifBlank { "Juko" },
-                body = body,
+                title = displayTitle,
+                body = resolvedBody,
                 type = type,
-                payload = data,
+                payload = enrichedPayload,
                 timestampMillis = timestampMillis,
                 isUnread = !markRead
             )
             (listOf(newItem) + current).take(MAX_STORED)
         }
         updateState(updated, persist = true)
+    }
+
+    private fun buildPayloadWithContent(
+        base: Map<String, String>,
+        title: String?,
+        body: String?
+    ): Map<String, String> = buildMap {
+        putAll(base)
+        if (!title.isNullOrBlank()) {
+            putIfAbsent("title", title)
+            put("juko_notif_title", title)
+        }
+        if (!body.isNullOrBlank()) {
+            putIfAbsent("body", body)
+            put("juko_notif_body", body)
+        }
     }
 
     fun markAsRead(id: String) {

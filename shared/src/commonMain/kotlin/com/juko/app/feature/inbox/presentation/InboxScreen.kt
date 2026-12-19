@@ -54,6 +54,7 @@ class InboxScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val drawerController = LocalDrawerController.current
         val coroutineScope = rememberCoroutineScope()
@@ -124,7 +125,7 @@ class InboxScreen : Screen {
                         }
                         com.juko.app.core.presentation.components.NotificationBellButton(
                             onClick = {
-                                navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
                             },
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )

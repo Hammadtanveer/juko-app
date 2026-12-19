@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import kotlinx.coroutines.launch
 
 data class NotificationItem(
     val id: String,
@@ -53,6 +54,8 @@ class NotificationsScreen : Screen {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
         val primaryBlue = JukoPrimary
+        val snackbarHostState = remember { SnackbarHostState() }
+        val coroutineScope = rememberCoroutineScope()
 
         LaunchedEffect(Unit) {
             NotificationHistoryManager.loadInitial()
@@ -67,6 +70,7 @@ class NotificationsScreen : Screen {
         val hasUnread = notifications.any { it.isUnread }
 
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -184,9 +188,24 @@ class NotificationsScreen : Screen {
                                                 item = item,
                                                 onClick = {
                                                     NotificationHistoryManager.markAsRead(item.id)
-                                                    val route = NotificationRouter.resolveRoute(item.payload)
+                                                    val enrichedPayload = buildMap {
+                                                        putAll(item.payload)
+                                                        if (item.title.isNotBlank() && item.title != "Juko") {
+                                                            putIfAbsent("title", item.title)
+                                                            putIfAbsent("juko_notif_title", item.title)
+                                                        }
+                                                        if (item.description.isNotBlank()) {
+                                                            putIfAbsent("body", item.description)
+                                                            putIfAbsent("juko_notif_body", item.description)
+                                                        }
+                                                    }
+                                                    val route = NotificationRouter.resolveRoute(enrichedPayload)
                                                     if (route != null && route !is NotificationRoute.Notifications) {
-                                                        NotificationRouter.handlePayload(item.payload)
+                                                        NotificationRouter.handlePayload(enrichedPayload)
+                                                    } else {
+                                                        coroutineScope.launch {
+                                                            snackbarHostState.showSnackbar("No screen linked to this notification.")
+                                                        }
                                                     }
                                                 }
                                             )

@@ -61,6 +61,7 @@ class HomeScreen : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val drawerController = LocalDrawerController.current
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
@@ -75,7 +76,7 @@ class HomeScreen : Screen {
                         drawerController.open()
                     },
                     onNotificationClick = {
-                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                        com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
                     },
                     onLoginClick = {
                         navigator.push(AuthScreen())

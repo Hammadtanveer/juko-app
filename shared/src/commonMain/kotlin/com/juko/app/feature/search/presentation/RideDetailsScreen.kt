@@ -32,6 +32,7 @@ import com.juko.app.core.model.RouteHelper
 import com.juko.app.core.model.RouteLocation
 import com.juko.app.core.model.RouteLocationState
 import com.juko.app.core.model.SearchRideItem
+import com.juko.app.core.model.toSearchRideItem
 import com.juko.app.core.presentation.components.JukoAvatar
 import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
@@ -44,11 +45,32 @@ data class RideDetailsScreen(
     val ride: SearchRideItem
 ) : Screen {
 
+    companion object {
+        /** Creates a deep-link entry that hydrates live ride details from `getRideById()`. */
+        fun forRideId(rideId: String): RideDetailsScreen = RideDetailsScreen(
+            ride = SearchRideItem(
+                id = rideId,
+                departureTime = "",
+                departureLocation = "",
+                viaStops = "",
+                duration = "",
+                arrivalTime = "",
+                arrivalLocation = "",
+                price = 0,
+                driverName = "Driver",
+                driverRating = 4.8,
+                driverAvatar = null,
+                seatsLeft = 0
+            )
+        )
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
+        val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
         val bookingRepository = koinInject<BookingRepository>()
@@ -56,6 +78,11 @@ data class RideDetailsScreen(
 
         val isLoggedIn by com.juko.app.core.data.AuthStateManager.isLoggedIn.collectAsState()
         var showAuthRequiredDialog by remember { mutableStateOf(false) }
+
+        var currentRide by remember(ride) { mutableStateOf(ride) }
+        val isRemotePlaceholder = ride.departureLocation.isBlank() && ride.arrivalLocation.isBlank()
+        var isLoadingRemote by remember(ride.id, isLoggedIn) { mutableStateOf(isRemotePlaceholder) }
+        val hasLoadedContent = currentRide.departureLocation.isNotBlank() && currentRide.arrivalLocation.isNotBlank()
 
         var isFrontSeatAvailable by remember(ride) { mutableStateOf(ride.frontSeatIsAvailable) }
         var frontSeatPrice by remember(ride) { mutableStateOf(ride.frontSeatPrice) }
@@ -81,10 +108,23 @@ data class RideDetailsScreen(
         var wholeCarPrice by remember(ride) { mutableStateOf(ride.wholeCarPrice) }
         var isWholeCarSelected by remember(ride) { mutableStateOf(false) }
 
-        LaunchedEffect(ride.id) {
+        LaunchedEffect(ride.id, isLoggedIn) {
+            if (isRemotePlaceholder) isLoadingRemote = true
             try {
                 val latest = rideRepository.getRideById(ride.id)
                 if (latest != null) {
+                    val mapped = latest.toSearchRideItem()
+                    currentRide = if (isRemotePlaceholder) {
+                        mapped
+                    } else {
+                        currentRide.copy(
+                            driverName = mapped.driverName.ifBlank { currentRide.driverName },
+                            driverAvatar = mapped.driverAvatar ?: currentRide.driverAvatar,
+                            driverRating = if (mapped.driverRating > 0.0) mapped.driverRating else currentRide.driverRating,
+                            vehicleName = mapped.vehicleName.ifBlank { currentRide.vehicleName },
+                            driverId = if (mapped.driverId > 0) mapped.driverId else currentRide.driverId
+                        )
+                    }
                     isFrontSeatAvailable = latest.frontSeatIsAvailable
                     frontSeatPrice = latest.frontSeatPrice
                     if (!latest.frontSeatIsAvailable) {
@@ -113,7 +153,10 @@ data class RideDetailsScreen(
                         currentBasePrice = latest.pricePerSeat
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+            } finally {
+                isLoadingRemote = false
+            }
         }
 
         val primaryBlue = JukoPrimary
@@ -180,8 +223,10 @@ data class RideDetailsScreen(
                         }
 
                         IconButton(onClick = {
+                            val shareUrl = com.juko.app.core.navigation.NotificationRouter.buildShareRideUrl(currentRide.id)
+                            clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(shareUrl))
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("Ride link copied to clipboard")
+                                snackbarHostState.showSnackbar("Ride link copied: $shareUrl")
                             }
                         }) {
                             Icon(
@@ -194,6 +239,7 @@ data class RideDetailsScreen(
                 }
             },
             bottomBar = {
+                if (!isLoadingRemote && hasLoadedContent) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surface,
@@ -227,7 +273,7 @@ data class RideDetailsScreen(
                                     showAuthRequiredDialog = true
                                     return@Button
                                 }
-                                if (ride.driverId > 0 && com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId == ride.driverId) {
+                                if (currentRide.driverId > 0 && com.juko.app.feature.profile.domain.DriverProfileManager.driverDetailId == currentRide.driverId) {
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar("You cannot book your own ride as the driver.")
                                     }
@@ -235,21 +281,21 @@ data class RideDetailsScreen(
                                 }
                                 coroutineScope.launch {
                                     val resolvedPickupLat = selectedPickupLocation.latitude
-                                        ?: ride.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.latitude
-                                        ?: ride.routeLocations.firstOrNull { it.isSource }?.latitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.latitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.isSource }?.latitude
                                     val resolvedPickupLng = selectedPickupLocation.longitude
-                                        ?: ride.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.longitude
-                                        ?: ride.routeLocations.firstOrNull { it.isSource }?.longitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.name.equals(selectedPickupLocation.name, ignoreCase = true) }?.longitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.isSource }?.longitude
 
                                     val resolvedDestLat = destinationLocation.latitude
-                                        ?: ride.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.latitude
-                                        ?: ride.routeLocations.firstOrNull { it.isDestination }?.latitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.latitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.isDestination }?.latitude
                                     val resolvedDestLng = destinationLocation.longitude
-                                        ?: ride.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.longitude
-                                        ?: ride.routeLocations.firstOrNull { it.isDestination }?.longitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.name.equals(destinationLocation.name, ignoreCase = true) }?.longitude
+                                        ?: currentRide.routeLocations.firstOrNull { it.isDestination }?.longitude
 
                                     val result = bookingRepository.bookRide(
-                                        rideId = ride.id,
+                                        rideId = currentRide.id,
                                         pickupStopIndex = selectedPickupIndex,
                                         seats = if (isWholeCarActive) currentAvailableSeats else selectedSeats,
                                         isFrontSeat = !isWholeCarActive && isFrontSeatSelected && isFrontSeatAvailable,
@@ -263,12 +309,12 @@ data class RideDetailsScreen(
                                         destinationLatitude = resolvedDestLat,
                                         destinationLongitude = resolvedDestLng,
                                         bookingType = if (isWholeCarActive) 2 else 1,
-                                        driverName = ride.driverName,
-                                        driverAvatar = ride.driverAvatar,
-                                        vehicleName = ride.vehicleName,
-                                        departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(ride.departureTime).ifBlank { "Today" },
-                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(ride.departureTime).ifBlank { ride.departureTime },
-                                        driverId = ride.driverId,
+                                        driverName = currentRide.driverName,
+                                        driverAvatar = currentRide.driverAvatar,
+                                        vehicleName = currentRide.vehicleName,
+                                        departureDate = com.juko.app.core.network.dto.formatIsoDisplayDate(currentRide.departureTime).ifBlank { "Today" },
+                                        departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(currentRide.departureTime).ifBlank { currentRide.departureTime },
+                                        driverId = currentRide.driverId,
                                         isFrontSeatAvailable = isFrontSeatAvailable,
                                         isWholeCar = isWholeCarActive
                                     )
@@ -313,11 +359,62 @@ data class RideDetailsScreen(
                         }
                     }
                 }
+                }
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
         ) { padding ->
+            if (isLoadingRemote) {
+                Box(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = primaryBlue)
+                }
+            } else if (!hasLoadedContent) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = spacing.edgeMargin),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DirectionsCar,
+                            contentDescription = null,
+                            modifier = Modifier.size(56.dp),
+                            tint = JukoOnSurfaceVariant
+                        )
+                        Text(
+                            text = if (!isLoggedIn) "Sign in to view this ride" else "Ride details unavailable",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (!isLoggedIn) {
+                                "Please sign in to inspect live seats and book this shared ride."
+                            } else {
+                                "This shared ride link may have expired or been cancelled."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = JukoOnSurfaceVariant
+                        )
+                        Button(
+                            onClick = {
+                                if (!isLoggedIn) navigator.push(AuthScreen()) else navigator.pop()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
+                        ) {
+                            Text(if (!isLoggedIn) "Sign In" else "Go Back")
+                        }
+                    }
+                }
+            } else {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -349,7 +446,7 @@ data class RideDetailsScreen(
                                     shape = RoundedCornerShape(percent = 50)
                                 ) {
                                     Text(
-                                        text = "TODAY • ${ride.duration}",
+                                        text = "TODAY • ${currentRide.duration}",
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = primaryBlue,
@@ -425,24 +522,24 @@ data class RideDetailsScreen(
                                         .clickable {
                                             navigator.push(
                                                 PublicUserProfileScreen(
-                                                    userName = ride.driverName,
-                                                    userAvatar = ride.driverAvatar,
+                                                    userName = currentRide.driverName,
+                                                    userAvatar = currentRide.driverAvatar,
                                                     role = ProfileRole.DRIVER,
-                                                    rating = ride.driverRating,
-                                                    vehicleModel = ride.vehicleModel,
-                                                    vehiclePlate = ride.vehiclePlate,
-                                                    userId = ride.driverId,
-                                                    rideId = ride.id.toIntOrNull() ?: 0
+                                                    rating = currentRide.driverRating,
+                                                    vehicleModel = currentRide.vehicleModel,
+                                                    vehiclePlate = currentRide.vehiclePlate,
+                                                    userId = currentRide.driverId,
+                                                    rideId = currentRide.id.toIntOrNull() ?: 0
                                                 )
                                             )
                                         },
                                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    JukoAvatar(imageUrl = ride.driverAvatar, size = 52.dp)
+                                    JukoAvatar(imageUrl = currentRide.driverAvatar, size = 52.dp)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
-                                            text = ride.driverName,
+                                            text = currentRide.driverName,
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -455,7 +552,7 @@ data class RideDetailsScreen(
                                             )
                                             Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = "${ride.driverRating} Â· Verified Driver",
+                                                text = "${currentRide.driverRating} · Verified Driver",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -470,16 +567,16 @@ data class RideDetailsScreen(
                                             showAuthRequiredDialog = true
                                             return@OutlinedButton
                                         }
-                                        val parsedRideId = ride.id.toIntOrNull() ?: 0
+                                        val parsedRideId = currentRide.id.toIntOrNull() ?: 0
                                         navigator.push(
                                             ChatScreen(
-                                                conversationId = "chat_${parsedRideId}_${ride.driverId}",
-                                                participantName = ride.driverName,
-                                                participantAvatar = ride.driverAvatar,
+                                                conversationId = "chat_${parsedRideId}_${currentRide.driverId}",
+                                                participantName = currentRide.driverName,
+                                                participantAvatar = currentRide.driverAvatar,
                                                 routeInfo = "${selectedPickupLocation.name} → ${destinationLocation.name}",
                                                 participantRole = ProfileRole.DRIVER,
                                                 rideId = parsedRideId,
-                                                receiverId = ride.driverId
+                                                receiverId = currentRide.driverId
                                             )
                                         )
                                     },
@@ -516,7 +613,7 @@ data class RideDetailsScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text(
-                                        text = ride.vehicleName,
+                                        text = currentRide.vehicleName,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -669,6 +766,7 @@ data class RideDetailsScreen(
                     }
                 }
             }
+            }
         }
 
         // Booking Success Dialog
@@ -689,7 +787,7 @@ data class RideDetailsScreen(
                 },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("You have booked $selectedSeats seat(s) with ${ride.driverName} for ₹$totalPrice.")
+                        Text("You have booked $selectedSeats seat(s) with ${currentRide.driverName} for ₹$totalPrice.")
                         
                         Surface(
                             color = JukoSuccessContainer,

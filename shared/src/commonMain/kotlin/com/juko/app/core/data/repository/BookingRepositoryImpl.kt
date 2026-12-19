@@ -216,11 +216,13 @@ class BookingRepositoryImpl(
 
     override suspend fun getBookingById(bookingId: String): CustomerBookingModel? {
 
-        val numericId = bookingId.toIntOrNull() ?: bookingId.filter { it.isDigit() }.toIntOrNull()
+        val normalizedId = bookingId.trim().removePrefix("booking_").removePrefix("bk_")
+
+        val numericId = normalizedId.toIntOrNull()?.takeIf { it > 0 }
 
         if (numericId == null) {
 
-            return RideStateManager.getBookingById(bookingId)
+            return RideStateManager.getBookingById(normalizedId) ?: RideStateManager.getBookingById(bookingId)
 
         }
 
@@ -246,7 +248,7 @@ class BookingRepositoryImpl(
 
             if (response.status.isSuccess()) {
 
-                val existing = RideStateManager.getBookingById(bookingId)
+                val existing = RideStateManager.getBookingById(normalizedId) ?: RideStateManager.getBookingById(bookingId)
 
                 val apiResponse = json.decodeFromString<RetrieveBookingApiResponseDto>(responseText)
 

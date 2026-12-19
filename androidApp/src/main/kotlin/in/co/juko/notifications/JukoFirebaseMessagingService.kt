@@ -63,24 +63,35 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         JukoLogger.d("FCM", "Message received from: ${remoteMessage.from}")
 
         // 1. Extract title and body from notification payload or data payload
-        val title = remoteMessage.notification?.title
-            ?: remoteMessage.data["title"]
-            ?: "Juko"
-        val body = remoteMessage.notification?.body
-            ?: remoteMessage.data["body"]
-            ?: remoteMessage.data["message"]
+        val rawTitle = remoteMessage.notification?.title?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["title"]?.takeIf { it.isNotBlank() }
+        val title = rawTitle ?: "Juko"
+        val body = remoteMessage.notification?.body?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["body"]?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["message"]?.takeIf { it.isNotBlank() }
             ?: ""
 
         if (body.isNotBlank() || title.isNotBlank()) {
             val notifId = remoteMessage.messageId ?: "fcm_${System.currentTimeMillis()}"
+            val enrichedData = buildMap {
+                putAll(remoteMessage.data)
+                if (rawTitle != null) {
+                    putIfAbsent("title", rawTitle)
+                    put("juko_notif_title", rawTitle)
+                }
+                if (body.isNotBlank()) {
+                    putIfAbsent("body", body)
+                    put("juko_notif_body", body)
+                }
+            }
             com.juko.app.core.storage.AndroidPlatformContext.context = applicationContext
             com.juko.app.core.data.NotificationHistoryManager.recordIncoming(
                 id = notifId,
                 title = title,
                 body = body,
-                data = remoteMessage.data
+                data = enrichedData
             )
-            showNotification(notifId, title, body, remoteMessage.data)
+            showNotification(notifId, title, body, enrichedData)
         }
     }
 
@@ -89,12 +100,16 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
 
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("juko_notification", "true")
-            putExtra("juko_notif_id", notifId)
-            putExtra("juko_notif_title", title)
-            putExtra("juko_notif_body", body)
             data.forEach { (key, value) ->
                 putExtra(key, value)
+            }
+            putExtra("juko_notification", "true")
+            putExtra("juko_notif_id", notifId)
+            if (title.isNotBlank() && title != "Juko") {
+                putExtra("juko_notif_title", title)
+            }
+            if (body.isNotBlank()) {
+                putExtra("juko_notif_body", body)
             }
         }
 

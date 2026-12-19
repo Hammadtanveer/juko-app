@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
@@ -40,8 +41,12 @@ import org.koin.compose.koinInject
 class PublishedRideDetailScreen(
     val rideId: String,
     val notificationTitle: String = "",
-    val notificationBody: String = ""
+    val notificationBody: String = "",
+    val refreshKey: Long = 0L
 ) : Screen {
+
+    override val key: ScreenKey
+        get() = "PublishedRideDetail_${rideId}_$refreshKey"
 
     @Composable
     override fun Content() {
@@ -56,14 +61,24 @@ class PublishedRideDetailScreen(
 
         val publishedList by rideRepository.publishedRides.collectAsState()
         var fetchedRide by remember(rideId) { mutableStateOf<com.juko.app.core.model.PublishedRideModel?>(null) }
-        val ride = publishedList.find { it.id == rideId } ?: fetchedRide
+        var fetchedPassengers by remember(rideId) { mutableStateOf<List<com.juko.app.core.model.PassengerEntry>>(emptyList()) }
+        val baseRide = publishedList.find { it.id == rideId || it.id == rideId.removePrefix("ride_") } ?: fetchedRide
+        val ride = baseRide?.let {
+            if (it.passengersList.isEmpty() && fetchedPassengers.isNotEmpty()) {
+                it.copy(passengersList = fetchedPassengers)
+            } else {
+                it
+            }
+        }
         var isLoading by remember(rideId) { mutableStateOf(ride == null) }
 
-        LaunchedEffect(rideId) {
+        val refreshTick by com.juko.app.core.navigation.NotificationRouter.refreshTick.collectAsState()
+        LaunchedEffect(rideId, refreshTick) {
             isLoading = ride == null
             try {
                 fetchedRide = rideRepository.getRideById(rideId)
                 bookingRepository.getDriverRideBookings(rideId)
+                fetchedPassengers = com.juko.app.core.data.RideStateManager.getPassengersForRide(rideId)
             } finally {
                 isLoading = false
             }

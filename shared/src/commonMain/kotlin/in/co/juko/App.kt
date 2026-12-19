@@ -1,6 +1,7 @@
 package `in`.co.juko
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.navigation.NotificationRoute
 import com.juko.app.core.navigation.NotificationRouter
+import com.juko.app.core.presentation.components.LocalRootNavigator
 import com.juko.app.core.presentation.theme.JukoTheme
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.main.MainContainerScreen
@@ -29,6 +31,7 @@ fun App() {
     val pendingRoute by NotificationRouter.pendingRoute.collectAsState()
     val isLoggedIn by AuthStateManager.isLoggedIn.collectAsState()
     val isAuthInitialized by AuthStateManager.isInitialized.collectAsState()
+    var isSessionVerified by remember { mutableStateOf(false) }
     var promptedAuthForRoute by remember { mutableStateOf<NotificationRoute?>(null) }
 
     LaunchedEffect(Unit) {
@@ -40,11 +43,23 @@ fun App() {
         if (hasToken) {
             getProfileUseCase()
         }
+        isSessionVerified = true
     }
 
     JukoTheme {
         Navigator(screen = MainContainerScreen()) { rootNavigator ->
-            LaunchedEffect(pendingRoute, isLoggedIn, isAuthInitialized, rootNavigator.lastItem) {
+            val inAuthFlow = rootNavigator.items.any {
+                it is AuthScreen ||
+                    it is com.juko.app.feature.auth.presentation.otp.OtpScreen ||
+                    it is com.juko.app.feature.auth.presentation.forgotpassword.ForgotPasswordScreen ||
+                    it is com.juko.app.feature.auth.presentation.resetpassword.ResetPasswordScreen
+            }
+            val pauseRouting = !isAuthInitialized || (isLoggedIn && !isSessionVerified) || inAuthFlow
+            LaunchedEffect(pauseRouting) {
+                NotificationRouter.setRoutingPaused(pauseRouting)
+            }
+
+            LaunchedEffect(pendingRoute, isLoggedIn, isAuthInitialized, isSessionVerified, inAuthFlow, rootNavigator.lastItem) {
                 val route = pendingRoute
                 if (route == null) {
                     promptedAuthForRoute = null
@@ -52,7 +67,16 @@ fun App() {
                 }
                 if (!isAuthInitialized) return@LaunchedEffect
 
-                val inAuthFlow = rootNavigator.items.any { it is AuthScreen }
+                if (route is NotificationRoute.SharedRide) {
+                    if (!inAuthFlow && (!isLoggedIn || isSessionVerified)) {
+                        promptedAuthForRoute = null
+                        if (rootNavigator.canPop) {
+                            rootNavigator.popUntilRoot()
+                        }
+                    }
+                    return@LaunchedEffect
+                }
+
                 if (!isLoggedIn) {
                     if (promptedAuthForRoute != route) {
                         promptedAuthForRoute = route
@@ -67,6 +91,10 @@ fun App() {
                     return@LaunchedEffect
                 }
 
+                if (!isSessionVerified || inAuthFlow) {
+                    return@LaunchedEffect
+                }
+
                 promptedAuthForRoute = null
                 when (route) {
                     NotificationRoute.Notifications -> {
@@ -78,14 +106,17 @@ fun App() {
                     }
                     is NotificationRoute.Chat,
                     is NotificationRoute.Booking,
-                    is NotificationRoute.PublishedRide -> {
+                    is NotificationRoute.PublishedRide,
+                    is NotificationRoute.SharedRide -> {
                         if (rootNavigator.canPop) {
                             rootNavigator.popUntilRoot()
                         }
                     }
                 }
             }
-            CurrentScreen()
+            CompositionLocalProvider(LocalRootNavigator provides rootNavigator) {
+                CurrentScreen()
+            }
         }
     }
 }

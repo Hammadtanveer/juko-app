@@ -53,6 +53,7 @@ data class AddVehicleScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val primaryBlue = JukoPrimary
 
@@ -183,7 +184,7 @@ data class AddVehicleScreen(
 
                             com.juko.app.core.presentation.components.NotificationBellButton(
                                 onClick = {
-                                    navigator.push(NotificationsScreen())
+                                    com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
                                 },
                                 tint = primaryBlue
                             )

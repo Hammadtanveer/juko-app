@@ -208,6 +208,7 @@ object RideStateManager {
         _acceptedBookingIds.value = emptySet()
         _rejectedBookingIds.value = emptySet()
         _selectedRidesTab.value = 0
+        ridePassengersByRideId.clear()
         try {
             storage.clear()
         } catch (e: Throwable) {
@@ -535,9 +536,12 @@ object RideStateManager {
             }
         }
 
+        val normalizedRideId = rideId.trim().removePrefix("ride_")
+        ridePassengersByRideId[normalizedRideId] = groupedList
+
         _publishedRides.update { list ->
             list.map { pub ->
-                if (pub.id == rideId) {
+                if (pub.id == rideId || pub.id == normalizedRideId) {
                     val finalPassengers = if (pub.autoAcceptBooking) {
                         groupedList.map { p ->
                             if (p.bookingStatus == 1) p.copy(status = "Confirmed", bookingStatus = 2) else p
@@ -797,6 +801,13 @@ object RideStateManager {
         val normalizedHour = if (hour > 12) hour - 12 else hour
         val newAmPm = if (hour >= 12 && amPm == "AM") "PM" else amPm
         return "${normalizedHour.toString().padStart(2, '0')}:$minute $newAmPm"
+    }
+
+    private val ridePassengersByRideId = mutableMapOf<String, List<PassengerEntry>>()
+
+    fun getPassengersForRide(rideId: String): List<PassengerEntry> {
+        val normalized = rideId.trim().removePrefix("ride_")
+        return ridePassengersByRideId[normalized] ?: emptyList()
     }
 
 }

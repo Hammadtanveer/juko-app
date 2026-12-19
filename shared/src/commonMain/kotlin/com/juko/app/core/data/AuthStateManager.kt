@@ -68,7 +68,11 @@ object AuthStateManager {
                 _currentUserId.value = userId
                 if (previousUserId != null && previousUserId != userId) {
                     RideStateManager.onUserChanged(userId)
+                } else if (previousUserId == null) {
+                    RideStateManager.restoreFromStorage(force = false)
                 }
+            } else if (!wasLoggedIn) {
+                RideStateManager.restoreFromStorage(force = false)
             }
             if (name != null) _currentUserName.value = name
             if (email != null) _currentUserEmail.value = email

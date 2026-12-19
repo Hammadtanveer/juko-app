@@ -1,6 +1,7 @@
 package com.juko.app.core.data.repository
 
 import com.juko.app.core.config.AppConfig
+import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.RideStateManager
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.domain.repository.RideRepository
@@ -97,9 +98,13 @@ class RideRepositoryImpl(
     }
 
     override suspend fun getRideById(rideId: String): PublishedRideModel? {
-        val numericId = rideId.toIntOrNull()
+        val normalizedId = rideId.trim().removePrefix("ride_")
+        val numericId = normalizedId.toIntOrNull()?.takeIf { it > 0 }
+        val cachedLookup = {
+            RideStateManager.publishedRides.value.find { it.id == rideId || it.id == normalizedId }
+        }
         if (numericId == null) {
-            return RideStateManager.publishedRides.value.find { it.id == rideId }
+            return cachedLookup()
         }
         return try {
             JukoLogger.d("RideAPI", "--> GET ${appConfig.baseUrl}/v1/rides/$numericId/retrieve/")
@@ -113,7 +118,7 @@ class RideRepositoryImpl(
                 val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
                 val output = apiResponse.data
                 if (output != null) {
-                    val existing = RideStateManager.publishedRides.value.find { it.id == rideId }
+                    val existing = cachedLookup()
                     val baseModel = output.toPublishedRideModel()
                     val model = if (existing != null && output.frontSeatIsAvailable == null && output.isFrontSeatAvailable == null && output.seatOptions.isEmpty()) {
                         baseModel.copy(
@@ -123,19 +128,22 @@ class RideRepositoryImpl(
                     } else {
                         baseModel
                     }
-                    if (existing != null) {
+                    val currentUserId = AuthStateManager.currentUserId.value
+                    val isOwnedActiveRide = (currentUserId != null && currentUserId > 0 && model.driverId == currentUserId) &&
+                        model.status != "Cancelled" && model.status != "Completed"
+                    if (existing != null || isOwnedActiveRide) {
                         RideStateManager.addOrUpdatePublishedRide(model)
                     }
                     model
                 } else {
-                    RideStateManager.publishedRides.value.find { it.id == rideId }
+                    cachedLookup()
                 }
             } else {
-                RideStateManager.publishedRides.value.find { it.id == rideId }
+                cachedLookup()
             }
         } catch (e: Exception) {
             JukoLogger.e("RideAPI", "getRideById error: ${e.message}")
-            RideStateManager.publishedRides.value.find { it.id == rideId }
+            cachedLookup()
         }
     }
 

@@ -45,6 +45,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW && intent.data != null) {
+            if (NotificationRouter.handleUri(intent.data.toString())) {
+                return
+            }
+        }
         val extras = intent?.extras ?: return
         val payload = buildMap {
             for (key in extras.keySet()) {
@@ -64,7 +69,12 @@ class MainActivity : ComponentActivity() {
                 markRead = true
             )
         }
-        NotificationRouter.handlePayload(payload)
+        val routingPayload = notifId?.let { id ->
+            com.juko.app.core.data.NotificationHistoryManager.notifications.value
+                .find { it.id == id }
+                ?.payload
+        } ?: payload
+        NotificationRouter.handlePayload(routingPayload)
     }
 }
 

@@ -57,6 +57,7 @@ data class SearchResultsScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val searchRepository = koinInject<SearchRepository>()
         var selectedSortOption by remember { mutableStateOf(SearchSortOption.EARLIEST_DEPARTURE) }
@@ -136,7 +137,7 @@ data class SearchResultsScreen(
                             )
                             com.juko.app.core.presentation.components.NotificationBellButton(
                                 onClick = {
-                                    navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                    com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
                                 },
                                 tint = MaterialTheme.colorScheme.onSurface
                             )

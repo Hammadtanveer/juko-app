@@ -60,4 +60,55 @@ class NotificationHistoryManagerTest {
         NotificationHistoryManager.markAllAsRead()
         assertEquals(0, NotificationHistoryManager.unreadCount.value)
     }
+
+    @Test
+    fun preservesTitleAndBodyInPayloadAndMergesMissingFieldsOnDuplicateId() {
+        NotificationHistoryManager.recordIncoming(
+            id = "req_1",
+            title = "New Booking Request",
+            body = "A passenger requested 1 seat",
+            data = mapOf("type" to "booking", "ride_id" to "305", "booking_id" to "77"),
+            timestampMillis = 1_000L
+        )
+        val stored = NotificationHistoryManager.notifications.value.single()
+        assertEquals("New Booking Request", stored.payload["title"])
+        assertEquals("New Booking Request", stored.payload["juko_notif_title"])
+        assertEquals("A passenger requested 1 seat", stored.payload["body"])
+        assertEquals("A passenger requested 1 seat", stored.payload["juko_notif_body"])
+
+        // Simulated background tap without title/body keeps richer stored metadata and marks read
+        NotificationHistoryManager.recordIncoming(
+            id = "req_1",
+            title = "Juko",
+            body = "",
+            data = mapOf("type" to "booking", "ride_id" to "305"),
+            markRead = true
+        )
+        val afterTap = NotificationHistoryManager.notifications.value.single()
+        assertEquals("New Booking Request", afterTap.title)
+        assertEquals("A passenger requested 1 seat", afterTap.body)
+        assertEquals("New Booking Request", afterTap.payload["juko_notif_title"])
+        assertEquals("77", afterTap.payload["booking_id"])
+        assertEquals(false, afterTap.isUnread)
+
+        // Reverse order: initial stripped record gets enriched when full details arrive
+        NotificationHistoryManager.recordIncoming(
+            id = "req_2",
+            title = "Juko",
+            body = "",
+            data = mapOf("type" to "booking", "ride_id" to "400"),
+            timestampMillis = 2_000L
+        )
+        NotificationHistoryManager.recordIncoming(
+            id = "req_2",
+            title = "Booking Request",
+            body = "Rahul requested 2 seats",
+            data = mapOf("booking_id" to "88")
+        )
+        val upgraded = NotificationHistoryManager.notifications.value.first { it.id == "req_2" }
+        assertEquals("Booking Request", upgraded.title)
+        assertEquals("Rahul requested 2 seats", upgraded.body)
+        assertEquals("Booking Request", upgraded.payload["juko_notif_title"])
+        assertEquals("88", upgraded.payload["booking_id"])
+    }
 }

@@ -57,7 +57,10 @@ class NotificationRouterTest {
                 "booking_id" to "77"
             )
         )
-        assertEquals(NotificationRoute.PublishedRide(rideId = "305"), route)
+        assertEquals(
+            NotificationRoute.PublishedRide(rideId = "305", isDriverTarget = true),
+            route
+        )
     }
 
     @Test
@@ -74,7 +77,8 @@ class NotificationRouterTest {
             NotificationRoute.PublishedRide(
                 rideId = "",
                 title = "New Booking Request",
-                body = "A customer has requested to book a seat on your ride."
+                body = "A customer has requested to book a seat on your ride.",
+                isDriverTarget = true
             ),
             variantRoute
         )
@@ -85,19 +89,58 @@ class NotificationRouterTest {
                 "ride_id" to "404"
             )
         )
-        assertEquals(NotificationRoute.PublishedRide(rideId = "404"), requestTypeRoute)
+        assertEquals(
+            NotificationRoute.PublishedRide(rideId = "404", isDriverTarget = true),
+            requestTypeRoute
+        )
+
+        val explicitDriverRoleRoute = NotificationRouter.resolveRoute(
+            mapOf(
+                "type" to "booking",
+                "role" to "driver",
+                "ride_id" to "505",
+                "booking_id" to "99"
+            )
+        )
+        assertEquals(
+            NotificationRoute.PublishedRide(rideId = "505", isDriverTarget = true),
+            explicitDriverRoleRoute
+        )
     }
 
     @Test
-    fun bookingAcceptedRoutesPassengerToBookedRideDetail() {
-        val route = NotificationRouter.resolveRoute(
+    fun genericBookingWithoutKeywordsMarksRoleAmbiguousWhileAcceptedIsPassengerOnly() {
+        val ambiguousBooking = NotificationRouter.resolveRoute(
+            mapOf(
+                "type" to "booking",
+                "booking_id" to "77",
+                "ride_id" to "305"
+            )
+        )
+        assertEquals(
+            NotificationRoute.Booking(
+                bookingId = "77",
+                rideId = "305",
+                isAmbiguousRole = true
+            ),
+            ambiguousBooking
+        )
+
+        val passengerRoute = NotificationRouter.resolveRoute(
             mapOf(
                 "type" to "booking_accepted",
                 "bookingId" to "88",
                 "rideId" to "305"
             )
         )
-        assertEquals(NotificationRoute.Booking(bookingId = "88", rideId = "305"), route)
+        assertEquals(
+            NotificationRoute.Booking(
+                bookingId = "88",
+                rideId = "305",
+                isAmbiguousRole = false
+            ),
+            passengerRoute
+        )
     }
 
     @Test
@@ -111,7 +154,7 @@ class NotificationRouterTest {
     @Test
     fun consumeOnlyClearsMatchingPendingRoute() {
         val first = NotificationRoute.PublishedRide("10")
-        val second = NotificationRoute.Booking("20")
+        val second = NotificationRoute.Booking("20", isAmbiguousRole = true)
         NotificationRouter.handlePayload(mapOf("type" to "ride", "ride_id" to "10"))
         assertEquals(first, NotificationRouter.pendingRoute.value)
 
@@ -123,5 +166,85 @@ class NotificationRouterTest {
 
         NotificationRouter.consume(second)
         assertNull(NotificationRouter.pendingRoute.value)
+    }
+
+    @Test
+    fun prefixedAndZeroIdsNormalizeSafely() {
+        val prefixedRide = NotificationRouter.resolveRoute(mapOf("type" to "ride", "ride_id" to "ride_305"))
+        assertEquals(NotificationRoute.PublishedRide(rideId = "305"), prefixedRide)
+
+        val prefixedBooking = NotificationRouter.resolveRoute(mapOf("type" to "booking", "booking_id" to "bk_88"))
+        assertEquals(NotificationRoute.Booking(bookingId = "88", isAmbiguousRole = true), prefixedBooking)
+
+        val zeroIds = NotificationRouter.resolveRoute(mapOf("type" to "booking", "booking_id" to "0", "ride_id" to "ride_0"))
+        assertEquals(NotificationRoute.Notifications, zeroIds)
+    }
+
+    @Test
+    fun routingPausedStateTogglesAndClearsCleanly() {
+        NotificationRouter.setRoutingPaused(true)
+        assertTrue(NotificationRouter.isRoutingPaused.value)
+        NotificationRouter.clearPending()
+        assertTrue(!NotificationRouter.isRoutingPaused.value)
+    }
+
+    @Test
+    fun screenRefreshTickIncrementsAndNormalizesPrefixedIds() {
+        val firstTick = NotificationRouter.requestScreenRefresh()
+        val secondTick = NotificationRouter.requestScreenRefresh()
+        assertTrue(secondTick > firstTick)
+        assertEquals("305", NotificationRouter.normalizeRideId("hist_ride_305"))
+        assertEquals("88", NotificationRouter.normalizeBookingId("bk_88"))
+    }
+
+    @Test
+    fun chatNotificationStripsPrefixesResolvesReadOnlyAndBlocksSelfChat() {
+        val prefixedChat = NotificationRouter.resolveRoute(
+            mapOf(
+                "type" to "chat_message",
+                "ride_id" to "ride_101",
+                "sender_id" to "user_25",
+                "receiver_id" to "14",
+                "is_read_only" to "true"
+            )
+        )
+        assertTrue(prefixedChat is NotificationRoute.Chat)
+        assertEquals(101, prefixedChat.rideId)
+        assertEquals(25, prefixedChat.senderId)
+        assertEquals(14, prefixedChat.receiverId)
+        assertTrue(prefixedChat.isReadOnly)
+
+        // When only currentUserId matches sender/receiver, peer resolves to 0 instead of self-chat
+        val selfOnlyChat = NotificationRoute.Chat(rideId = 101, senderId = 14, receiverId = 0)
+        assertEquals(0, NotificationRouter.resolveChatOtherUserId(selfOnlyChat, currentUserId = 14))
+
+        // Broken chat route can cleanly redirect to Notifications
+        NotificationRouter.handlePayload(
+            mapOf("type" to "chat", "ride_id" to "101", "sender_id" to "14")
+        )
+        val pending = NotificationRouter.pendingRoute.value
+        assertTrue(pending is NotificationRoute.Chat)
+        NotificationRouter.fallbackToNotifications(pending)
+        assertEquals(NotificationRoute.Notifications, NotificationRouter.pendingRoute.value)
+    }
+
+    @Test
+    fun shareUrlsAndActionViewAppLinksResolveCleanly() {
+        val shareUrl = NotificationRouter.buildShareRideUrl("ride_305")
+        assertEquals("juko://ride/305", shareUrl)
+        assertEquals(NotificationRoute.SharedRide("305"), NotificationRouter.resolveUri(shareUrl))
+        assertEquals(NotificationRoute.SharedRide("305"), NotificationRouter.resolveUri("juko://ride?id=305"))
+        assertEquals(NotificationRoute.SharedRide("305"), NotificationRouter.resolveUri("https://juko.app/ride/305"))
+        assertEquals(NotificationRoute.SharedRide("305"), NotificationRouter.resolveUri("https://www.juko.co.in/ride/ride_305?ref=share"))
+        assertEquals(
+            NotificationRoute.Booking(bookingId = "88", isAmbiguousRole = true),
+            NotificationRouter.resolveUri("juko://booking/bk_88")
+        )
+        assertEquals(NotificationRoute.Notifications, NotificationRouter.resolveUri("juko://notifications"))
+
+        assertNull(NotificationRouter.resolveUri("https://evil.example.com/ride/305"))
+        assertNull(NotificationRouter.resolveUri("juko://ride/0"))
+        assertTrue(NotificationRouter.handleUri("https://juko.app/ride/305"))
+        assertEquals(NotificationRoute.SharedRide("305"), NotificationRouter.pendingRoute.value)
     }
 }

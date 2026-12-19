@@ -12,15 +12,28 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import cafe.adriel.voyager.navigator.Navigator
 import com.juko.app.core.data.NotificationHistoryManager
 import com.juko.app.core.presentation.theme.JukoError
 import com.juko.app.core.presentation.theme.JukoPrimary
+import com.juko.app.feature.notifications.presentation.NotificationsScreen
+
+val LocalRootNavigator = compositionLocalOf<Navigator?> { null }
+
+/** Pushes [NotificationsScreen] onto [rootNavigator] (falling back to [navigator]), without stacking duplicates. */
+fun openNotificationsScreen(navigator: Navigator, rootNavigator: Navigator? = null) {
+    val target = rootNavigator ?: navigator
+    if (target.lastItem !is NotificationsScreen) {
+        target.push(NotificationsScreen())
+    }
+}
 
 /** Notification bell icon with an unread dot driven by [NotificationHistoryManager]. */
 @Composable

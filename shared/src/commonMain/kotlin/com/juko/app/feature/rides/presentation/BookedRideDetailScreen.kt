@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.BookingRepository
@@ -45,8 +46,12 @@ import org.koin.compose.koinInject
 data class BookedRideDetailScreen(
     val bookingId: String,
     val notificationTitle: String = "",
-    val notificationBody: String = ""
+    val notificationBody: String = "",
+    val refreshKey: Long = 0L
 ) : Screen {
+
+    override val key: ScreenKey
+        get() = "BookedRideDetail_${bookingId}_$refreshKey"
 
     @Composable
     override fun Content() {
@@ -60,7 +65,8 @@ data class BookedRideDetailScreen(
 
         val bookingsList by bookingRepository.customerBookings.collectAsState()
         val publishedRides by rideRepository.publishedRides.collectAsState()
-        val booking = bookingsList.find { it.id == bookingId }
+        val normalizedBookingId = bookingId.trim().removePrefix("booking_").removePrefix("bk_")
+        val booking = bookingsList.find { it.id == bookingId || it.id == normalizedBookingId }
         var isLoading by remember(bookingId) { mutableStateOf(booking == null) }
         val statusUpper = booking?.status?.uppercase().orEmpty()
         val isNegativeStatus = statusUpper.contains("CANCEL") ||
@@ -69,7 +75,8 @@ data class BookedRideDetailScreen(
         val isPendingStatus = statusUpper.contains("PENDING")
         val isInactiveStatus = isNegativeStatus || statusUpper.contains("COMPLET")
 
-        LaunchedEffect(bookingId) {
+        val refreshTick by com.juko.app.core.navigation.NotificationRouter.refreshTick.collectAsState()
+        LaunchedEffect(bookingId, refreshTick) {
             isLoading = booking == null
             try {
                 bookingRepository.getBookingById(bookingId)

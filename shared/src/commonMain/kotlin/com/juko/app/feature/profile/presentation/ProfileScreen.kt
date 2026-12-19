@@ -78,6 +78,7 @@ data class ProfileScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val focusManager = LocalFocusManager.current
         val snackbarHostState = remember { SnackbarHostState() }
@@ -415,7 +416,7 @@ data class ProfileScreen(
 
                                 com.juko.app.core.presentation.components.NotificationBellButton(
                                     onClick = {
-                                        navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
+                                        com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
                                     },
                                     tint = primaryBlue
                                 )
