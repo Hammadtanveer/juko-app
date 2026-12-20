@@ -162,7 +162,7 @@ class ProfileRepositoryImpl(
                     cachedProfile = userData
                     Result.success(userData)
                 } else {
-                    Result.failure(Exception("Failed to parse user profile"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -170,7 +170,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Profile exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to retrieve profile. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't load your profile. Please check your connection and try again.")))
         }
     }
 
@@ -288,7 +288,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(updatedData)
                 } else {
-                    Result.failure(Exception("Failed to parse updated profile data"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -296,7 +296,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update profile exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update profile. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your profile. Please check your connection and try again.")))
         }
     }
 
@@ -410,7 +410,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(driverData)
                 } else {
-                    Result.failure(Exception("Failed to parse driver details response"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -418,7 +418,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Create driver details exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to save driver details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't save your driver details. Please check your connection and try again.")))
         }
     }
 
@@ -533,7 +533,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(driverData)
                 } else {
-                    Result.failure(Exception("Failed to parse updated driver details response"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -541,7 +541,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update driver details exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update driver details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your driver details. Please check your connection and try again.")))
         }
     }
 
@@ -650,7 +650,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(vehicleData)
                 } else {
-                    Result.failure(Exception("Failed to parse vehicle details response"))
+                    Result.failure(Exception("Something went wrong. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -658,7 +658,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Create driver vehicle exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to save vehicle details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't save your vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -696,7 +696,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Retrieve vehicle exception", e)
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to retrieve vehicle details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't load your vehicle details. Please check your connection and try again.")))
         }
     }
 
@@ -806,7 +806,7 @@ class ProfileRepositoryImpl(
 
                     Result.success(vehicleData)
                 } else {
-                    Result.failure(Exception("Failed to parse updated vehicle details response"))
+                    Result.failure(Exception("We couldn't update your vehicle. Please try again."))
                 }
             } else {
                 val errorMsg = parseErrorMessage(response.status, responseText)
@@ -814,7 +814,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Update driver vehicle exception: ${e.message}")
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to update vehicle details. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't update your vehicle. Please check your connection and try again.")))
         }
     }
 
@@ -856,7 +856,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Delete driver vehicle exception: ${e.message}")
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to delete vehicle. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't delete this vehicle. Please try again.")))
         }
     }
 
@@ -889,7 +889,7 @@ class ProfileRepositoryImpl(
             }
         } catch (e: Exception) {
             JukoLogger.e("ProfileAPI", "Delete account exception: ${e.message}")
-            Result.failure(Exception(e.toUserFriendlyMessage("Unable to delete account. Please check your connection and try again.")))
+            Result.failure(Exception(e.toUserFriendlyMessage("We couldn't delete your account. Please try again.")))
         }
     }
 
@@ -928,9 +928,9 @@ class ProfileRepositoryImpl(
                     return message.content
                 }
             }
-            "Request failed with status $status"
+            "Something went wrong. Please try again."
         } catch (_: Exception) {
-            "Request failed with status $status"
+            "Something went wrong. Please try again."
         }
     }
 }

@@ -13,6 +13,7 @@ import com.google.firebase.messaging.RemoteMessage
 import com.juko.app.core.util.JukoLogger
 import `in`.co.juko.MainActivity
 import `in`.co.juko.R
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Handles Firebase Cloud Messaging token updates and incoming push notifications.
@@ -24,6 +25,9 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         const val CHANNEL_NAME = "Juko Notifications"
         const val PREFS_NAME = "juko_fcm_prefs"
         const val KEY_FCM_TOKEN = "fcm_device_token"
+        private val notificationIdCounter = AtomicInteger(1000)
+
+        internal fun nextNotificationId(): Int = notificationIdCounter.getAndIncrement()
 
         /**
          * Ensures the default high-importance notification channel is created for Android 8.0+.
@@ -59,20 +63,39 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         JukoLogger.d("FCM", "Message received from: ${remoteMessage.from}")
 
         // 1. Extract title and body from notification payload or data payload
-        val title = remoteMessage.notification?.title
-            ?: remoteMessage.data["title"]
-            ?: "Juko"
-        val body = remoteMessage.notification?.body
-            ?: remoteMessage.data["body"]
-            ?: remoteMessage.data["message"]
+        val rawTitle = remoteMessage.notification?.title?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["title"]?.takeIf { it.isNotBlank() }
+        val title = rawTitle ?: "Juko"
+        val body = remoteMessage.notification?.body?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["body"]?.takeIf { it.isNotBlank() }
+            ?: remoteMessage.data["message"]?.takeIf { it.isNotBlank() }
             ?: ""
 
         if (body.isNotBlank() || title.isNotBlank()) {
-            showNotification(title, body, remoteMessage.data)
+            val notifId = remoteMessage.messageId ?: "fcm_${System.currentTimeMillis()}"
+            val enrichedData = buildMap {
+                putAll(remoteMessage.data)
+                if (rawTitle != null) {
+                    putIfAbsent("title", rawTitle)
+                    put("juko_notif_title", rawTitle)
+                }
+                if (body.isNotBlank()) {
+                    putIfAbsent("body", body)
+                    put("juko_notif_body", body)
+                }
+            }
+            com.juko.app.core.storage.AndroidPlatformContext.context = applicationContext
+            com.juko.app.core.data.NotificationHistoryManager.recordIncoming(
+                id = notifId,
+                title = title,
+                body = body,
+                data = enrichedData
+            )
+            showNotification(notifId, title, body, enrichedData)
         }
     }
 
-    private fun showNotification(title: String, body: String, data: Map<String, String>) {
+    private fun showNotification(notifId: String, title: String, body: String, data: Map<String, String>) {
         createNotificationChannel(this)
 
         val intent = Intent(this, MainActivity::class.java).apply {
@@ -80,17 +103,26 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
             data.forEach { (key, value) ->
                 putExtra(key, value)
             }
+            putExtra("juko_notification", "true")
+            putExtra("juko_notif_id", notifId)
+            if (title.isNotBlank() && title != "Juko") {
+                putExtra("juko_notif_title", title)
+            }
+            if (body.isNotBlank()) {
+                putExtra("juko_notif_body", body)
+            }
         }
 
+        val notificationId = nextNotificationId()
         val pendingIntent = PendingIntent.getActivity(
             this,
-            (System.currentTimeMillis() % 10000).toInt(),
+            notificationId,
             intent,
             PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notificationBuilder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setAutoCancel(true)
@@ -100,7 +132,7 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
 
         val notificationManager = NotificationManagerCompat.from(this)
         try {
-            notificationManager.notify((System.currentTimeMillis() % 100000).toInt(), notificationBuilder.build())
+            notificationManager.notify(notificationId, notificationBuilder.build())
         } catch (e: SecurityException) {
             JukoLogger.w("FCM", "POST_NOTIFICATIONS permission not granted: ${e.message}")
         }

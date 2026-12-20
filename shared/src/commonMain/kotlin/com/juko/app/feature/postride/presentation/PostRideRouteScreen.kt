@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +69,7 @@ class PostRideRouteScreen : Screen {
                         snackbarHostState.showSnackbar(effect.message)
                     }
                     is PostRideSideEffect.ShowError -> {
-                        snackbarHostState.showSnackbar(sanitizeErrorMessage(effect.message, "Unable to publish ride. Please try again."))
+                        snackbarHostState.showSnackbar(sanitizeErrorMessage(effect.message, "We couldn't publish your ride. Please try again."))
                     }
                     is PostRideSideEffect.NavigateToPublishedDetail -> {
                         viewModel.onEvent(PostRideEvent.ResetForm)
@@ -439,7 +440,7 @@ private fun ScheduleCard(state: PostRideState, onEvent: (PostRideEvent) -> Unit)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "Cannot select past time for today",
+                                    text = "Please select a future departure time.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.error,
                                     fontWeight = FontWeight.SemiBold
@@ -638,10 +639,13 @@ private fun DestinationPricingBreakdown(state: PostRideState, onEvent: (PostRide
         }
 
         boardingPoints.forEach { point ->
-            val price = state.destinationPrices[point] ?: (if (point == state.origin) state.pricePerSeat else 250)
+            val fareEstimate = state.fareEstimates[point]
+            val price = state.destinationPrices[point] ?: fareEstimate?.recommendedPrice ?: state.pricePerSeat
             DestinationPriceCard(
                 fromPoint = point,
                 toDestination = state.destination,
+                distanceKm = state.routeDistancesKm[point],
+                fareEstimate = fareEstimate,
                 price = price,
                 onPriceChange = { newPrice ->
                     onEvent(PostRideEvent.DestinationPriceChanged(point, newPrice))
@@ -655,6 +659,8 @@ private fun DestinationPricingBreakdown(state: PostRideState, onEvent: (PostRide
 private fun DestinationPriceCard(
     fromPoint: String,
     toDestination: String,
+    distanceKm: Double?,
+    fareEstimate: com.juko.app.core.model.FareEstimate? = null,
     price: Int,
     onPriceChange: (Int) -> Unit
 ) {
@@ -696,11 +702,36 @@ private fun DestinationPriceCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = JukoOnSurfaceVariant
                 )
+                if (distanceKm != null && distanceKm > 0.0) {
+                    val roundedTenths = kotlin.math.round(distanceKm * 10.0) / 10.0
+                    val distanceText = if (roundedTenths % 1.0 == 0.0) {
+                        "${roundedTenths.toInt()} km"
+                    } else {
+                        "$roundedTenths km"
+                    }
+                    Text(
+                        text = "Distance: $distanceText",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                if (fareEstimate != null && fareEstimate.maximumPrice >= fareEstimate.minimumPrice) {
+                    Text(
+                        text = "Allowed: ₹${fareEstimate.minimumPrice}–₹${fareEstimate.maximumPrice} (Rec: ₹${fareEstimate.recommendedPrice})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = JukoOnSurfaceVariant
+                    )
+                }
             }
+
+            val minAllowed = fareEstimate?.minimumPrice ?: 0
+            val maxAllowed = fareEstimate?.maximumPrice?.takeIf { it >= minAllowed } ?: Int.MAX_VALUE
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 IconButton(
-                    onClick = { if (price >= 50) onPriceChange(price - 50) else onPriceChange(0) },
+                    onClick = { onPriceChange((price - 50).coerceAtLeast(minAllowed)) },
+                    enabled = price > minAllowed,
                     modifier = Modifier.border(1.dp, JukoOutlineVariant, CircleShape).size(28.dp)
                 ) {
                     Icon(Icons.Outlined.Remove, contentDescription = "Decrease price", modifier = Modifier.size(14.dp))
@@ -726,8 +757,13 @@ private fun DestinationPriceCard(
                             value = if (price == 0) "" else price.toString(),
                             onValueChange = { input ->
                                 val digitsOnly = input.filter { it.isDigit() }
-                                val newPrice = digitsOnly.toIntOrNull() ?: 0
-                                onPriceChange(newPrice)
+                                val raw = digitsOnly.toIntOrNull() ?: 0
+                                val clamped = if (fareEstimate != null && fareEstimate.maximumPrice >= fareEstimate.minimumPrice && raw > fareEstimate.maximumPrice) {
+                                    fareEstimate.maximumPrice
+                                } else {
+                                    raw
+                                }
+                                onPriceChange(clamped)
                             },
                             cursorBrush = SolidColor(Color.White),
                             keyboardOptions = KeyboardOptions(
@@ -739,14 +775,25 @@ private fun DestinationPriceCard(
                                 color = Color.White
                             ),
                             singleLine = true,
-                            modifier = Modifier.width(IntrinsicSize.Min).bringIntoViewOnFocus()
+                            modifier = Modifier
+                                .width(IntrinsicSize.Min)
+                                .bringIntoViewOnFocus()
+                                .onFocusChanged { focusState ->
+                                    if (!focusState.isFocused && fareEstimate != null && fareEstimate.minimumPrice > 0 && price < fareEstimate.minimumPrice) {
+                                        onPriceChange(fareEstimate.minimumPrice)
+                                    }
+                                }
                         )
                     }
                 }
 
                 IconButton(
-                    onClick = { onPriceChange(price + 50) },
-                    modifier = Modifier.background(MaterialTheme.colorScheme.primary, CircleShape).size(28.dp)
+                    onClick = { onPriceChange((price + 50).coerceAtMost(maxAllowed)) },
+                    enabled = price < maxAllowed,
+                    modifier = Modifier.background(
+                        if (price < maxAllowed) MaterialTheme.colorScheme.primary else JukoOutlineVariant,
+                        CircleShape
+                    ).size(28.dp)
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = "Increase price", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
                 }

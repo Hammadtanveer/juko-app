@@ -74,7 +74,10 @@ data class PublishedRideModel(
     val frontSeatPrice: Int = 0,
     val autoAcceptBooking: Boolean = false,
     val driverId: Int = 0,
-    val departureYear: Int? = null
+    val departureYear: Int? = null,
+    val allowFullVehicle: Boolean = false,
+    val wholeCarPrice: Int? = null,
+    val hasRoofRack: Boolean = false
 ) {
     val availableSeats: Int get() = (totalSeats - filledSeats).coerceAtLeast(0)
 }
@@ -126,5 +129,58 @@ data class SearchRideItem(
     val frontSeatIsAvailable: Boolean = true,
     val frontSeatPrice: Int = 0,
     val driverId: Int = 0,
-    val destinationPrices: Map<String, Int> = emptyMap()
+    val destinationPrices: Map<String, Int> = emptyMap(),
+    val allowFullVehicle: Boolean = false,
+    val wholeCarPrice: Int? = null
+)
+
+/** Converts a [PublishedRideModel] retrieved from `/v1/rides/{id}/retrieve/` into a bookable [SearchRideItem]. */
+fun PublishedRideModel.toSearchRideItem(): SearchRideItem {
+    val firstLocation = routeLocations.firstOrNull { it.isSource } ?: routeLocations.firstOrNull()
+    val lastLocation = routeLocations.lastOrNull { it.isDestination } ?: routeLocations.lastOrNull()
+    val resolvedDepartureTime = firstLocation?.estimatedTime?.ifBlank { null } ?: departureTime
+    val resolvedArrivalTime = lastLocation?.estimatedTime?.ifBlank { null } ?: ""
+    val hrs = durationMinutes / 60
+    val mins = durationMinutes % 60
+    val formattedDuration = when {
+        hrs > 0 && mins > 0 -> "${hrs}h ${mins}m"
+        hrs > 0 -> "${hrs}h"
+        else -> "${mins}m"
+    }
+    return SearchRideItem(
+        id = id,
+        departureTime = resolvedDepartureTime,
+        departureLocation = origin,
+        viaStops = if (intermediateStops.isEmpty()) "Direct" else "Via ${intermediateStops.joinToString(", ")}",
+        duration = formattedDuration,
+        arrivalTime = resolvedArrivalTime,
+        arrivalLocation = destination,
+        price = pricePerSeat,
+        driverName = driverName,
+        driverRating = driverRating,
+        driverAvatar = driverAvatar,
+        seatsLeft = availableSeats,
+        vehicleName = vehicleName,
+        vehicleModel = vehicleName,
+        routeLocations = routeLocations,
+        isDriverVerified = isDriverVerified,
+        departureDistanceKm = departureDistanceKm,
+        arrivalDistanceKm = arrivalDistanceKm,
+        durationMinutes = durationMinutes,
+        frontSeatIsAvailable = frontSeatIsAvailable,
+        frontSeatPrice = frontSeatPrice,
+        driverId = driverId,
+        destinationPrices = destinationPrices,
+        allowFullVehicle = allowFullVehicle,
+        wholeCarPrice = wholeCarPrice
+    )
+}
+
+data class FareEstimate(
+    val latitude: Double,
+    val longitude: Double,
+    val distanceKm: Double,
+    val recommendedPrice: Int,
+    val minimumPrice: Int,
+    val maximumPrice: Int
 )

@@ -34,6 +34,11 @@ data class PlaceLocation(
         get() = name
 }
 
+data class RouteScheduleSummary(
+    val durationMinutes: Int,
+    val distancesToDestinationKm: Map<String, Double> = emptyMap()
+)
+
 /**
  * Clean abstraction for Location and Google Places Autocomplete.
  * Can be swapped with the official Google Places SDK/REST API by providing an alternative implementation.
@@ -48,6 +53,15 @@ interface PlacesAutocompleteService {
         destinationLoc: PlaceLocation? = null,
         pickupPoints: List<PlaceLocation> = emptyList()
     ): Int
+    suspend fun calculateRouteSummary(
+        origin: String,
+        destination: String,
+        originLoc: PlaceLocation? = null,
+        destinationLoc: PlaceLocation? = null,
+        pickupPoints: List<PlaceLocation> = emptyList()
+    ): RouteScheduleSummary = RouteScheduleSummary(
+        durationMinutes = calculateRouteDurationMinutes(origin, destination, originLoc, destinationLoc, pickupPoints)
+    )
     suspend fun resolveCoordinatesForPlace(query: String): Pair<Double, Double>?
 }
 
@@ -199,22 +213,34 @@ class DefaultPlacesAutocompleteService(
         originLoc: PlaceLocation?,
         destinationLoc: PlaceLocation?,
         pickupPoints: List<PlaceLocation>
-    ): Int {
+    ): Int = calculateRouteSummary(origin, destination, originLoc, destinationLoc, pickupPoints).durationMinutes
+
+    override suspend fun calculateRouteSummary(
+        origin: String,
+        destination: String,
+        originLoc: PlaceLocation?,
+        destinationLoc: PlaceLocation?,
+        pickupPoints: List<PlaceLocation>
+    ): RouteScheduleSummary {
         if (origin.isBlank() || destination.isBlank()) {
-            return 0
+            return RouteScheduleSummary(durationMinutes = 0)
         }
 
-        // 1. Try Google Directions API if configured
-        if (AppConfig.isGooglePlacesConfigured && origin.isNotBlank() && destination.isNotBlank()) {
+        val activePickups = pickupPoints.filter { it.name.isNotBlank() }
+        val boardingPoints = listOf(origin) + activePickups.map { it.name }
+        val distancesKm = mutableMapOf<String, Double>()
+        var apiDurationMinutes: Int? = null
+
+        // 1. Try Google Directions / Routes API if configured
+        if (AppConfig.isGooglePlacesConfigured) {
             val originQuery = if (originLoc?.latitude != null && originLoc.longitude != null) {
                 "${originLoc.latitude},${originLoc.longitude}"
             } else origin
             val destQuery = if (destinationLoc?.latitude != null && destinationLoc.longitude != null) {
                 "${destinationLoc.latitude},${destinationLoc.longitude}"
             } else destination
-            val waypoints = pickupPoints.mapNotNull {
-                if (it.latitude != null && it.longitude != null) "${it.latitude},${it.longitude}"
-                else it.name.takeIf { n -> n.isNotBlank() }
+            val waypoints = activePickups.map {
+                if (it.latitude != null && it.longitude != null) "${it.latitude},${it.longitude}" else it.name
             }
 
             val result = dataSource.calculateRouteDirections(
@@ -223,44 +249,79 @@ class DefaultPlacesAutocompleteService(
                 waypoints = waypoints,
                 apiKey = AppConfig.googlePlacesApiKey
             )
-            if (result != null && result.durationSeconds > 0) {
-                return (result.durationSeconds / 60).toInt()
+            if (result != null) {
+                if (result.durationSeconds > 0) {
+                    apiDurationMinutes = (result.durationSeconds / 60).toInt()
+                }
+                if (result.legDistanceMeters.size == boardingPoints.size) {
+                    for (i in boardingPoints.indices) {
+                        val remainingMeters = result.legDistanceMeters.subList(i, result.legDistanceMeters.size).sum()
+                        if (remainingMeters > 0L) {
+                            distancesKm[boardingPoints[i]] = remainingMeters / 1000.0
+                        }
+                    }
+                } else if (boardingPoints.size == 1 && result.distanceMeters > 0L) {
+                    distancesKm[origin] = result.distanceMeters / 1000.0
+                }
             }
         }
 
-        // 2. Distance-based fallback calculation using coordinate geometry
+        // 2. Fill any missing distances using coordinate Haversine geometry
+        val destLat = destinationLoc?.latitude ?: findCoord(destination)?.first
+        val destLon = destinationLoc?.longitude ?: findCoord(destination)?.second
+        if (destLat != null && destLon != null) {
+            if (origin !in distancesKm) {
+                val oLat = originLoc?.latitude ?: findCoord(origin)?.first
+                val oLon = originLoc?.longitude ?: findCoord(origin)?.second
+                if (oLat != null && oLon != null) {
+                    distancesKm[origin] = haversineDistanceKm(oLat, oLon, destLat, destLon)
+                }
+            }
+            for (p in activePickups) {
+                if (p.name !in distancesKm) {
+                    val pLat = p.latitude ?: findCoord(p.name)?.first
+                    val pLon = p.longitude ?: findCoord(p.name)?.second
+                    if (pLat != null && pLon != null) {
+                        distancesKm[p.name] = haversineDistanceKm(pLat, pLon, destLat, destLon)
+                    }
+                }
+            }
+        }
+
+        if (apiDurationMinutes != null) {
+            return RouteScheduleSummary(durationMinutes = apiDurationMinutes, distancesToDestinationKm = distancesKm)
+        }
+
+        // 3. Distance-based duration fallback calculation using coordinate geometry
         val validPoints = mutableListOf<Pair<Double, Double>>()
         val originLat = originLoc?.latitude ?: findCoord(origin)?.first
         val originLon = originLoc?.longitude ?: findCoord(origin)?.second
         if (originLat != null && originLon != null) validPoints.add(originLat to originLon)
 
-        for (p in pickupPoints) {
+        for (p in activePickups) {
             val pLat = p.latitude ?: findCoord(p.name)?.first
             val pLon = p.longitude ?: findCoord(p.name)?.second
             if (pLat != null && pLon != null) validPoints.add(pLat to pLon)
         }
 
-        val destLat = destinationLoc?.latitude ?: findCoord(destination)?.first
-        val destLon = destinationLoc?.longitude ?: findCoord(destination)?.second
         if (destLat != null && destLon != null) validPoints.add(destLat to destLon)
 
-        if (validPoints.size >= 2) {
+        val fallbackMinutes = if (validPoints.size >= 2) {
             var totalAerialKm = 0.0
             for (i in 0 until validPoints.size - 1) {
                 val p1 = validPoints[i]
                 val p2 = validPoints[i + 1]
                 totalAerialKm += haversineDistanceKm(p1.first, p1.second, p2.first, p2.second)
             }
-            // Road winding factor ~1.25x, average driving speed ~45 km/h
             val roadKm = totalAerialKm * 1.25
             val drivingMins = (roadKm / 45.0 * 60.0).toInt()
-            val stopBufferMins = (pickupPoints.filter { it.name.isNotBlank() }.size) * 10
-            return (drivingMins + stopBufferMins).coerceAtLeast(30)
+            val stopBufferMins = activePickups.size * 10
+            (drivingMins + stopBufferMins).coerceAtLeast(30)
+        } else {
+            180 + (activePickups.size * 45)
         }
 
-        // 3. Fallback based on stop count
-        val stopsCount = pickupPoints.filter { it.name.isNotBlank() }.size
-        return 180 + (stopsCount * 45)
+        return RouteScheduleSummary(durationMinutes = fallbackMinutes, distancesToDestinationKm = distancesKm)
     }
 
     private suspend fun findCoord(name: String): Pair<Double, Double>? {
@@ -315,15 +376,15 @@ class DefaultPlacesAutocompleteService(
 
         return null
     }
+}
 
-    private fun haversineDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val r = 6371.0
-        val dLat = (lat2 - lat1) * (kotlin.math.PI / 180.0)
-        val dLon = (lon2 - lon1) * (kotlin.math.PI / 180.0)
-        val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
-                kotlin.math.cos(lat1 * (kotlin.math.PI / 180.0)) * kotlin.math.cos(lat2 * (kotlin.math.PI / 180.0)) *
-                kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
-        val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
-        return r * c
-    }
+fun haversineDistanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val r = 6371.0
+    val dLat = (lat2 - lat1) * (kotlin.math.PI / 180.0)
+    val dLon = (lon2 - lon1) * (kotlin.math.PI / 180.0)
+    val a = kotlin.math.sin(dLat / 2) * kotlin.math.sin(dLat / 2) +
+            kotlin.math.cos(lat1 * (kotlin.math.PI / 180.0)) * kotlin.math.cos(lat2 * (kotlin.math.PI / 180.0)) *
+            kotlin.math.sin(dLon / 2) * kotlin.math.sin(dLon / 2)
+    val c = 2 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1 - a))
+    return r * c
 }

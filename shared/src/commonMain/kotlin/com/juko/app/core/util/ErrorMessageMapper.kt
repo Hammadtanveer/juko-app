@@ -69,7 +69,19 @@ fun sanitizeErrorMessage(raw: String?, fallback: String = "Something went wrong.
 
     // 6. Developer / Technical Exception keywords and stack traces
     if (trimmed.contains("geographic coordinates", ignoreCase = true)) {
-        return "Unable to find the selected location. Please select a location from the search list."
+        if (trimmed.contains("departure", ignoreCase = true) || trimmed.contains("origin", ignoreCase = true)) {
+            return "We couldn't find this departure location. Please select it again."
+        }
+        if (trimmed.contains("destination", ignoreCase = true)) {
+            return "We couldn't find this destination. Please select it again."
+        }
+        if (trimmed.contains("stop", ignoreCase = true)) {
+            return "We couldn't find this stop. Please select it again."
+        }
+        if (trimmed.contains("pickup", ignoreCase = true)) {
+            return "We couldn't find your pickup location. Please select it again."
+        }
+        return "We couldn't find this location. Please select it again."
     }
 
     if (trimmed.contains("Exception:", ignoreCase = true) ||

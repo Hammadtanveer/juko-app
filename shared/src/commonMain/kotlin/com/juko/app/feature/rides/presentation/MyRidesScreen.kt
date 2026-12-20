@@ -52,6 +52,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
@@ -175,35 +176,17 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Box(contentAlignment = Alignment.TopEnd) {
-                                    IconButton(
-                                        onClick = {
-                                            navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                                        },
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainer)
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.Notifications,
-                                            contentDescription = "Notifications",
-                                            tint = primaryBlue,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    // Unread notification dot badge
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surface)
-                                            .padding(1.5.dp)
-                                            .clip(CircleShape)
-                                            .background(JukoError)
-                                    )
-                                }
+                                com.juko.app.core.presentation.components.NotificationBellButton(
+                                    onClick = {
+                                        com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
+                                    },
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                                    iconModifier = Modifier.size(20.dp),
+                                    tint = primaryBlue
+                                )
                             }
                         }
 
@@ -297,9 +280,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             coroutineScope.launch {
                                                 val success = rideRepository.cancelPublishedRide(ride.id)
                                                 if (success) {
-                                                    snackbarHostState.showSnackbar("Ride cancelled successfully")
+                                                    snackbarHostState.showSnackbar("Ride cancelled successfully.")
                                                 } else {
-                                                    snackbarHostState.showSnackbar("Unable to cancel the ride. Please try again.")
+                                                    snackbarHostState.showSnackbar("We couldn't cancel this ride. Please try again.")
                                                 }
                                             }
                                         }
@@ -357,9 +340,9 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                                             coroutineScope.launch {
                                                 val success = bookingRepository.cancelBooking(booking.id)
                                                 if (success) {
-                                                    snackbarHostState.showSnackbar("Booking cancelled successfully")
+                                                    snackbarHostState.showSnackbar("Booking cancelled successfully.")
                                                 } else {
-                                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
+                                                    snackbarHostState.showSnackbar("We couldn't cancel your booking. Please try again.")
                                                 }
                                             }
                                         },
@@ -476,19 +459,26 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
                 isReviewingDriver = isPassenger,
                 onDismiss = { reviewTargetRide = null },
                 onSubmit = { rating, comment ->
-                    val targetId = reviewTargetRide!!.id
-                    val ratingToId = reviewTargetRide!!.targetUserId ?: 0
-                    val actionBy = if (isPassenger) RatingActionBy.CUSTOMER else RatingActionBy.DRIVER
+                    val targetRide = reviewTargetRide!!
+                    val targetId = targetRide.numericRideId?.toString() ?: targetRide.id
+                    val ratingToId = targetRide.targetUserId ?: 0
                     reviewTargetRide = null
                     coroutineScope.launch {
-                        bookingRepository.submitReview(
+                        if (ratingToId <= 0) {
+                            snackbarHostState.showSnackbar("Unable to submit review: missing recipient details.")
+                            return@launch
+                        }
+                        val success = bookingRepository.submitReview(
                             rideId = targetId,
                             rating = rating,
                             comment = comment,
-                            ratingToId = ratingToId,
-                            actionBy = actionBy
+                            ratingToId = ratingToId
                         )
-                        snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
+                        if (success) {
+                            snackbarHostState.showSnackbar("Thank you! Review submitted successfully.")
+                        } else {
+                            snackbarHostState.showSnackbar("We couldn't submit your review. Please try again.")
+                        }
                     }
                 }
             )
@@ -954,25 +944,61 @@ private fun HistorySection(
             }
         }
 
+        if (filteredHistory.isEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp, horizontal = spacing.md),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.History,
+                        contentDescription = null,
+                        tint = JukoOnSurfaceVariant,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = "No ride history yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Completed and cancelled rides will appear here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = JukoOnSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        } else {
         items(filteredHistory) { historyItem ->
             HistoryCardItem(
                 history = historyItem,
                 isPassengerView = historyItem.userRole == "PASSENGER",
                 onClick = {
                     if (historyItem.userRole == "DRIVER") {
-                        val published = rideRepository.publishedRides.value.find { it.id == historyItem.id }
-                        if (published != null) {
-                            navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(published.id))
+                        val targetRideId = historyItem.numericRideId?.takeIf { it > 0 }?.toString()
+                            ?: historyItem.id.removePrefix("hist_ride_").removePrefix("hist_").takeIf { it.toIntOrNull()?.let { n -> n > 0 } == true }
+                        if (!targetRideId.isNullOrBlank()) {
+                            navigator.push(com.juko.app.feature.postride.presentation.PublishedRideDetailScreen(targetRideId))
                         }
                     } else {
-                        val booking = bookingRepository.customerBookings.value.find { it.id == historyItem.id }
+                        val targetBookingId = historyItem.id.removePrefix("hist_booking_").removePrefix("hist_")
+                        val booking = bookingRepository.customerBookings.value.find {
+                            it.id == targetBookingId || (historyItem.numericRideId != null && it.rideId == historyItem.numericRideId.toString())
+                        }
                         if (booking != null) {
                             navigator.push(BookedRideDetailScreen(booking.id))
+                        } else if (targetBookingId.toIntOrNull()?.let { it > 0 } == true) {
+                            navigator.push(BookedRideDetailScreen(targetBookingId))
                         }
                     }
                 },
                 onReviewClick = { onReviewClick(historyItem) }
             )
+        }
         }
     }
 }
@@ -1252,9 +1278,9 @@ private fun ViewPassengersDialog(
                                             coroutineScope.launch {
                                                 val success = bookingRepository.acceptRequest(p.id)
                                                 if (success) {
-                                                    snackbarHostState?.showSnackbar("Booking accepted successfully")
+                                                    snackbarHostState?.showSnackbar("Booking accepted successfully.")
                                                 } else {
-                                                    snackbarHostState?.showSnackbar("Unable to accept booking. Please try again.")
+                                                    snackbarHostState?.showSnackbar("We couldn't accept this booking. Please try again.")
                                                 }
                                                 bookingRepository.getDriverRideBookings(ride.id)
                                             }
@@ -1274,9 +1300,9 @@ private fun ViewPassengersDialog(
                                             coroutineScope.launch {
                                                 val success = bookingRepository.rejectRequest(p.id)
                                                 if (success) {
-                                                    snackbarHostState?.showSnackbar("Booking declined")
+                                                    snackbarHostState?.showSnackbar("Booking declined.")
                                                 } else {
-                                                    snackbarHostState?.showSnackbar("Unable to decline booking. Please try again.")
+                                                    snackbarHostState?.showSnackbar("We couldn't decline this booking. Please try again.")
                                                 }
                                                 bookingRepository.getDriverRideBookings(ride.id)
                                             }

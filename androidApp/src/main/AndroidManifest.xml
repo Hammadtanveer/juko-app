@@ -30,12 +30,34 @@
 
         <activity
             android:exported="true"
+            android:launchMode="singleTop"
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="juko" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" android:host="juko.app" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="www.juko.app" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="juko.co.in" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="www.juko.co.in" android:pathPrefix="/ride" />
+                <data android:scheme="https" android:host="juko.app" android:pathPrefix="/booking" />
+                <data android:scheme="https" android:host="www.juko.app" android:pathPrefix="/booking" />
             </intent-filter>
         </activity>
 
@@ -50,7 +72,7 @@
 
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@mipmap/ic_launcher" />
+            android:resource="@drawable/ic_notification" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="juko_alerts_channel" />

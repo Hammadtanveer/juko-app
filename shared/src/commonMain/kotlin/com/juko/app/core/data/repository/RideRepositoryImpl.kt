@@ -1,12 +1,14 @@
 package com.juko.app.core.data.repository
 
 import com.juko.app.core.config.AppConfig
+import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.RideStateManager
 import com.juko.app.core.data.TokenManager
 import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlaceLocation
 import com.juko.app.core.location.PlacesAutocompleteService
+import com.juko.app.core.model.FareEstimate
 import com.juko.app.core.model.PublishedRideModel
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.dto.CreateRideApiResponseDto
@@ -14,6 +16,9 @@ import com.juko.app.core.network.dto.CreateRideDetailInputDto
 import com.juko.app.core.network.dto.CreateRideDetailOutputDto
 import com.juko.app.core.network.dto.CreateRideSeatOptionInputDto
 import com.juko.app.core.network.dto.CreateRideStopInputDto
+import com.juko.app.core.network.dto.EstimateFareApiResponseDto
+import com.juko.app.core.network.dto.EstimateFareInputDto
+import com.juko.app.core.network.dto.EstimateFareStartLocationInputDto
 import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
 import com.juko.app.core.network.dto.UpdateRideStatusInputDto
@@ -31,8 +36,10 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.toInstant
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -91,9 +98,13 @@ class RideRepositoryImpl(
     }
 
     override suspend fun getRideById(rideId: String): PublishedRideModel? {
-        val numericId = rideId.toIntOrNull()
+        val normalizedId = rideId.trim().removePrefix("ride_")
+        val numericId = normalizedId.toIntOrNull()?.takeIf { it > 0 }
+        val cachedLookup = {
+            RideStateManager.publishedRides.value.find { it.id == rideId || it.id == normalizedId }
+        }
         if (numericId == null) {
-            return RideStateManager.publishedRides.value.find { it.id == rideId }
+            return cachedLookup()
         }
         return try {
             JukoLogger.d("RideAPI", "--> GET ${appConfig.baseUrl}/v1/rides/$numericId/retrieve/")
@@ -107,7 +118,7 @@ class RideRepositoryImpl(
                 val apiResponse = json.decodeFromString<CreateRideApiResponseDto>(responseText)
                 val output = apiResponse.data
                 if (output != null) {
-                    val existing = RideStateManager.publishedRides.value.find { it.id == rideId }
+                    val existing = cachedLookup()
                     val baseModel = output.toPublishedRideModel()
                     val model = if (existing != null && output.frontSeatIsAvailable == null && output.isFrontSeatAvailable == null && output.seatOptions.isEmpty()) {
                         baseModel.copy(
@@ -117,19 +128,22 @@ class RideRepositoryImpl(
                     } else {
                         baseModel
                     }
-                    if (existing != null) {
+                    val currentUserId = AuthStateManager.currentUserId.value
+                    val isOwnedActiveRide = (currentUserId != null && currentUserId > 0 && model.driverId == currentUserId) &&
+                        model.status != "Cancelled" && model.status != "Completed"
+                    if (existing != null || isOwnedActiveRide) {
                         RideStateManager.addOrUpdatePublishedRide(model)
                     }
                     model
                 } else {
-                    RideStateManager.publishedRides.value.find { it.id == rideId }
+                    cachedLookup()
                 }
             } else {
-                RideStateManager.publishedRides.value.find { it.id == rideId }
+                cachedLookup()
             }
         } catch (e: Exception) {
             JukoLogger.e("RideAPI", "getRideById error: ${e.message}")
-            RideStateManager.publishedRides.value.find { it.id == rideId }
+            cachedLookup()
         }
     }
 
@@ -179,13 +193,13 @@ class RideRepositoryImpl(
         // 1. Resolve coordinates for Origin
         val originCoords = resolvePlaceCoordinates(origin, originLocation)
             ?: throw IllegalArgumentException(
-                "Unable to resolve valid geographic coordinates for departure location: '$origin'. Please select a valid location."
+                "We couldn't find this departure location. Please select it again. (Unable to resolve valid geographic coordinates for departure location: '$origin'. Please select a valid location.)"
             )
 
         // 2. Resolve coordinates for Destination
         val destCoords = resolvePlaceCoordinates(destination, destinationLocation)
             ?: throw IllegalArgumentException(
-                "Unable to resolve valid geographic coordinates for destination: '$destination'. Please select a valid location."
+                "We couldn't find this destination. Please select it again. (Unable to resolve valid geographic coordinates for destination: '$destination'. Please select a valid location.)"
             )
 
         // 3. Resolve intermediate stops
@@ -194,7 +208,7 @@ class RideRepositoryImpl(
             val loc = pickupLocations.getOrNull(index)
             val stopCoords = resolvePlaceCoordinates(stopName, loc)
                 ?: throw IllegalArgumentException(
-                    "Unable to resolve valid geographic coordinates for intermediate stop: '$stopName'. Please select a valid location."
+                    "We couldn't find this stop. Please select it again. (Unable to resolve valid geographic coordinates for intermediate stop: '$stopName'. Please select a valid location.)"
                 )
             val stopPickupTime = parseToIsoDateTime(departureDate, departureTime, fallbackHourOffset = (index + 1))
             val stopPrice = destinationPrices[stopName] ?: pricePerSeat
@@ -384,7 +398,15 @@ class RideRepositoryImpl(
 
     private fun parseToIsoDateTime(dateStr: String?, timeStr: String?, fallbackHourOffset: Int = 0): String {
         val cleanDate = dateStr?.trim() ?: ""
+        val zone = TimeZone.currentSystemDefault()
         if (cleanDate.contains("T")) {
+            val hasExplicitZone = cleanDate.endsWith("Z", ignoreCase = true) ||
+                Regex("""[+-]\d{2}:?\d{2}$""").containsMatchIn(cleanDate.substringAfter("T"))
+            if (hasExplicitZone) {
+                try {
+                    return (Instant.parse(cleanDate) + fallbackHourOffset.hours).toString()
+                } catch (_: Exception) {}
+            }
             val tParts = cleanDate.split("T")
             val datePart = tParts[0]
             val timePart = tParts.getOrNull(1)?.substringBefore("+")?.substringBefore("Z")
@@ -395,24 +417,19 @@ class RideRepositoryImpl(
                 val year = ymdMatch.groupValues[1].toInt()
                 val month = ymdMatch.groupValues[2].toInt()
                 val day = ymdMatch.groupValues[3].toInt()
-                val finalH = (h + fallbackHourOffset) % 24
-                val yStr = year.toString().padStart(4, '0')
-                val mStr = month.toString().padStart(2, '0')
-                val dStr = day.toString().padStart(2, '0')
-                val hStr = finalH.toString().padStart(2, '0')
-                val minStr = m.toString().padStart(2, '0')
-                return "${yStr}-${mStr}-${dStr}T${hStr}:${minStr}:00Z"
+                val instant = LocalDateTime(year, month, day, h.coerceIn(0, 23), m.coerceIn(0, 59), 0).toInstant(zone)
+                return (instant + fallbackHourOffset.hours).toString()
             }
         }
 
-        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val now = Clock.System.now().toLocalDateTime(zone)
         val today = now.date
         var year = today.year
         var month = today.monthNumber
         var day = today.dayOfMonth
 
         if (cleanDate.equals("Tomorrow", ignoreCase = true)) {
-            val tomorrow = Clock.System.now().plus(kotlin.time.Duration.parse("24h")).toLocalDateTime(TimeZone.currentSystemDefault()).date
+            val tomorrow = Clock.System.now().plus(24.hours).toLocalDateTime(zone).date
             year = tomorrow.year
             month = tomorrow.monthNumber
             day = tomorrow.dayOfMonth
@@ -437,13 +454,9 @@ class RideRepositoryImpl(
             }
         }
 
-        val (parsedHour, parsedMin) = parseTime(timeStr, defaultHour = 8 + fallbackHourOffset)
-        val yStr = year.toString().padStart(4, '0')
-        val mStr = month.toString().padStart(2, '0')
-        val dStr = day.toString().padStart(2, '0')
-        val hStr = parsedHour.toString().padStart(2, '0')
-        val minStr = parsedMin.toString().padStart(2, '0')
-        return "${yStr}-${mStr}-${dStr}T${hStr}:${minStr}:00Z"
+        val (parsedHour, parsedMin) = parseTime(timeStr, defaultHour = 8)
+        val localInstant = LocalDateTime(year, month, day, parsedHour.coerceIn(0, 23), parsedMin.coerceIn(0, 59), 0).toInstant(zone)
+        return (localInstant + fallbackHourOffset.hours).toString()
     }
 
     private fun parseTime(timeStr: String?, defaultHour: Int = 8): Pair<Int, Int> {
@@ -531,11 +544,10 @@ class RideRepositoryImpl(
         }
 
         // Use the same route duration shown by the edit screen for the update request.
-        val localStart = LocalDateTime.parse(parseToIsoDateTime(
+        val startInstant = Instant.parse(parseToIsoDateTime(
             departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
             departureTime ?: existingRide?.departureTime ?: "08:00 AM"
-        ).removeSuffix("Z"))
-        val startInstant = localStart.toInstant(TimeZone.currentSystemDefault())
+        ))
         val duration = routeDurationMinutes ?: placesService.calculateRouteDurationMinutes(
             origin = safeOrigin,
             destination = safeDestination,
@@ -543,7 +555,7 @@ class RideRepositoryImpl(
             destinationLoc = PlaceLocation(name = safeDestination, latitude = dLat, longitude = dLng),
             pickupPoints = (intermediateStops ?: emptyList()).map { PlaceLocation(name = it) }
         )
-        require(duration > 0) { "Unable to calculate arrival time. Please try again." }
+        require(duration > 0) { "We couldn't calculate the arrival time. Please try again." }
         val startIso = startInstant.toString()
         val endIso = (startInstant + duration.minutes).toString()
 
@@ -576,6 +588,17 @@ class RideRepositoryImpl(
             )
         } ?: emptyList()
 
+        val preservedSeatOptions = if (existingRide?.frontSeatIsAvailable == true) {
+            listOf(
+                CreateRideSeatOptionInputDto(
+                    seatType = 2,
+                    additionalPrice = existingRide.frontSeatPrice.toString()
+                )
+            )
+        } else {
+            emptyList()
+        }
+
         val requestDto = UpdateRideDetailInputDto(
             source = safeOrigin,
             destination = safeDestination,
@@ -583,15 +606,16 @@ class RideRepositoryImpl(
             endTime = endIso,
             totalOfferSeats = safeTotalSeats,
             pricePerSeat = safePrice,
-            allowFullVehicle = false,
-            wholeCarPrice = null,
-            autoAcceptBooking = false,
+            allowFullVehicle = existingRide?.allowFullVehicle ?: false,
+            wholeCarPrice = existingRide?.wholeCarPrice?.toString(),
+            autoAcceptBooking = existingRide?.autoAcceptBooking ?: false,
             pickupLatitude = formatCoordinate(pLat!!),
             pickupLongitude = formatCoordinate(pLng!!),
             destinationLatitude = formatCoordinate(dLat!!),
             destinationLongitude = formatCoordinate(dLng!!),
-            seatOptions = emptyList(),
-            stops = stopsList
+            seatOptions = preservedSeatOptions,
+            stops = stopsList,
+            hasRoofRack = existingRide?.hasRoofRack ?: false
         )
 
         JukoLogger.d("RideAPI", "--> PUT ${appConfig.baseUrl}/v1/rides/$numericId/update/")
@@ -672,5 +696,59 @@ class RideRepositoryImpl(
 
         // Local-only simulated ride
         return RideStateManager.deletePublishedRide(rideId)
+    }
+
+    override suspend fun estimateFares(
+        startLocations: List<PlaceLocation>,
+        destination: PlaceLocation
+    ): List<FareEstimate> {
+        val destLat = destination.latitude ?: return emptyList()
+        val destLng = destination.longitude ?: return emptyList()
+        val validStarts = startLocations.mapNotNull { loc ->
+            val lat = loc.latitude ?: return@mapNotNull null
+            val lng = loc.longitude ?: return@mapNotNull null
+            EstimateFareStartLocationInputDto(
+                latitude = formatCoordinate(lat),
+                longitude = formatCoordinate(lng)
+            )
+        }
+        if (validStarts.isEmpty()) return emptyList()
+
+        return try {
+            val payload = EstimateFareInputDto(
+                startLocations = validStarts,
+                destinationLatitude = formatCoordinate(destLat),
+                destinationLongitude = formatCoordinate(destLng)
+            )
+            JukoLogger.d("RideAPI", "--> POST ${appConfig.baseUrl}/v1/fares/estimate/")
+            val response = httpClient.post("${appConfig.baseUrl}/v1/fares/estimate/") {
+                contentType(ContentType.Application.Json)
+                header("Product", "ride_sharing")
+                header("X-Product", "ride_sharing")
+                header("X-Tunnel-Skip-Anti-Phishing-Page", "1")
+                setBody(payload)
+            }
+            val responseText = response.bodyAsText()
+            JukoLogger.response("RideAPI", response.status.value, responseText)
+            if (!response.status.isSuccess()) {
+                JukoLogger.w("RideAPI", "estimateFares failed (${response.status.value}): $responseText")
+                return emptyList()
+            }
+
+            val parsed = json.decodeFromString<EstimateFareApiResponseDto>(responseText)
+            parsed.data.map { item ->
+                FareEstimate(
+                    latitude = item.latitude.toDoubleOrNull() ?: 0.0,
+                    longitude = item.longitude.toDoubleOrNull() ?: 0.0,
+                    distanceKm = item.distanceKm.toDoubleOrNull() ?: 0.0,
+                    recommendedPrice = item.recommendedPrice.toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: 0,
+                    minimumPrice = item.minimumPrice.toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: 0,
+                    maximumPrice = item.maximumPrice.toDoubleOrNull()?.let { kotlin.math.round(it).toInt() } ?: 0
+                )
+            }
+        } catch (e: Exception) {
+            JukoLogger.e("RideAPI", "estimateFares error: ${e.message}")
+            emptyList()
+        }
     }
 }

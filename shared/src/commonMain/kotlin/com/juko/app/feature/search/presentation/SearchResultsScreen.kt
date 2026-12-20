@@ -57,6 +57,7 @@ data class SearchResultsScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val searchRepository = koinInject<SearchRepository>()
         var selectedSortOption by remember { mutableStateOf(SearchSortOption.EARLIEST_DEPARTURE) }
@@ -134,27 +135,12 @@ data class SearchResultsScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                IconButton(onClick = {
-                                    navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                                }) {
-                                    Icon(
-                                        Icons.Outlined.Notifications,
-                                        contentDescription = "Alerts",
-                                        tint = MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .padding(top = 8.dp, end = 8.dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(JukoSurface)
-                                        .padding(1.dp)
-                                        .clip(CircleShape)
-                                        .background(JukoError)
-                                )
-                            }
+                            com.juko.app.core.presentation.components.NotificationBellButton(
+                                onClick = {
+                                    com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
+                                },
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                         }
 
                         // Route Summary Box

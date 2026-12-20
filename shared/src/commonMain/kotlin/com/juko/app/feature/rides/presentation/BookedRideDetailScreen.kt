@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
+import cafe.adriel.voyager.core.screen.ScreenKey
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
 import com.juko.app.core.domain.repository.BookingRepository
@@ -43,8 +44,14 @@ import org.koin.compose.koinInject
  * in Your Rides -> BOOKING tab.
  */
 data class BookedRideDetailScreen(
-    val bookingId: String
+    val bookingId: String,
+    val notificationTitle: String = "",
+    val notificationBody: String = "",
+    val refreshKey: Long = 0L
 ) : Screen {
+
+    override val key: ScreenKey
+        get() = "BookedRideDetail_${bookingId}_$refreshKey"
 
     @Composable
     override fun Content() {
@@ -58,10 +65,24 @@ data class BookedRideDetailScreen(
 
         val bookingsList by bookingRepository.customerBookings.collectAsState()
         val publishedRides by rideRepository.publishedRides.collectAsState()
-        val booking = bookingsList.find { it.id == bookingId }
+        val normalizedBookingId = bookingId.trim().removePrefix("booking_").removePrefix("bk_")
+        val booking = bookingsList.find { it.id == bookingId || it.id == normalizedBookingId }
+        var isLoading by remember(bookingId) { mutableStateOf(booking == null) }
+        val statusUpper = booking?.status?.uppercase().orEmpty()
+        val isNegativeStatus = statusUpper.contains("CANCEL") ||
+            statusUpper.contains("DECLIN") ||
+            statusUpper.contains("REJECT")
+        val isPendingStatus = statusUpper.contains("PENDING")
+        val isInactiveStatus = isNegativeStatus || statusUpper.contains("COMPLET")
 
-        LaunchedEffect(bookingId) {
-            bookingRepository.getBookingById(bookingId)
+        val refreshTick by com.juko.app.core.navigation.NotificationRouter.refreshTick.collectAsState()
+        LaunchedEffect(bookingId, refreshTick) {
+            isLoading = booking == null
+            try {
+                bookingRepository.getBookingById(bookingId)
+            } finally {
+                isLoading = false
+            }
         }
 
         var showCancelDialog by remember { mutableStateOf(false) }
@@ -102,17 +123,27 @@ data class BookedRideDetailScreen(
                             )
                         }
 
-                        Surface(
-                            color = JukoSuccessContainer,
-                            shape = RoundedCornerShape(percent = 50)
-                        ) {
-                            Text(
-                                text = booking?.status?.uppercase() ?: "CONFIRMED",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = JukoSuccess,
-                                fontWeight = FontWeight.Bold
-                            )
+                        if (booking != null) {
+                            Surface(
+                                color = when {
+                                    isNegativeStatus -> JukoErrorContainer
+                                    isPendingStatus -> JukoWarningContainer
+                                    else -> JukoSuccessContainer
+                                },
+                                shape = RoundedCornerShape(percent = 50)
+                            ) {
+                                Text(
+                                    text = statusUpper.ifBlank { "CONFIRMED" },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when {
+                                        isNegativeStatus -> JukoError
+                                        isPendingStatus -> JukoWarning
+                                        else -> JukoSuccess
+                                    },
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -130,17 +161,19 @@ data class BookedRideDetailScreen(
                                 .navigationBarsPadding(),
                             horizontalArrangement = Arrangement.spacedBy(spacing.md)
                         ) {
-                            OutlinedButton(
-                                onClick = { showCancelDialog = true },
-                                modifier = Modifier.weight(1f).height(48.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                            ) {
-                                Text(
-                                    text = "Cancel Booking",
-                                    color = MaterialTheme.colorScheme.error,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            if (!isInactiveStatus) {
+                                OutlinedButton(
+                                    onClick = { showCancelDialog = true },
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text(
+                                        text = "Cancel Booking",
+                                        color = MaterialTheme.colorScheme.error,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
 
                             Button(
@@ -185,19 +218,34 @@ data class BookedRideDetailScreen(
                         .padding(padding),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(spacing.sm)
-                    ) {
-                        Icon(
-                            Icons.Outlined.Info,
-                            contentDescription = null,
-                            tint = JukoOnSurfaceVariant,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Text("This booking was not found or has already been cancelled.", style = MaterialTheme.typography.bodyLarge)
-                        Button(onClick = { navigator.pop() }) {
-                            Text("Back to Rides")
+                    if (isLoading) {
+                        CircularProgressIndicator(color = primaryBlue)
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = JukoOnSurfaceVariant,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = notificationTitle.ifBlank { "Booking Details Unavailable" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = notificationBody.ifBlank { "This booking was not found or has already been cancelled." },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JukoOnSurfaceVariant,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                            Button(onClick = { navigator.pop() }) {
+                                Text("Back to Rides")
+                            }
                         }
                     }
                 }
@@ -626,10 +674,10 @@ data class BookedRideDetailScreen(
                                 isCancelling = false
                                 if (success) {
                                     showCancelDialog = false
-                                    snackbarHostState.showSnackbar("Booking cancelled successfully")
+                                    snackbarHostState.showSnackbar("Booking cancelled successfully.")
                                     navigator.pop()
                                 } else {
-                                    snackbarHostState.showSnackbar("Unable to cancel the booking. Please try again.")
+                                    snackbarHostState.showSnackbar("We couldn't cancel your booking. Please try again.")
                                 }
                             }
                         },

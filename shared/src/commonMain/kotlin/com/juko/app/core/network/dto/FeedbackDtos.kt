@@ -20,7 +20,6 @@ object RatingActionBy {
 data class CreateRatingRequestDto(
     @SerialName("ride_id") val rideId: Int,
     @SerialName("rating_to_id") val ratingToId: Int,
-    @SerialName("action_by") val actionBy: Int, // 1 = Driver, 2 = Customer
     @SerialName("rating") val rating: String,   // decimal string format: e.g. "5.0"
     @SerialName("comment") val comment: String? = null
 )

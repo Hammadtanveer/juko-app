@@ -8,7 +8,9 @@ import com.juko.app.core.location.PlacesAutocompleteService
 import com.juko.app.core.util.toUserFriendlyMessage
 import com.juko.app.feature.profile.domain.DriverProfileManager
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -118,11 +120,11 @@ class PostRideViewModel(
                     val detailed = placesAutocompleteService.getPlaceDetails(event.suggestion.placeId)
                     if (detailed != null) {
                         _state.update { it.copy(originLocation = detailed) }
-                        recalculateRouteSchedule()
+                        recalculateRouteSchedule(refreshFares = true)
                     }
                 }
                 updateDestinationPrices()
-                recalculateRouteSchedule()
+                recalculateRouteSchedule(refreshFares = true)
             }
 
             // Destination Autocomplete
@@ -167,11 +169,11 @@ class PostRideViewModel(
                     val detailed = placesAutocompleteService.getPlaceDetails(event.suggestion.placeId)
                     if (detailed != null) {
                         _state.update { it.copy(destinationLocation = detailed) }
-                        recalculateRouteSchedule()
+                        recalculateRouteSchedule(refreshFares = true)
                     }
                 }
                 updateDestinationPrices()
-                recalculateRouteSchedule()
+                recalculateRouteSchedule(refreshFares = true)
             }
 
             // Pickup Points (formerly "Stops")
@@ -240,11 +242,11 @@ class PostRideViewModel(
                             }
                             current.copy(pickupPoints = updated)
                         }
-                        recalculateRouteSchedule()
+                        recalculateRouteSchedule(refreshFares = true)
                     }
                 }
                 updateDestinationPrices()
-                recalculateRouteSchedule()
+                recalculateRouteSchedule(refreshFares = true)
             }
             is PostRideEvent.RemovePickupPoint -> {
                 _state.update { current ->
@@ -257,7 +259,7 @@ class PostRideViewModel(
                     current.copy(pickupPoints = updated, activePickupSuggestions = map)
                 }
                 updateDestinationPrices()
-                recalculateRouteSchedule()
+                recalculateRouteSchedule(refreshFares = true)
             }
 
             // Destination-Anchored Pricing
@@ -351,7 +353,7 @@ class PostRideViewModel(
                         destinationLocation = _state.value.destinationLocation,
                         pickupLocations = _state.value.pickupPoints
                     )
-                    _effect.send(PostRideSideEffect.ShowToast("Draft saved successfully!"))
+                    _effect.send(PostRideSideEffect.ShowToast("Draft saved successfully."))
                     _effect.send(PostRideSideEffect.NavigateToPublishedDetail(published.id))
                 }
             }
@@ -376,18 +378,21 @@ class PostRideViewModel(
             val boardingPoints = listOf(current.origin) + current.pickupPoints.map { it.name }.filter { it.isNotBlank() }
             val updatedMap = mutableMapOf<String, Int>()
 
-            boardingPoints.forEachIndexed { index, point ->
+            boardingPoints.forEach { point ->
                 val existing = current.destinationPrices[point]
                 if (existing != null && existing > 0) {
                     updatedMap[point] = existing
                 } else {
-                    updatedMap[point] = current.pricePerSeat
+                    val rec = current.fareEstimates[point]?.recommendedPrice ?: 0
+                    if (rec > 0) {
+                        updatedMap[point] = rec
+                    }
                 }
             }
 
             current.copy(
                 destinationPrices = updatedMap,
-                pricePerSeat = updatedMap[current.origin] ?: current.pricePerSeat
+                pricePerSeat = updatedMap[current.origin] ?: 0
             )
         }
     }
@@ -415,6 +420,20 @@ class PostRideViewModel(
         // Validate Departure Time is not in past
         if (isDepartureTimeInPast(s.departureDate, s.departureTime)) {
             return "Departure time cannot be in the past. Please select a future time."
+        }
+
+        val boardingPoints = listOf(s.origin) + s.pickupPoints.map { it.name }.filter { it.isNotBlank() }
+        boardingPoints.forEach { point ->
+            val price = s.destinationPrices[point] ?: 0
+            if (price <= 0) {
+                return "Please enter a valid price per seat for $point"
+            }
+            val estimate = s.fareEstimates[point] ?: return@forEach
+            if (estimate.minimumPrice > 0 && estimate.maximumPrice >= estimate.minimumPrice &&
+                (price < estimate.minimumPrice || price > estimate.maximumPrice)
+            ) {
+                return "Price for $point must be between ₹${estimate.minimumPrice} and ₹${estimate.maximumPrice}"
+            }
         }
 
         return null
@@ -459,45 +478,122 @@ class PostRideViewModel(
                 )
 
                 _state.update { it.copy(isLoading = false) }
-                _effect.send(PostRideSideEffect.ShowToast("Ride published successfully!"))
+                _effect.send(PostRideSideEffect.ShowToast("Your ride has been published successfully."))
                 _effect.send(PostRideSideEffect.NavigateToPublishedDetail(publishedRide.id))
             } catch (e: Exception) {
-                val friendly = e.toUserFriendlyMessage("Unable to publish ride. Please try again.")
+                val friendly = e.toUserFriendlyMessage("We couldn't publish your ride. Please try again.")
                 _state.update { it.copy(isLoading = false, error = friendly) }
                 _effect.send(PostRideSideEffect.ShowError(friendly))
             }
         }
     }
 
-    private fun recalculateRouteSchedule() {
+    private fun recalculateRouteSchedule(refreshFares: Boolean = false) {
         routeCalcJob?.cancel()
         val generation = ++scheduleGeneration
         val snapshot = _state.value
         val departure = parseDeparture(snapshot)
-        _state.update { it.copy(departureDateTime = departure, arrivalDateTime = null, arrivalTime = "", journeyTime = "") }
+        _state.update {
+            it.copy(
+                departureDateTime = departure,
+                arrivalDateTime = null,
+                arrivalTime = "",
+                journeyTime = "",
+                routeDistancesKm = emptyMap(),
+                fareEstimates = if (refreshFares) emptyMap() else it.fareEstimates
+            )
+        }
         routeCalcJob = screenModelScope.launch {
-            if (snapshot.origin.isBlank() || snapshot.destination.isBlank() || departure == null) return@launch
-            val durationMinutes = placesAutocompleteService.calculateRouteDurationMinutes(
-                origin = snapshot.origin,
-                destination = snapshot.destination,
-                originLoc = snapshot.originLocation,
-                destinationLoc = snapshot.destinationLocation,
-                pickupPoints = snapshot.pickupPoints
-            ).coerceAtLeast(1)
+            if (snapshot.origin.isBlank() || snapshot.destination.isBlank()) return@launch
+            val shouldEstimateFares = refreshFares || snapshot.fareEstimates.isEmpty()
+
+            val (summary, resolvedBoardingLocs, estimates) = coroutineScope {
+                val summaryDeferred = async {
+                    placesAutocompleteService.calculateRouteSummary(
+                        origin = snapshot.origin,
+                        destination = snapshot.destination,
+                        originLoc = snapshot.originLocation,
+                        destinationLoc = snapshot.destinationLocation,
+                        pickupPoints = snapshot.pickupPoints
+                    )
+                }
+                val faresDeferred = async {
+                    if (!shouldEstimateFares) {
+                        emptyList<Pair<String, PlaceLocation>>() to emptyList()
+                    } else {
+                        val originCoords = snapshot.originLocation?.takeIf { it.latitude != null && it.longitude != null }
+                            ?: placesAutocompleteService.resolveCoordinatesForPlace(snapshot.origin)?.let { (lat, lng) ->
+                                PlaceLocation(name = snapshot.origin, latitude = lat, longitude = lng, isConfirmed = true)
+                            }
+                        val destCoords = snapshot.destinationLocation?.takeIf { it.latitude != null && it.longitude != null }
+                            ?: placesAutocompleteService.resolveCoordinatesForPlace(snapshot.destination)?.let { (lat, lng) ->
+                                PlaceLocation(name = snapshot.destination, latitude = lat, longitude = lng, isConfirmed = true)
+                            }
+                        val boardingLocs = buildList {
+                            if (originCoords != null) add(snapshot.origin to originCoords)
+                            snapshot.pickupPoints.forEach { point ->
+                                if (point.name.isNotBlank()) {
+                                    val loc = point.takeIf { it.latitude != null && it.longitude != null }
+                                        ?: placesAutocompleteService.resolveCoordinatesForPlace(point.name)?.let { (lat, lng) ->
+                                            point.copy(latitude = lat, longitude = lng)
+                                        }
+                                    if (loc != null) add(point.name to loc)
+                                }
+                            }
+                        }
+                        if (boardingLocs.isNotEmpty() && destCoords != null) {
+                            boardingLocs to rideRepository.estimateFares(boardingLocs.map { it.second }, destCoords)
+                        } else {
+                            boardingLocs to emptyList()
+                        }
+                    }
+                }
+                val s = summaryDeferred.await()
+                val (locs, est) = faresDeferred.await()
+                Triple(s, locs, est)
+            }
             currentCoroutineContext().ensureActive()
             if (generation != scheduleGeneration) return@launch
+            val durationMinutes = summary.durationMinutes.coerceAtLeast(1)
             val zone = TimeZone.currentSystemDefault()
-            val arrival = (departure.toInstant(zone) + durationMinutes.minutes).toLocalDateTime(zone)
+            val arrival = departure?.let { (it.toInstant(zone) + durationMinutes.minutes).toLocalDateTime(zone) }
             val hours = durationMinutes / 60
             val minutes = durationMinutes % 60
             val journey = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
-            _state.update {
-                if (generation != scheduleGeneration) it else it.copy(
-                    arrivalDateTime = arrival,
-                    arrivalDate = formatScheduleDate(arrival),
-                    arrivalTime = formatScheduleTime(arrival),
-                    journeyTime = journey
-                )
+            _state.update { current ->
+                if (generation != scheduleGeneration) {
+                    current
+                } else {
+                    val updatedEstimates = if (estimates.isNotEmpty()) {
+                        buildMap {
+                            for (i in 0 until minOf(resolvedBoardingLocs.size, estimates.size)) {
+                                put(resolvedBoardingLocs[i].first, estimates[i])
+                            }
+                        }
+                    } else {
+                        current.fareEstimates
+                    }
+                    val updatedPrices = if (estimates.isNotEmpty()) {
+                        current.destinationPrices.toMutableMap().apply {
+                            for (i in 0 until minOf(resolvedBoardingLocs.size, estimates.size)) {
+                                val rec = estimates[i].recommendedPrice
+                                if (rec > 0) put(resolvedBoardingLocs[i].first, rec)
+                            }
+                        }
+                    } else {
+                        current.destinationPrices
+                    }
+                    current.copy(
+                        arrivalDateTime = arrival,
+                        arrivalDate = arrival?.let(::formatScheduleDate) ?: "",
+                        arrivalTime = arrival?.let(::formatScheduleTime) ?: "",
+                        journeyTime = if (arrival != null) journey else "",
+                        routeDistancesKm = summary.distancesToDestinationKm,
+                        fareEstimates = updatedEstimates,
+                        destinationPrices = updatedPrices,
+                        pricePerSeat = updatedPrices[current.origin] ?: current.pricePerSeat
+                    )
+                }
             }
         }
     }

@@ -139,7 +139,7 @@ data class SearchRidesApiRequestDto(
     @SerialName("destination_longitude") val destinationLongitude: String,
     @SerialName("seats") val seats: Int = 1,
     @SerialName("date") val date: String,
-    @SerialName("time") val time: String,
+    @SerialName("time") val time: String? = null,
     @SerialName("sort") val sort: String = "earliest_departure"
 )
 
@@ -158,7 +158,10 @@ data class SearchRideDriverDto(
     @SerialName("name") val name: String? = null,
     @SerialName("email") val email: String? = null,
     @SerialName("phone_number") val phoneNumber: String? = null,
-    @SerialName("profile_image") val profileImage: String? = null
+    @SerialName("profile_image") val profileImage: String? = null,
+    @SerialName("is_verified") val isVerified: Boolean? = null,
+    @SerialName("is_email_verified") val isEmailVerified: Boolean = false,
+    @SerialName("is_phone_number_verified") val isPhoneNumberVerified: Boolean = false
 )
 
 @Serializable
@@ -217,12 +220,12 @@ data class SearchRideItemResponseDto(
         get() {
             val nestedRide = ride
             val nestedAdditional = (nestedRide?.get("additional_data") as? JsonObject)
-            val fromSeatOptions = seatOptions.firstOrNull { it.seatType == 2 || it.seatType == 1 }
+            val fromSeatOptions = seatOptions.firstOrNull { it.seatType == 2 }
                 ?.additionalPrice?.toDoubleOrNull()?.toInt()
             val fromNestedSeatOptions = (nestedRide?.get("seat_options") as? JsonArray)?.mapNotNull { it as? JsonObject }
                 ?.firstOrNull { 
                     val st = (it["seat_type"] as? JsonPrimitive)?.content?.toIntOrNull()
-                    st == 2 || st == 1
+                    st == 2
                 }
                 ?.get("additional_price")?.let { (it as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt() }
             val fromAdditional = (additionalData as? JsonObject)?.let { addObj ->
@@ -272,10 +275,10 @@ data class SearchRideItemResponseDto(
 
             if (direct != null) return direct
 
-            val hasFrontSeatOption = seatOptions.any { it.seatType == 2 || it.seatType == 1 } ||
+            val hasFrontSeatOption = seatOptions.any { it.seatType == 2 } ||
                 ((nestedRide?.get("seat_options") as? JsonArray)?.any { opt ->
                     val st = (opt as? JsonObject)?.get("seat_type")?.let { (it as? JsonPrimitive)?.content?.toIntOrNull() }
-                    st == 2 || st == 1
+                    st == 2
                 } == true)
 
             return if (hasFrontSeatOption) true
@@ -551,6 +554,12 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         ?: (ride?.get("seats") as? JsonPrimitive)?.content?.toIntOrNull()
         ?: availableSeats
 
+    val effectiveAllowFullVehicle = allowFullVehicle ||
+        (ride?.get("allow_full_vehicle") as? JsonPrimitive)?.booleanOrNull == true
+    val effectiveWholeCarPriceRaw = wholeCarPrice ?: (ride?.get("whole_car_price") as? JsonPrimitive)?.content
+    val effectiveWholeCarPrice = effectiveWholeCarPriceRaw?.toDoubleOrNull()?.toInt()
+        ?: effectiveWholeCarPriceRaw?.toIntOrNull()
+
     return SearchRideItem(
         id = effectiveId,
         departureTime = departureDisplay.ifBlank { "08:00 AM" },
@@ -558,24 +567,26 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
         viaStops = if (stopNames.isNotEmpty()) stopNames.joinToString(", ") else "Direct",
         duration = durationStr,
         arrivalTime = arrivalDisplay.ifBlank { "10:00 AM" },
-        arrivalLocation = destination,
+        arrivalLocation = destName,
         price = priceInt,
         driverName = driver?.name?.ifBlank { "Driver" } ?: "Driver",
         driverRating = rating,
         driverAvatar = driver?.profileImage,
-        seatsLeft = availableSeats,
+        seatsLeft = effectiveSeats,
         vehicleName = parsedVehicleName,
         vehicleModel = parsedVehicleModel,
         vehiclePlate = parsedVehiclePlate,
         routeLocations = routeLocs,
-        isDriverVerified = true,
+        isDriverVerified = driver?.let { it.isVerified ?: (it.isEmailVerified || it.isPhoneNumberVerified) } ?: false,
         departureDistanceKm = 0.5,
         arrivalDistanceKm = 0.5,
         durationMinutes = durMinutes,
         frontSeatIsAvailable = frontSeatAvailableResolved,
         frontSeatPrice = frontSeatPriceResolved,
         driverId = driver?.id?.toIntOrNull() ?: 0,
-        destinationPrices = destPricesMap
+        destinationPrices = destPricesMap,
+        allowFullVehicle = effectiveAllowFullVehicle,
+        wholeCarPrice = effectiveWholeCarPrice
     )
 }
 
@@ -681,7 +692,8 @@ data class CreateRideDetailOutputDto(
     @Serializable(with = LenientBooleanSerializer::class)
     @SerialName("is_front_seat_available") val isFrontSeatAvailable: Boolean? = null,
     @Serializable(with = LenientIntOrNullSerializer::class)
-    @SerialName("front_seat_price") val frontSeatPrice: Int? = null
+    @SerialName("front_seat_price") val frontSeatPrice: Int? = null,
+    @SerialName("has_roof_rack") val hasRoofRack: Boolean = false
 )
 
 @Serializable
@@ -780,6 +792,10 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     val bookedSeats = if (seatsBooked != null && seatsBooked > 0) seatsBooked else computedFromSeats
     val totalSeatsCalculated = totalOfferSeats ?: (availableSeats + bookedSeats)
     val rideStatus = when (status) {
+        1 -> "Draft"
+        2 -> "Active"
+        3 -> "Started"
+        4 -> "Completed"
         5 -> "Cancelled"
         else -> "Active"
     }
@@ -821,7 +837,7 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     }
 
     val parsedAdditionalData = additionalData as? JsonObject
-    val fromSeatOptionsPrice = seatOptions.firstOrNull { it.seatType == 2 || it.seatType == 1 }
+    val fromSeatOptionsPrice = seatOptions.firstOrNull { it.seatType == 2 }
         ?.additionalPrice?.toDoubleOrNull()?.toInt()
     val fromAdditionalPrice = parsedAdditionalData?.let { addObj ->
         (addObj["front_seat_price"] as? JsonPrimitive)?.intOrNull
@@ -842,7 +858,7 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
     val resolvedFrontSeatAvailable = frontSeatIsAvailable
         ?: isFrontSeatAvailable
         ?: fromAdditionalAvail
-        ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 2 || it.seatType == 1 }
+        ?: if (seatOptions.isNotEmpty()) seatOptions.any { it.seatType == 2 }
            else if (resolvedFrontSeatPrice > 0) true
            else false
 
@@ -873,7 +889,10 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
         frontSeatPrice = resolvedFrontSeatPrice,
         autoAcceptBooking = autoAcceptBooking,
         driverId = parsedDriverId,
-        departureYear = try { startTime?.let { Instant.parse(it).toLocalDateTime(TimeZone.currentSystemDefault()).year } } catch (_: Exception) { null }
+        departureYear = try { startTime?.let { Instant.parse(it).toLocalDateTime(TimeZone.currentSystemDefault()).year } } catch (_: Exception) { null },
+        allowFullVehicle = allowFullVehicle,
+        wholeCarPrice = wholeCarPrice?.toDoubleOrNull()?.toInt() ?: wholeCarPrice?.toIntOrNull(),
+        hasRoofRack = hasRoofRack
     )
 }
 
@@ -910,6 +929,41 @@ data class UpdateRideDetailInputDto(
     @SerialName("destination_latitude") val destinationLatitude: String,
     @SerialName("destination_longitude") val destinationLongitude: String,
     @SerialName("seat_options") val seatOptions: List<CreateRideSeatOptionInputDto> = emptyList(),
-    @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList()
+    @SerialName("stops") val stops: List<CreateRideStopInputDto> = emptyList(),
+    @SerialName("has_roof_rack") val hasRoofRack: Boolean = false
+)
+
+@Serializable
+data class EstimateFareStartLocationInputDto(
+    @SerialName("latitude") val latitude: String,
+    @SerialName("longitude") val longitude: String
+)
+
+@Serializable
+data class EstimateFareInputDto(
+    @SerialName("start_locations") val startLocations: List<EstimateFareStartLocationInputDto>,
+    @SerialName("destination_latitude") val destinationLatitude: String,
+    @SerialName("destination_longitude") val destinationLongitude: String
+)
+
+@Serializable
+data class EstimateFareOutputDto(
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("latitude") val latitude: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("longitude") val longitude: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("distance_km") val distanceKm: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("recommended_price") val recommendedPrice: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("minimum_price") val minimumPrice: String,
+    @Serializable(with = LenientStringSerializer::class)
+    @SerialName("maximum_price") val maximumPrice: String
+)
+
+@Serializable
+data class EstimateFareApiResponseDto(
+    @SerialName("data") val data: List<EstimateFareOutputDto> = emptyList()
 )
 

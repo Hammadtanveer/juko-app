@@ -28,7 +28,7 @@ interface BookingRepository {
     fun selectRidesTab(tabIndex: Int)
 
     /**
-     * Fetch customer bookings (GET /v1/rides/bookings/list/).
+     * Fetch customer bookings (GET /v1/rides/bookings/customer/list/).
      */
     suspend fun getCustomerBookings(bookingStatus: List<Int>? = null): List<CustomerBookingModel>
 
@@ -65,7 +65,8 @@ interface BookingRepository {
         departureDate: String? = null,
         departureTime: String? = null,
         driverId: Int = 0,
-        isFrontSeatAvailable: Boolean = true
+        isFrontSeatAvailable: Boolean = true,
+        isWholeCar: Boolean = false
     ): Result<CustomerBookingModel>
 
     /**
@@ -91,8 +92,7 @@ interface BookingRepository {
         rideId: String,
         rating: Int,
         comment: String,
-        ratingToId: Int? = null,
-        actionBy: Int? = null
+        ratingToId: Int? = null
     ): Boolean
 
     /**

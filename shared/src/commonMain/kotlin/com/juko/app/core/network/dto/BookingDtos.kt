@@ -17,15 +17,20 @@ data class BookingPointDto(
     @SerialName("longitude") val longitude: Double? = null
 )
 
+@Serializable
+data class BookingSeatItemDto(
+    @SerialName("seat_type") val seatType: Int = 1,
+    @SerialName("count") val count: Int
+)
+
 /**
  * Request payload for POST /v1/rides/bookings/create/
  */
 @Serializable
 data class CreateBookingInputDto(
     @SerialName("ride") val ride: Int,
-    @SerialName("seats_booked") val seatsBooked: Int,
     @SerialName("booking_type") val bookingType: Int = 1,
-    @SerialName("seat_type") val seatType: Int = 1,
+    @SerialName("seats") val seats: List<BookingSeatItemDto> = emptyList(),
     @SerialName("source") val source: String,
     @SerialName("destination") val destination: String,
     @SerialName("pickup_latitude") val pickupLatitude: String,
@@ -166,7 +171,7 @@ data class RetrieveBookingApiResponseDto(
 )
 
 /**
- * Top-level response wrapper for GET /v1/rides/bookings/list/
+ * Top-level response wrapper for GET /v1/rides/bookings/customer/list/
  */
 @Serializable
 data class ListCustomerBookingsApiResponseDto(

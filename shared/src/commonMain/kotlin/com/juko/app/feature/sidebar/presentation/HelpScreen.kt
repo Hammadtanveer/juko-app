@@ -125,7 +125,7 @@ class HelpScreen : Screen {
                                     label = "Email Support",
                                     onClick = {
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Support ticket email opened: support@juko.app")
+                                            snackbarHostState.showSnackbar("Opening your email app to contact support.")
                                         }
                                     },
                                     modifier = Modifier.weight(1f)
@@ -135,7 +135,7 @@ class HelpScreen : Screen {
                                     label = "Call Support",
                                     onClick = {
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Calling Juko Helpline: 1800-JUKO-HELP")
+                                            snackbarHostState.showSnackbar("Opening your phone app to call Juko Support.")
                                         }
                                     },
                                     modifier = Modifier.weight(1f)

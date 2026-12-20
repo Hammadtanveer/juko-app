@@ -31,7 +31,8 @@ import kotlinx.serialization.json.put
 data class RouteDirectionsResult(
     val durationSeconds: Long,
     val distanceMeters: Long,
-    val durationText: String
+    val durationText: String,
+    val legDistanceMeters: List<Long> = emptyList()
 )
 
 /**
@@ -235,7 +236,7 @@ class GooglePlacesDataSource(
             val response = client.post(routesApiUrl) {
                 contentType(ContentType.Application.Json)
                 header("X-Goog-Api-Key", apiKey)
-                header("X-Goog-FieldMask", "routes.duration,routes.distanceMeters")
+                header("X-Goog-FieldMask", "routes.duration,routes.distanceMeters,routes.legs.distanceMeters")
                 setBody(requestBody)
             }
 
@@ -248,6 +249,9 @@ class GooglePlacesDataSource(
                     val durationStr = firstRoute["duration"]?.jsonPrimitive?.content ?: ""
                     val durationSeconds = durationStr.removeSuffix("s").toLongOrNull() ?: 0L
                     val distanceMeters = firstRoute["distanceMeters"]?.jsonPrimitive?.longOrNull ?: 0L
+                    val legDistances = firstRoute["legs"]?.jsonArray
+                        ?.mapNotNull { it.jsonObject["distanceMeters"]?.jsonPrimitive?.longOrNull }
+                        ?: emptyList()
 
                     if (durationSeconds > 0) {
                         val hours = durationSeconds / 3600
@@ -256,7 +260,8 @@ class GooglePlacesDataSource(
                         return@withContext RouteDirectionsResult(
                             durationSeconds = durationSeconds,
                             distanceMeters = distanceMeters,
-                            durationText = durationText
+                            durationText = durationText,
+                            legDistanceMeters = legDistances
                         )
                     }
                 }
@@ -357,10 +362,13 @@ class GooglePlacesDataSource(
 
         var totalSeconds = 0L
         var totalMeters = 0L
+        val legDistances = mutableListOf<Long>()
         for (element in legs) {
             val leg = element.jsonObject
             totalSeconds += leg["duration"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
-            totalMeters += leg["distance"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
+            val legDist = leg["distance"]?.jsonObject?.get("value")?.jsonPrimitive?.longOrNull ?: 0L
+            totalMeters += legDist
+            legDistances.add(legDist)
         }
 
         val hours = totalSeconds / 3600
@@ -370,7 +378,8 @@ class GooglePlacesDataSource(
         return RouteDirectionsResult(
             durationSeconds = totalSeconds,
             distanceMeters = totalMeters,
-            durationText = durationText
+            durationText = durationText,
+            legDistanceMeters = legDistances
         )
     }
 }

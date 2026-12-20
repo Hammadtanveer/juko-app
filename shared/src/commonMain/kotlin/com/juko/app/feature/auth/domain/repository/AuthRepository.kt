@@ -30,7 +30,12 @@ interface AuthRepository {
 
     suspend fun forgotPassword(email: String): Result<Unit>
 
-    suspend fun resetPassword(email: String, newPassword: String, confirmPassword: String): Result<Unit>
+    suspend fun resetPassword(
+        email: String,
+        resetToken: String,
+        newPassword: String,
+        confirmPassword: String
+    ): Result<Unit>
 
     suspend fun changePassword(
         currentPassword: String,

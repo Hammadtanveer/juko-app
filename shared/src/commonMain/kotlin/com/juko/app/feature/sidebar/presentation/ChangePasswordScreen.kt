@@ -230,13 +230,13 @@ class ChangePasswordScreen : Screen {
                                 isLoading = false
                                 result.fold(
                                     onSuccess = {
-                                        snackbarHostState.showSnackbar("Password updated successfully!")
+                                        snackbarHostState.showSnackbar("Password updated successfully.")
                                         delay(500)
                                         navigator.pop()
                                     },
                                     onFailure = { error ->
                                         snackbarHostState.showSnackbar(
-                                            error.toUserFriendlyMessage("Unable to update password. Please try again.")
+                                            error.toUserFriendlyMessage("We couldn't update your password. Please try again.")
                                         )
                                     }
                                 )

@@ -78,6 +78,7 @@ data class ProfileScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val focusManager = LocalFocusManager.current
         val snackbarHostState = remember { SnackbarHostState() }
@@ -142,7 +143,7 @@ data class ProfileScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -158,7 +159,7 @@ data class ProfileScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -180,7 +181,7 @@ data class ProfileScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -413,15 +414,12 @@ data class ProfileScreen(
                                     )
                                 }
 
-                                IconButton(onClick = {
-                                    navigator.push(com.juko.app.feature.notifications.presentation.NotificationsScreen())
-                                }) {
-                                    Icon(
-                                        Icons.Outlined.Notifications,
-                                        contentDescription = "Notifications",
-                                        tint = primaryBlue
-                                    )
-                                }
+                                com.juko.app.core.presentation.components.NotificationBellButton(
+                                    onClick = {
+                                        com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
+                                    },
+                                    tint = primaryBlue
+                                )
                             }
                         }
                     }
@@ -890,7 +888,7 @@ data class ProfileScreen(
                                                 vehicles = listOf(newVehicle)
                                                 DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Vehicle '${newVehicle.model}' added successfully.")
+                                                    snackbarHostState.showSnackbar("Vehicle added successfully.")
                                                 }
                                             }
                                         )
@@ -920,7 +918,7 @@ data class ProfileScreen(
                                                 vehicles = listOf(newVehicle)
                                                 DriverProfileManager.vehicles = vehicles
                                                 coroutineScope.launch {
-                                                    snackbarHostState.showSnackbar("Vehicle '${newVehicle.model}' added successfully.")
+                                                    snackbarHostState.showSnackbar("Vehicle added successfully.")
                                                 }
                                             }
                                         )
@@ -959,7 +957,7 @@ data class ProfileScreen(
                                                     vehicles = vehicles.map { if (it.id == updatedVehicle.id) updatedVehicle else it }
                                                     DriverProfileManager.vehicles = vehicles
                                                     coroutineScope.launch {
-                                                        snackbarHostState.showSnackbar("Updated ${updatedVehicle.model}")
+                                                        snackbarHostState.showSnackbar("Vehicle updated successfully.")
                                                     }
                                                 }
                                             )
@@ -1036,7 +1034,7 @@ data class ProfileScreen(
 
                                 if (userResult.isFailure) {
                                     isSavingProfile = false
-                                    val msg = userResult.exceptionOrNull()?.message ?: "Failed to update profile. Please try again."
+                                    val msg = userResult.exceptionOrNull()?.message ?: "We couldn't update your profile. Please try again."
                                     snackbarHostState.showSnackbar(msg)
                                     return@launch
                                 }
@@ -1117,8 +1115,8 @@ data class ProfileScreen(
                                             snackbarHostState.showSnackbar("Profile and driver details saved successfully.")
                                         }
                                     }.onFailure { error ->
-                                        val msg = error.toUserFriendlyMessage("driving licence details could not be saved. Please check the photos and try again.")
-                                        snackbarHostState.showSnackbar("Profile updated, but $msg")
+                                        val msg = error.toUserFriendlyMessage("We couldn't save your driving licence details. Please check your photos and try again.")
+                                        snackbarHostState.showSnackbar("Your profile was updated, but some details couldn't be saved.")
                                     }
                                 } else {
                                     isSavingProfile = false
@@ -1287,7 +1285,7 @@ data class ProfileScreen(
                                 }.onFailure { error ->
                                     showDeleteAccountDialog = false
                                     snackbarHostState.showSnackbar(
-                                        error.toUserFriendlyMessage("Unable to delete account. Please try again.")
+                                        error.toUserFriendlyMessage("We couldn't delete your account. Please try again.")
                                     )
                                 }
                             }
@@ -1354,9 +1352,9 @@ data class ProfileScreen(
                                     result.onSuccess {
                                         vehicles = vehicles.filter { it.id != toDelete.id }
                                         DriverProfileManager.vehicles = vehicles
-                                        snackbarHostState.showSnackbar("Vehicle deleted successfully")
+                                        snackbarHostState.showSnackbar("Vehicle deleted successfully.")
                                     }.onFailure { err ->
-                                        snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Unable to delete vehicle. Please try again."))
+                                        snackbarHostState.showSnackbar(err.toUserFriendlyMessage("We couldn't delete this vehicle. Please try again."))
                                     }
                                 }
                             } else {

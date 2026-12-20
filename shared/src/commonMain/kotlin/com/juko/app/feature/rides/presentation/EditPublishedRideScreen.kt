@@ -60,12 +60,20 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         val rideRepository = koinInject<RideRepository>()
 
         val publishedList by rideRepository.publishedRides.collectAsState()
-        val ride = remember(publishedList, rideId) {
-            publishedList.find { it.id == rideId }
+        var fetchedRide by remember(rideId) { mutableStateOf<com.juko.app.core.model.PublishedRideModel?>(null) }
+        val normalizedId = rideId.trim().removePrefix("ride_")
+        val ride = remember(publishedList, fetchedRide, rideId) {
+            publishedList.find { it.id == rideId || it.id == normalizedId } ?: fetchedRide
         }
+        var isFetching by remember(rideId) { mutableStateOf(ride == null) }
 
         LaunchedEffect(rideId) {
-            rideRepository.getRideById(rideId)
+            isFetching = ride == null
+            try {
+                fetchedRide = rideRepository.getRideById(rideId)
+            } finally {
+                isFetching = false
+            }
         }
 
         if (ride == null) {
@@ -87,7 +95,11 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                 }
             ) { padding ->
                 Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    Text("Ride not found or removed", style = MaterialTheme.typography.bodyLarge)
+                    if (isFetching) {
+                        CircularProgressIndicator(color = primaryBlue)
+                    } else {
+                        Text("Ride not found or removed", style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
             return
@@ -329,7 +341,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Cannot select past time for today",
+                                        text = "Please select a future departure time.",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.error,
                                         fontWeight = FontWeight.SemiBold
@@ -505,9 +517,9 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                             pricePerSeat = priceInt,
                                             destinationPrices = destinationPrices
                                         )
-                                        if (updated) navigator.pop() else snackbarHostState.showSnackbar("Unable to update ride. Please check the route and try again.")
+                                        if (updated) navigator.pop() else snackbarHostState.showSnackbar("We couldn't update your ride. Please check the route and try again.")
                                     } catch (e: Exception) {
-                                        snackbarHostState.showSnackbar(e.toUserFriendlyMessage("Unable to update ride. Please try again."))
+                                        snackbarHostState.showSnackbar(e.toUserFriendlyMessage("We couldn't update your ride. Please try again."))
                                     }
                                 }
                             },

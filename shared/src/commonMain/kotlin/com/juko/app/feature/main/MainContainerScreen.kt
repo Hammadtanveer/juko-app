@@ -24,6 +24,7 @@ import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.Tab
 import cafe.adriel.voyager.navigator.tab.TabNavigator
 import androidx.compose.ui.window.Dialog
+import com.juko.app.core.presentation.components.LocalRootNavigator
 import com.juko.app.feature.profile.domain.DriverProfileManager
 import com.juko.app.feature.profile.presentation.ProfileScreen
 import com.juko.app.feature.profile.presentation.components.ProfileIncompleteDialog
@@ -51,7 +52,10 @@ class MainContainerScreen : Screen {
         var isCheckingDriverProfile by remember { mutableStateOf(false) }
         var showDriverProfileIncompleteDialog by remember { mutableStateOf(false) }
 
-        CompositionLocalProvider(LocalDrawerController provides drawerController) {
+        CompositionLocalProvider(
+            LocalDrawerController provides drawerController,
+            LocalRootNavigator provides rootNavigator
+        ) {
             ModalNavigationDrawer(
                 drawerState = drawerState,
                 drawerContent = {
@@ -65,6 +69,8 @@ class MainContainerScreen : Screen {
             ) {
                 TabNavigator(SearchTab) { tabNavigator ->
                     val getProfileUseCase = org.koin.compose.koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
+                    val pendingNotificationRoute by com.juko.app.core.navigation.NotificationRouter.pendingRoute.collectAsState()
+                    val isRoutingPaused by com.juko.app.core.navigation.NotificationRouter.isRoutingPaused.collectAsState()
                     LaunchedEffect(isLoggedIn) {
                         if (isLoggedIn) {
                             getProfileUseCase(forceRefresh = true)
@@ -75,6 +81,31 @@ class MainContainerScreen : Screen {
                             if (tabNavigator.current != SearchTab) {
                                 tabNavigator.current = SearchTab
                             }
+                        }
+                    }
+                    LaunchedEffect(pendingNotificationRoute, isLoggedIn, isRoutingPaused) {
+                        if (isRoutingPaused) return@LaunchedEffect
+                        val route = pendingNotificationRoute ?: return@LaunchedEffect
+                        if (route is com.juko.app.core.navigation.NotificationRoute.SharedRide) {
+                            if (tabNavigator.current != SearchTab) {
+                                tabNavigator.current = SearchTab
+                            }
+                            return@LaunchedEffect
+                        }
+                        if (!isLoggedIn) return@LaunchedEffect
+                        when (route) {
+                            is com.juko.app.core.navigation.NotificationRoute.Chat -> {
+                                if (tabNavigator.current != InboxTab) {
+                                    tabNavigator.current = InboxTab
+                                }
+                            }
+                            is com.juko.app.core.navigation.NotificationRoute.Booking,
+                            is com.juko.app.core.navigation.NotificationRoute.PublishedRide -> {
+                                if (tabNavigator.current != YourRidesTab) {
+                                    tabNavigator.current = YourRidesTab
+                                }
+                            }
+                            else -> {}
                         }
                     }
 

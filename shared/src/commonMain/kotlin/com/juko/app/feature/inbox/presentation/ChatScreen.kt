@@ -56,7 +56,8 @@ data class ChatScreen(
     val routeInfo: String = "",
     val participantRole: ProfileRole = ProfileRole.PASSENGER,
     val rideId: Int = 0,
-    val receiverId: Int = 0
+    val receiverId: Int = 0,
+    val isReadOnly: Boolean = false
 ) : Screen {
 
     @OptIn(ExperimentalLayoutApi::class)
@@ -84,7 +85,7 @@ data class ChatScreen(
 
         LaunchedEffect(hasValidTarget) {
             if (!hasValidTarget) snackbarHostState.showSnackbar(
-                "Unable to load conversation. Please return to your Inbox and try again."
+                "We couldn't load this conversation. Please try again."
             )
         }
 
@@ -254,6 +255,20 @@ data class ChatScreen(
                         color = MaterialTheme.colorScheme.surface,
                         shadowElevation = 4.dp
                     ) {
+                    if (isReadOnly) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.edgeMargin, vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "This ride has ended. Chat is closed.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JukoOnSurfaceVariant
+                            )
+                        }
+                    } else {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -292,7 +307,7 @@ data class ChatScreen(
                                     val textToSend = messageText.trim()
                                     if (!hasValidTarget) {
                                         coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Unable to send message. Please return to your ride and try again.")
+                                            snackbarHostState.showSnackbar("We couldn't send your message. Please try again.")
                                         }
                                         return@IconButton
                                     }
@@ -318,11 +333,11 @@ data class ChatScreen(
                                             messages = messages.map { if (it.id == tempId) remoteMsg else it }.distinctBy { it.id }
                                         }.onFailure { err ->
                                             JukoLogger.e("ChatDebug", "sendMessage failed: ${err.message}")
-                                            // Keep the message with "Failed - tap to retry" state instead of removing silently
+                                            // Keep the message with "Not sent · Tap to retry" state instead of removing silently
                                             messages = messages.map {
-                                                if (it.id == tempId) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                                if (it.id == tempId) it.copy(timestamp = "Not sent · Tap to retry", isFailed = true) else it
                                             }
-                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message failed to send. Please check your connection and tap to retry."))
+                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message not sent. Check your connection and try again."))
                                         }
                                     }
                                 }
@@ -339,6 +354,7 @@ data class ChatScreen(
                                 modifier = Modifier.size(20.dp)
                             )
                         }
+                    }
                     }
                 }
             },
@@ -406,9 +422,9 @@ data class ChatScreen(
                                         }.onFailure { err ->
                                             JukoLogger.e("ChatDebug", "Retry failed: ${err.message}")
                                             messages = messages.map {
-                                                if (it.id == message.id) it.copy(timestamp = "Failed - tap to retry", isFailed = true) else it
+                                                if (it.id == message.id) it.copy(timestamp = "Not sent · Tap to retry", isFailed = true) else it
                                             }
-                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message failed to send. Please check your connection and tap to retry."))
+                                            snackbarHostState.showSnackbar(err.toUserFriendlyMessage("Message not sent. Check your connection and try again."))
                                         }
                                     }
                                 }

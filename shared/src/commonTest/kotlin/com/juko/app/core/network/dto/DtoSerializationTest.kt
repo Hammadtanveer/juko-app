@@ -199,9 +199,8 @@ class DtoSerializationTest {
     fun createBookingInputAndResponseSerialization() {
         val input = CreateBookingInputDto(
             ride = 10,
-            seatsBooked = 2,
             bookingType = 1,
-            seatType = 2,
+            seats = listOf(BookingSeatItemDto(seatType = 2, count = 2)),
             source = "Islamabad",
             destination = "Lahore",
             pickupLatitude = "33.6844",
@@ -211,8 +210,7 @@ class DtoSerializationTest {
         )
         val encoded = json.encodeToString(input)
         assertTrue(encoded.contains("\"ride\":10"))
-        assertTrue(encoded.contains("\"seats_booked\":2"))
-        assertTrue(encoded.contains("\"seat_type\":2"))
+        assertTrue(encoded.contains("\"seats\":[{\"seat_type\":2,\"count\":2}]"))
 
         val responseJson = """
             {
@@ -416,7 +414,8 @@ class DtoSerializationTest {
                     "id": 55,
                     "source": "Delhi",
                     "destination": "Noida",
-                    "start_time": "2026-10-09T08:00:00Z"
+                    "start_time": "2026-10-09T08:00:00Z",
+                    "end_time": "2026-10-09T12:00:00Z"
                   }
                 }
               ],
@@ -446,6 +445,10 @@ class DtoSerializationTest {
         assertTrue(conv.isUnread)
         assertEquals(55, conv.rideId)
         assertEquals(101, conv.userId)
+        assertEquals("2026-10-09T12:00:00Z", conv.rideEndTime)
+        assertTrue(!isRideChatArchived(conv.rideEndTime, now = kotlinx.datetime.Instant.parse("2026-10-10T11:00:00Z")))
+        assertTrue(isRideChatArchived(conv.rideEndTime, now = kotlinx.datetime.Instant.parse("2026-10-10T13:00:00Z")))
+        assertTrue(!isRideChatArchived(null))
     }
 
     @Test
@@ -711,7 +714,7 @@ class DtoSerializationTest {
               "front_seat_price": "100.00",
               "seat_options": [
                 {
-                  "seat_type": 1,
+                  "seat_type": 2,
                   "additional_price": "100.00"
                 }
               ]
@@ -722,6 +725,24 @@ class DtoSerializationTest {
         val published = parsed.toPublishedRideModel()
         assertEquals(true, published.frontSeatIsAvailable)
         assertEquals(100, published.frontSeatPrice)
+
+        val jsonNormalSeatOnly = """
+            {
+              "id": 779,
+              "source": "Delhi",
+              "destination": "Agra",
+              "status": 4,
+              "seat_options": [
+                {
+                  "seat_type": 1,
+                  "additional_price": "0.00"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsedNormalOnly = json.decodeFromString<CreateRideDetailOutputDto>(jsonNormalSeatOnly).toPublishedRideModel()
+        assertEquals(false, parsedNormalOnly.frontSeatIsAvailable)
+        assertEquals("Completed", parsedNormalOnly.status)
 
         val jsonWithFalseFrontSeat = """
             {

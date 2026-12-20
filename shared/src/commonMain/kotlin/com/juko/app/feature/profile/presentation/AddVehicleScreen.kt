@@ -53,6 +53,7 @@ data class AddVehicleScreen(
     @Composable
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
+        val rootNavigator = com.juko.app.core.presentation.components.LocalRootNavigator.current
         val spacing = LocalSpacing.current
         val primaryBlue = JukoPrimary
 
@@ -143,7 +144,7 @@ data class AddVehicleScreen(
             },
             onError = { errorMsg ->
                 coroutineScope.launch {
-                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "Unable to load photo. Please try again."))
+                    snackbarHostState.showSnackbar(sanitizeErrorMessage(errorMsg, "We couldn't load this photo. Please try again."))
                 }
             }
         )
@@ -181,15 +182,12 @@ data class AddVehicleScreen(
                                 )
                             }
 
-                            IconButton(onClick = {
-                                navigator.push(NotificationsScreen())
-                            }) {
-                                Icon(
-                                    Icons.Outlined.Notifications,
-                                    contentDescription = "Notifications",
-                                    tint = primaryBlue
-                                )
-                            }
+                            com.juko.app.core.presentation.components.NotificationBellButton(
+                                onClick = {
+                                    com.juko.app.core.presentation.components.openNotificationsScreen(navigator, rootNavigator)
+                                },
+                                tint = primaryBlue
+                            )
                         }
                     }
                 }
@@ -564,7 +562,7 @@ data class AddVehicleScreen(
                                 }
                             }
                             Text(
-                                text = if (seatingCapacity == 5) "Supports up to 4 passenger seats" else "Supports up to 6 passenger seats",
+                                text = if (seatingCapacity <= 4) "Supports up to 4 passenger seats" else "Supports up to 6 passenger seats",
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 color = JukoOnSurfaceVariant
                             )
@@ -658,7 +656,7 @@ data class AddVehicleScreen(
                                         onVehicleSaved(item)
                                         navigator.pop()
                                     }.onFailure { error ->
-                                        val msg = error.toUserFriendlyMessage("Unable to update vehicle details. Please try again.")
+                                        val msg = error.toUserFriendlyMessage("We couldn't update your vehicle. Please try again.")
                                         validationError = msg
                                         snackbarHostState.showSnackbar(msg)
                                     }
@@ -700,7 +698,7 @@ data class AddVehicleScreen(
                                     onVehicleSaved(item)
                                     navigator.pop()
                                 }.onFailure { error ->
-                                    val msg = error.toUserFriendlyMessage("Unable to save vehicle details. Please try again.")
+                                    val msg = error.toUserFriendlyMessage("We couldn't save your vehicle details. Please try again.")
                                     validationError = msg
                                     snackbarHostState.showSnackbar(msg)
                                 }

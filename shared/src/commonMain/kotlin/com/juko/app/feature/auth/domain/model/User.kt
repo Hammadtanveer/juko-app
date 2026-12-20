@@ -8,5 +8,6 @@ data class User(
     val avatarUrl: String? = null,
     val rating: Float = 0f,
     val totalRides: Int = 0,
-    val isVerified: Boolean
+    val isVerified: Boolean,
+    val resetToken: String? = null
 )

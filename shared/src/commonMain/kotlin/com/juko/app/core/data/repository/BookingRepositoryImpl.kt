@@ -21,6 +21,8 @@ import com.juko.app.core.model.HistoryRideModel
 
 import com.juko.app.core.network.createJson
 
+import com.juko.app.core.network.dto.BookingSeatItemDto
+
 import com.juko.app.core.network.dto.CreateBookingApiResponseDto
 
 import com.juko.app.core.network.dto.CreateBookingInputDto
@@ -37,8 +39,6 @@ import com.juko.app.core.network.dto.DriverUpdateBookingInputDto
 import com.juko.app.core.network.dto.ListCustomerBookingsApiResponseDto
 
 import com.juko.app.core.network.dto.ListRatingResponseDto
-
-import com.juko.app.core.network.dto.RatingActionBy
 
 import com.juko.app.core.network.dto.RetrieveBookingApiResponseDto
 
@@ -150,7 +150,7 @@ class BookingRepositoryImpl(
 
         return try {
 
-            val urlBuilder = StringBuilder("${appConfig.baseUrl}/v1/rides/bookings/list/")
+            val urlBuilder = StringBuilder("${appConfig.baseUrl}/v1/rides/bookings/customer/list/")
 
             if (!bookingStatus.isNullOrEmpty()) {
 
@@ -216,11 +216,13 @@ class BookingRepositoryImpl(
 
     override suspend fun getBookingById(bookingId: String): CustomerBookingModel? {
 
-        val numericId = bookingId.toIntOrNull() ?: bookingId.filter { it.isDigit() }.toIntOrNull()
+        val normalizedId = bookingId.trim().removePrefix("booking_").removePrefix("bk_")
+
+        val numericId = normalizedId.toIntOrNull()?.takeIf { it > 0 }
 
         if (numericId == null) {
 
-            return RideStateManager.getBookingById(bookingId)
+            return RideStateManager.getBookingById(normalizedId) ?: RideStateManager.getBookingById(bookingId)
 
         }
 
@@ -246,7 +248,7 @@ class BookingRepositoryImpl(
 
             if (response.status.isSuccess()) {
 
-                val existing = RideStateManager.getBookingById(bookingId)
+                val existing = RideStateManager.getBookingById(normalizedId) ?: RideStateManager.getBookingById(bookingId)
 
                 val apiResponse = json.decodeFromString<RetrieveBookingApiResponseDto>(responseText)
 
@@ -468,7 +470,9 @@ class BookingRepositoryImpl(
 
         driverId: Int,
 
-        isFrontSeatAvailable: Boolean
+        isFrontSeatAvailable: Boolean,
+
+        isWholeCar: Boolean
 
     ): Result<CustomerBookingModel> {
 
@@ -558,7 +562,7 @@ class BookingRepositoryImpl(
 
         if (safePickupLat == null || safePickupLng == null) {
 
-            return Result.failure(IllegalArgumentException("Unable to resolve valid geographic coordinates for pickup location: $finalSource"))
+            return Result.failure(IllegalArgumentException("We couldn't find your pickup location. Please select it again. (Unable to resolve valid geographic coordinates for pickup location: $finalSource)"))
 
         }
 
@@ -590,7 +594,7 @@ class BookingRepositoryImpl(
 
         if (safeDestLat == null || safeDestLng == null) {
 
-            return Result.failure(IllegalArgumentException("Unable to resolve valid geographic coordinates for destination location: $finalDestination"))
+            return Result.failure(IllegalArgumentException("We couldn't find your destination. Please select it again. (Unable to resolve valid geographic coordinates for destination location: $finalDestination)"))
 
         }
 
@@ -598,15 +602,17 @@ class BookingRepositoryImpl(
 
         // 3. For individual seat bookings, booking_type must strictly be 1 (SEAT).
 
-        // booking_type = 2 (WHOLE_CAR) is reserved exclusively for full vehicle bookings.
+        // booking_type = 2 (WHOLE_CAR) is reserved exclusively for explicit full vehicle bookings.
 
-        val safeBookingType = if (bookingType == 2) 1 else bookingType
+        val safeBookingType = if (isWholeCar) 2 else if (bookingType == 2) 1 else bookingType
 
 
 
-        // 3. Resolve seat type: 2 for Front seat, 1 for Normal seat
+        // 3. Resolve seat type: 2 for Front seat, 1 for Normal seat (always Normal for whole-car)
 
         val seatType = when {
+
+            isWholeCar -> 1
 
             isFrontSeat -> 2 // 2: Front seat per backend Enum
 
@@ -616,15 +622,22 @@ class BookingRepositoryImpl(
 
 
 
+        val seatItems = when {
+            safeBookingType == 2 -> emptyList()
+            isFrontSeat && seats > 1 -> listOf(
+                BookingSeatItemDto(seatType = 2, count = 1),
+                BookingSeatItemDto(seatType = 1, count = seats - 1)
+            )
+            else -> listOf(BookingSeatItemDto(seatType = seatType, count = seats))
+        }
+
         val inputDto = CreateBookingInputDto(
 
             ride = numericRideId,
 
-            seatsBooked = seats,
-
             bookingType = safeBookingType,
 
-            seatType = seatType,
+            seats = seatItems,
 
             source = finalSource,
 
@@ -1069,21 +1082,18 @@ class BookingRepositoryImpl(
 
         comment: String,
 
-        ratingToId: Int?,
-
-        actionBy: Int?
+        ratingToId: Int?
 
     ): Boolean {
 
-        val reviewed = RideStateManager.submitReview(rideId, rating, comment)
-
         val numericId = rideId.toIntOrNull() ?: rideId.filter { it.isDigit() }.toIntOrNull() ?: 0
+        val resolvedRatingToId = ratingToId ?: 0
+        if (numericId <= 0 || resolvedRatingToId <= 0) {
+            JukoLogger.w("FeedbackAPI", "submitReview aborted: invalid rideId='$rideId' or ratingToId=$resolvedRatingToId")
+            return false
+        }
 
         try {
-
-            val resolvedActionBy = actionBy ?: if (DriverProfileManager.isDriver) RatingActionBy.DRIVER else RatingActionBy.CUSTOMER
-
-            val resolvedRatingToId = ratingToId ?: 0
 
             val formattedRating = "$rating.0"
 
@@ -1094,8 +1104,6 @@ class BookingRepositoryImpl(
                 rideId = numericId,
 
                 ratingToId = resolvedRatingToId,
-
-                actionBy = resolvedActionBy,
 
                 rating = formattedRating,
 
@@ -1129,6 +1137,8 @@ class BookingRepositoryImpl(
 
             if (response.status.isSuccess()) {
 
+                RideStateManager.submitReview(rideId, rating, comment)
+
                 return true
 
             }
@@ -1139,7 +1149,7 @@ class BookingRepositoryImpl(
 
         }
 
-        return reviewed
+        return false
 
     }
 
@@ -1256,7 +1266,7 @@ class BookingRepositoryImpl(
 
         return try {
 
-            JukoLogger.d("BookingAPI", "--> POST ${appConfig.baseUrl}/v1/rides/bookings/create/ (seats=${inputDto.seatsBooked}, seatType=${inputDto.seatType})")
+            JukoLogger.d("BookingAPI", "--> POST ${appConfig.baseUrl}/v1/rides/bookings/create/ (bookingType=${inputDto.bookingType}, seats=${inputDto.seats})")
 
             val response = httpClient.post("${appConfig.baseUrl}/v1/rides/bookings/create/") {
 

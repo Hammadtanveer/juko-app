@@ -118,7 +118,7 @@ class ForgotPasswordScreen(
                     successMessage = "A 4-digit verification code has been sent to your email."
                     startTimer()
                 }.onFailure { error ->
-                    errorMessage = error.toUserFriendlyMessage("Unable to send verification code. Please try again.")
+                    errorMessage = error.toUserFriendlyMessage("We couldn't send the verification code. Please try again.")
                 }
             }
         }
@@ -151,10 +151,15 @@ class ForgotPasswordScreen(
                 )
                 isVerifyingOtp = false
 
-                result.onSuccess {
-                    navigator.push(ResetPasswordScreen(email = trimmedEmail))
+                result.onSuccess { user ->
+                    val resetToken = user.resetToken?.takeIf { it.isNotBlank() }
+                    if (resetToken == null) {
+                        errorMessage = "Reset session could not be verified. Please request a new code."
+                    } else {
+                        navigator.push(ResetPasswordScreen(email = trimmedEmail, resetToken = resetToken))
+                    }
                 }.onFailure { error ->
-                    errorMessage = error.toUserFriendlyMessage("Verification failed. Please check the code and try again.")
+                    errorMessage = error.toUserFriendlyMessage("The code you entered is incorrect or has expired. Please try again.")
                 }
             }
         }

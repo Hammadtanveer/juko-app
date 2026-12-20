@@ -672,9 +672,9 @@ class RepositoryIntegrationTest {
         val rejected = bookingRepo.rejectRequest("1", reason = "Seat full")
         assertTrue(rejected)
 
-        // Submit review
-        val reviewSuccess = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
-        assertTrue(reviewSuccess)
+        // Submit review without ratingToId fails safely
+        val reviewInvalid = bookingRepo.submitReview("test_ride_123", 5, "Excellent trip!")
+        assertTrue(!reviewInvalid)
     }
 
     @Test
@@ -687,7 +687,6 @@ class RepositoryIntegrationTest {
                 val body = (request.body as? TextContent)?.text ?: ""
                 assertTrue(body.contains("\"ride_id\":101"))
                 assertTrue(body.contains("\"rating_to_id\":202"))
-                assertTrue(body.contains("\"action_by\":2"))
                 assertTrue(body.contains("\"rating\":\"5.0\""))
                 assertTrue(body.contains("\"comment\":\"Super ride!\""))
                 respond(
@@ -732,8 +731,7 @@ class RepositoryIntegrationTest {
             rideId = "101",
             rating = 5,
             comment = "Super ride!",
-            ratingToId = 202,
-            actionBy = 2
+            ratingToId = 202
         )
         assertTrue(success)
         assertTrue(remoteRatingCalled)
@@ -827,7 +825,7 @@ class RepositoryIntegrationTest {
     fun bookingRepositoryFetchesCustomerBookingsFromRemoteList() = runTest {
         var remoteListCalled = false
         val mockClient = createMockHttpClient { request ->
-            if (request.url.encodedPath == "/v1/rides/bookings/list/") {
+            if (request.url.encodedPath == "/v1/rides/bookings/customer/list/") {
                 remoteListCalled = true
                 assertEquals(HttpMethod.Get, request.method)
                 assertEquals("ride_sharing", request.headers["Product"])
@@ -894,7 +892,7 @@ class RepositoryIntegrationTest {
         val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
         val bookings = bookingRepo.getCustomerBookings()
 
-        assertTrue(remoteListCalled, "Must call /v1/rides/bookings/list/")
+        assertTrue(remoteListCalled, "Must call /v1/rides/bookings/customer/list/")
         assertEquals(1, bookings.size)
         val firstBooking = bookings.first()
         assertEquals("401", firstBooking.id)
@@ -1343,8 +1341,7 @@ class RepositoryIntegrationTest {
 
         // Verify exactly ONE atomic request was sent to the backend
         assertEquals(1, bookingCalls.size, "Should make exactly 1 atomic request for all seats")
-        assertTrue(bookingCalls[0].contains("\"seats_booked\":2"), "Request must book all 2 seats atomically")
-        assertTrue(bookingCalls[0].contains("\"seat_type\":2"), "Request must indicate front seat reservation")
+        assertTrue(bookingCalls[0].contains("\"seats\":[{\"seat_type\":2,\"count\":1},{\"seat_type\":1,\"count\":1}]"), "Request must split 1 front + remaining normal seats")
         assertNotNull(capturedIdempotencyKey, "Request must include an X-Idempotency-Key header for safe retries")
     }
 
@@ -1424,7 +1421,7 @@ class RepositoryIntegrationTest {
 
         assertTrue(result.isFailure, "A rejected seat type must be surfaced without changing the selection")
         assertEquals(1, attempts, "Must send only the selected seat type")
-        assertTrue(bookingBodies[0].contains("\"seat_type\":2"), "Initial attempt should send seat_type 2")
+        assertTrue(bookingBodies[0].contains("\"seats\":[{\"seat_type\":2,\"count\":1}]"), "Initial attempt should send seat_type 2")
 
     }
 
@@ -1480,7 +1477,7 @@ class RepositoryIntegrationTest {
 
         assertTrue(result.isFailure, "Booking must fail without retrying seat_type 2 when front seat is unavailable")
         assertEquals(1, attempts, "Should only attempt once and NEVER retry with seat_type 2 when front seat is unavailable")
-        assertTrue(bookingBodies[0].contains("\"seat_type\":1"), "Initial attempt should send seat_type 1")
+        assertTrue(bookingBodies[0].contains("\"seats\":[{\"seat_type\":1,\"count\":1}]"), "Initial attempt should send seat_type 1")
     }
 
     @Test
@@ -1547,6 +1544,71 @@ class RepositoryIntegrationTest {
     }
 
     @Test
+    fun bookingRepositorySendsBookingTypeTwoWhenIsWholeCarIsTrue() = runTest {
+        var capturedBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                        capturedBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """
+                                {
+                                  "data": {
+                                    "id": 103,
+                                    "uuid": "uuid_103",
+                                    "ride": 999,
+                                    "customer": 1,
+                                    "seats_booked": 4,
+                                    "booking_type": 2,
+                                    "seat_type": 1,
+                                    "source": "Delhi",
+                                    "destination": "Agra",
+                                    "total_amount": "1500.00",
+                                    "booking_status": 1
+                                  },
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.Created,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val result = bookingRepo.bookRide(
+            rideId = "999",
+            pickupStopIndex = 0,
+            seats = 4,
+            isFrontSeat = true,
+            bookingType = 2,
+            source = "Delhi",
+            destination = "Agra",
+            isFrontSeatAvailable = true,
+            pickupLatitude = 28.6139,
+            pickupLongitude = 77.2090,
+            destinationLatitude = 27.1767,
+            destinationLongitude = 78.0081,
+            isWholeCar = true
+        )
+
+        assertTrue(result.isSuccess)
+        assertNotNull(capturedBody)
+        assertTrue(capturedBody!!.contains("\"booking_type\":2"), "Whole car booking must send booking_type 2")
+        assertTrue(capturedBody!!.contains("\"seats\":[]"), "Whole car booking must send empty seats list")
+    }
+
+    @Test
     fun searchRidesParsesCustomFrontSeatPrice() = runTest {
         val mockClient = HttpClient(MockEngine) {
             install(ContentNegotiation) { json(json) }
@@ -1569,7 +1631,7 @@ class RepositoryIntegrationTest {
                                       "seat_options": [
                                         {
                                           "id": 1,
-                                          "seat_type": 1,
+                                          "seat_type": 2,
                                           "additional_price": "100.00"
                                         }
                                       ],
@@ -2124,5 +2186,125 @@ class RepositoryIntegrationTest {
         )
         assertTrue(results.isEmpty())
         assertFalse(networkDispatched, "Silent fallback to 0.0, 0.0 must never dispatch an HTTP request")
+    }
+
+    @Test
+    fun estimateFaresSendsCoordinatesAndParsesRecommendedRange() = runTest {
+        var capturedBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/fares/estimate/") {
+                        capturedBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """
+                                {
+                                  "data": [
+                                    {
+                                      "latitude": "29.205900",
+                                      "longitude": "78.463100",
+                                      "distance_km": "213.50",
+                                      "recommended_price": "420.00",
+                                      "minimum_price": "300.00",
+                                      "maximum_price": "550.00"
+                                    },
+                                    {
+                                      "latitude": "29.150000",
+                                      "longitude": "78.410000",
+                                      "distance_km": "192.80",
+                                      "recommended_price": "380.00",
+                                      "minimum_price": "270.00",
+                                      "maximum_price": "500.00"
+                                    }
+                                  ],
+                                  "errors": null
+                                }
+                            """.trimIndent(),
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val repo = RideRepositoryImpl(mockClient, AppConfig)
+        val estimates = repo.estimateFares(
+            startLocations = listOf(
+                PlaceLocation(name = "Seohara", latitude = 29.2059, longitude = 78.4631, isConfirmed = true),
+                PlaceLocation(name = "Noorpur", latitude = 29.1500, longitude = 78.4100, isConfirmed = true)
+            ),
+            destination = PlaceLocation(name = "Delhi", latitude = 28.6139, longitude = 77.2090, isConfirmed = true)
+        )
+
+        assertNotNull(capturedBody)
+        assertTrue(capturedBody!!.contains("\"start_locations\""))
+        assertTrue(capturedBody!!.contains("\"destination_latitude\":\"28.6139\""))
+        assertEquals(2, estimates.size)
+        assertEquals(420, estimates[0].recommendedPrice)
+        assertEquals(300, estimates[0].minimumPrice)
+        assertEquals(550, estimates[0].maximumPrice)
+        assertEquals(380, estimates[1].recommendedPrice)
+    }
+
+    @Test
+    fun updatePublishedRidePreservesExistingSettings() = runTest {
+        var capturedUpdateBody: String? = null
+        val existingRide = PublishedRideModel(
+            id = "808",
+            origin = "Delhi",
+            destination = "Agra",
+            dateTime = "15 Oct, 09:00 AM",
+            departureDate = "2026-10-15",
+            departureTime = "09:00 AM",
+            totalSeats = 4,
+            pricePerSeat = 400,
+            frontSeatIsAvailable = true,
+            frontSeatPrice = 120,
+            autoAcceptBooking = true,
+            allowFullVehicle = true,
+            wholeCarPrice = 1500,
+            hasRoofRack = true,
+            routeLocations = listOf(
+                com.juko.app.core.model.RouteLocation(id = "s0", name = "Delhi", order = 0, isSource = true, latitude = 28.6139, longitude = 77.2090),
+                com.juko.app.core.model.RouteLocation(id = "s1", name = "Agra", order = 1, isDestination = true, latitude = 27.1767, longitude = 78.0081)
+            )
+        )
+        RideStateManager.setPublishedRides(listOf(existingRide))
+
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    if (request.url.encodedPath == "/v1/rides/808/update/") {
+                        capturedUpdateBody = (request.body as? TextContent)?.text
+                        respond(
+                            content = """{"data":{"id":808,"source":"Delhi","destination":"Agra","price_per_seat":"450","available_seats":4,"allow_full_vehicle":true,"whole_car_price":"1500","auto_accept_booking":true},"errors":null}""",
+                            status = HttpStatusCode.OK,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    } else {
+                        respond(content = """{"error":"Not Found"}""", status = HttpStatusCode.NotFound, headers = headersOf(HttpHeaders.ContentType, "application/json"))
+                    }
+                }
+            }
+        }
+
+        val repo = RideRepositoryImpl(mockClient, AppConfig)
+        val ok = repo.updatePublishedRide(rideId = "808", pricePerSeat = 450, routeDurationMinutes = 180)
+        assertTrue(ok)
+        assertNotNull(capturedUpdateBody)
+        assertTrue(capturedUpdateBody!!.contains("\"allow_full_vehicle\":true"))
+        assertTrue(capturedUpdateBody!!.contains("\"whole_car_price\":\"1500\""))
+        assertTrue(capturedUpdateBody!!.contains("\"auto_accept_booking\":true"))
+        assertTrue(capturedUpdateBody!!.contains("\"has_roof_rack\":true"))
+        assertTrue(capturedUpdateBody!!.contains("\"seat_type\":2"))
     }
 }
