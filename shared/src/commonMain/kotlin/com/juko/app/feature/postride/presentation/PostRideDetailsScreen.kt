@@ -77,24 +77,15 @@ class PostRideDetailsScreen(private val sharedViewModel: PostRideViewModel) : Sc
                     Row(
                         modifier = Modifier
                             .padding(spacing.md)
-                            .navigationBarsPadding(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                            .navigationBarsPadding()
                     ) {
-                        OutlinedButton(
-                            onClick = { sharedViewModel.onEvent(PostRideEvent.SaveDraft) },
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Text("Save as Draft")
-                        }
                         JukoButton(
                             text = "Continue to Review",
                             onClick = {
                                 navigator.push(PostRideReviewScreen(sharedViewModel))
                             },
                             isLoading = state.isLoading,
-                            modifier = Modifier.weight(1.4f).height(48.dp),
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = RoundedCornerShape(12.dp)
                         )
                     }

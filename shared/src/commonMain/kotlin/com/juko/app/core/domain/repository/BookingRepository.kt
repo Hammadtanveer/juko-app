@@ -66,7 +66,8 @@ interface BookingRepository {
         departureTime: String? = null,
         driverId: Int = 0,
         isFrontSeatAvailable: Boolean = true,
-        isWholeCar: Boolean = false
+        isWholeCar: Boolean = false,
+        rideStopId: Int? = null
     ): Result<CustomerBookingModel>
 
     /**

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -42,10 +43,51 @@ import com.juko.app.feature.profile.presentation.PublicUserProfileScreen
 import kotlinx.coroutines.launch
 
 data class RideDetailsScreen(
-    val ride: SearchRideItem
+    val ride: SearchRideItem,
+    val preferredPickupQuery: String = ""
 ) : Screen {
 
     companion object {
+        /**
+         * Matches a searched pickup text (e.g. "Noor", "Noorpur", or "Noorpur, Uttar Pradesh")
+         * against non-destination stops, preferring exact matches before partial/city matches.
+         */
+        fun resolvePickupStopIndex(
+            locations: List<RouteLocation>,
+            query: String,
+            fallbackIndex: Int = 0
+        ): Int {
+            if (locations.size < 2) return 0
+            val pickupCandidates = locations.dropLast(1)
+            val maxIndex = pickupCandidates.lastIndex.coerceAtLeast(0)
+            val trimmed = query.trim()
+            if (trimmed.isBlank()) return fallbackIndex.coerceIn(0, maxIndex)
+
+            val queryCity = trimmed.substringBefore(",").trim()
+
+            // 1. Exact full or city-name match
+            val exactIdx = pickupCandidates.indexOfFirst { loc ->
+                val locName = loc.name.trim()
+                val locCity = locName.substringBefore(",").trim()
+                locName.equals(trimmed, ignoreCase = true) ||
+                    (queryCity.isNotBlank() && locCity.equals(queryCity, ignoreCase = true))
+            }
+            if (exactIdx >= 0) return exactIdx
+
+            // 2. Partial/prefix match either direction (handles "Noor" -> "Noorpur" or "Noorpur, UP" -> "Noorpur")
+            val partialIdx = pickupCandidates.indexOfFirst { loc ->
+                val locName = loc.name.trim()
+                val locCity = locName.substringBefore(",").trim()
+                locName.contains(trimmed, ignoreCase = true) ||
+                    trimmed.contains(locName, ignoreCase = true) ||
+                    (queryCity.length >= 3 && (
+                        locCity.contains(queryCity, ignoreCase = true) ||
+                            queryCity.contains(locCity, ignoreCase = true)
+                        ))
+            }
+            return if (partialIdx >= 0) partialIdx else fallbackIndex.coerceIn(0, maxIndex)
+        }
+
         /** Creates a deep-link entry that hydrates live ride details from `getRideById()`. */
         fun forRideId(rideId: String): RideDetailsScreen = RideDetailsScreen(
             ride = SearchRideItem(
@@ -89,6 +131,8 @@ data class RideDetailsScreen(
         var isFrontSeatSelected by remember { mutableStateOf(false) }
         var selectedSeats by remember { mutableStateOf(1) }
         var currentAvailableSeats by remember(ride) { mutableStateOf(ride.seatsLeft) }
+        var currentTotalSeats by remember(ride) { mutableStateOf(ride.totalSeats) }
+        var hasUserPickedStop by remember(ride.id) { mutableStateOf(false) }
 
         var currentRouteLocations by remember(ride) {
             mutableStateOf(
@@ -100,6 +144,15 @@ data class RideDetailsScreen(
                         RouteLocation(id = "loc_end", name = ride.arrivalLocation, order = 1, isDestination = true, estimatedTime = ride.arrivalTime)
                     )
                 }
+            )
+        }
+        var selectedPickupIndex by remember(ride.id) {
+            mutableStateOf(
+                resolvePickupStopIndex(
+                    locations = currentRouteLocations,
+                    query = preferredPickupQuery,
+                    fallbackIndex = ride.initialSelectedStopIndex
+                )
             )
         }
         var destinationPrices by remember(ride) { mutableStateOf(ride.destinationPrices) }
@@ -118,10 +171,14 @@ data class RideDetailsScreen(
                         mapped
                     } else {
                         currentRide.copy(
-                            driverName = mapped.driverName.ifBlank { currentRide.driverName },
+                            driverName = mapped.driverName
+                                .takeIf { it.isNotBlank() && !it.equals("Driver", ignoreCase = true) }
+                                ?: currentRide.driverName,
                             driverAvatar = mapped.driverAvatar ?: currentRide.driverAvatar,
                             driverRating = if (mapped.driverRating > 0.0) mapped.driverRating else currentRide.driverRating,
-                            vehicleName = mapped.vehicleName.ifBlank { currentRide.vehicleName },
+                            vehicleName = mapped.vehicleName
+                                .takeIf { it.isNotBlank() && !it.equals("Car", ignoreCase = true) }
+                                ?: currentRide.vehicleName,
                             driverId = if (mapped.driverId > 0) mapped.driverId else currentRide.driverId
                         )
                     }
@@ -137,14 +194,31 @@ data class RideDetailsScreen(
                     if (!latest.allowFullVehicle || (latest.wholeCarPrice ?: 0) <= 0) {
                         isWholeCarSelected = false
                     }
+                    if (latest.totalSeats > 0) {
+                        currentTotalSeats = latest.totalSeats
+                    }
                     if (latest.availableSeats >= 0) {
                         currentAvailableSeats = latest.availableSeats
                         if (selectedSeats > latest.availableSeats && latest.availableSeats > 0) {
                             selectedSeats = latest.availableSeats
                         }
                     }
+                    if (latest.totalSeats > 0 && latest.availableSeats < latest.totalSeats) {
+                        isWholeCarSelected = false
+                    }
                     if (latest.routeLocations.isNotEmpty()) {
+                        val previousSelectedName = currentRouteLocations.getOrNull(selectedPickupIndex)?.name.orEmpty()
                         currentRouteLocations = latest.routeLocations
+                        val targetQuery = if (hasUserPickedStop && previousSelectedName.isNotBlank()) {
+                            previousSelectedName
+                        } else {
+                            preferredPickupQuery.ifBlank { previousSelectedName }
+                        }
+                        selectedPickupIndex = resolvePickupStopIndex(
+                            locations = latest.routeLocations,
+                            query = targetQuery,
+                            fallbackIndex = selectedPickupIndex
+                        )
                     }
                     if (latest.destinationPrices.isNotEmpty()) {
                         destinationPrices = latest.destinationPrices
@@ -161,10 +235,6 @@ data class RideDetailsScreen(
 
         val primaryBlue = JukoPrimary
 
-        val maxPickupIndex = (currentRouteLocations.size - 2).coerceAtLeast(0)
-        var selectedPickupIndex by remember {
-            mutableStateOf(ride.initialSelectedStopIndex.coerceIn(0, maxPickupIndex))
-        }
         var confirmedBooking by remember { mutableStateOf<CustomerBookingModel?>(null) }
 
         // Dynamic forward-only states
@@ -179,7 +249,8 @@ data class RideDetailsScreen(
             RouteHelper.calculateRidePrice(currentRouteLocations, selectedPickupIndex, currentBasePrice, destinationPrices)
         }
 
-        val canBookWholeCar = allowFullVehicle && (wholeCarPrice ?: 0) > 0 && currentAvailableSeats > 0
+        val isCarEmpty = currentTotalSeats <= 0 || currentAvailableSeats >= currentTotalSeats
+        val canBookWholeCar = allowFullVehicle && (wholeCarPrice ?: 0) > 0 && currentAvailableSeats > 0 && isCarEmpty
         val isWholeCarActive = isWholeCarSelected && canBookWholeCar
         val basePrice = if (isWholeCarActive) (wholeCarPrice ?: 0) else currentPricePerSeat * selectedSeats
         val extraCost = if (!isWholeCarActive && isFrontSeatSelected && isFrontSeatAvailable) frontSeatPrice else 0
@@ -248,22 +319,26 @@ data class RideDetailsScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = spacing.edgeMargin, vertical = spacing.sm),
+                            .padding(horizontal = spacing.edgeMargin, vertical = spacing.sm)
+                            .navigationBarsPadding(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f).padding(end = spacing.sm)) {
                             Text(
                                 text = "TOTAL PRICE",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = JukoOnSurfaceVariant,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                             Text(
                                 text = "₹$totalPrice",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = primaryBlue
+                                color = primaryBlue,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
 
@@ -316,7 +391,12 @@ data class RideDetailsScreen(
                                         departureTime = com.juko.app.core.network.dto.formatIsoDisplayTime(currentRide.departureTime).ifBlank { currentRide.departureTime },
                                         driverId = currentRide.driverId,
                                         isFrontSeatAvailable = isFrontSeatAvailable,
-                                        isWholeCar = isWholeCarActive
+                                        isWholeCar = isWholeCarActive,
+                                        rideStopId = if (!isWholeCarActive && !selectedPickupLocation.isSource) {
+                                            selectedPickupLocation.backendStopId
+                                        } else {
+                                            null
+                                        }
                                     )
                                     result.onSuccess { booking ->
                                         confirmedBooking = booking
@@ -344,7 +424,8 @@ data class RideDetailsScreen(
                                 containerColor = primaryBlue,
                                 disabledContainerColor = JukoOutlineVariant
                             ),
-                            modifier = Modifier.height(48.dp)
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text(
                                 text = when {
@@ -354,7 +435,10 @@ data class RideDetailsScreen(
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = JukoOnPrimary
+                                color = JukoOnPrimary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -455,10 +539,12 @@ data class RideDetailsScreen(
                                 }
 
                                 Text(
-                                    text = "$currentAvailableSeats seats available",
+                                    text = if (currentAvailableSeats == 1) "1 seat available" else "$currentAvailableSeats seats available",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (currentAvailableSeats > 0) JukoSuccess else JukoError,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
 
@@ -488,6 +574,7 @@ data class RideDetailsScreen(
                                         isLast = isLast,
                                         onSelect = {
                                             if (!stateItem.location.isDestination) {
+                                                hasUserPickedStop = true
                                                 selectedPickupIndex = index
                                             }
                                         }
@@ -519,6 +606,7 @@ data class RideDetailsScreen(
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .padding(end = spacing.sm)
                                         .clickable {
                                             navigator.push(
                                                 PublicUserProfileScreen(
@@ -536,12 +624,17 @@ data class RideDetailsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    JukoAvatar(imageUrl = currentRide.driverAvatar, size = 52.dp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    JukoAvatar(imageUrl = currentRide.driverAvatar, size = if (spacing.isCompact) 44.dp else 52.dp)
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
                                         Text(
                                             text = currentRide.driverName,
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
@@ -555,7 +648,10 @@ data class RideDetailsScreen(
                                                 text = "${currentRide.driverRating} · Verified Driver",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -581,6 +677,8 @@ data class RideDetailsScreen(
                                         )
                                     },
                                     shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.heightIn(min = 38.dp),
                                     border = BorderStroke(1.dp, primaryBlue)
                                 ) {
                                     Icon(
@@ -758,7 +856,7 @@ data class RideDetailsScreen(
                                 Text("Juko Safety Guarantee", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = primaryBlue)
                             }
                             Text(
-                                text = "Free cancellation up to 2 hours before departure. Drivers and passengers are verified via Government ID.",
+                                text = "Free cancellation up to 2 hours before departure. Drivers are verified via driving licence before publishing rides.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = JukoOnSurfaceVariant
                             )

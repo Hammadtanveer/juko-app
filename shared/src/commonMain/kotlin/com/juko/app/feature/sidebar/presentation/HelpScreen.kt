@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,6 +39,7 @@ class HelpScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
+        val uriHandler = LocalUriHandler.current
         val snackbarHostState = remember { SnackbarHostState() }
         val coroutineScope = rememberCoroutineScope()
         val primaryBlue = JukoPrimary
@@ -82,7 +84,7 @@ class HelpScreen : Screen {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             LazyColumn(
                 modifier = Modifier
@@ -124,21 +126,16 @@ class HelpScreen : Screen {
                                     icon = Icons.Outlined.Email,
                                     label = "Email Support",
                                     onClick = {
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Opening your email app to contact support.")
+                                        val opened = runCatching {
+                                            uriHandler.openUri("mailto:support@juko.co.in?subject=Juko%20Support%20Request")
+                                        }.isSuccess
+                                        if (!opened) {
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar("Email us at support@juko.co.in")
+                                            }
                                         }
                                     },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                QuickSupportButton(
-                                    icon = Icons.Outlined.Phone,
-                                    label = "Call Support",
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            snackbarHostState.showSnackbar("Opening your phone app to call Juko Support.")
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 )
                             }
                         }

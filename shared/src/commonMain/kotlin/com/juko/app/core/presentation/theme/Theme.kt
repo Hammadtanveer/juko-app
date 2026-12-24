@@ -1,11 +1,14 @@
 package com.juko.app.core.presentation.theme
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -55,15 +58,18 @@ private val JukoTextSelectionColors = TextSelectionColors(
 
 @Composable
 fun JukoTheme(content: @Composable () -> Unit) {
-    CompositionLocalProvider(
-        LocalSpacing provides DefaultSpacing,
-        LocalTextSelectionColors provides JukoTextSelectionColors
-    ) {
-        MaterialTheme(
-            colorScheme = JukoDarkColorScheme,
-            typography = JukoTypography,
-            shapes = JukoShapes,
-            content = content
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val responsiveSpacing = spacingForWidth(maxWidth)
+        CompositionLocalProvider(
+            LocalSpacing provides responsiveSpacing,
+            LocalTextSelectionColors provides JukoTextSelectionColors
+        ) {
+            MaterialTheme(
+                colorScheme = JukoDarkColorScheme,
+                typography = JukoTypography,
+                shapes = JukoShapes,
+                content = content
+            )
+        }
     }
 }

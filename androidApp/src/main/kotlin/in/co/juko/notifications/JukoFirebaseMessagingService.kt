@@ -63,21 +63,26 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         JukoLogger.d("FCM", "Message received from: ${remoteMessage.from}")
 
         // 1. Extract title and body from notification payload or data payload
-        val rawTitle = remoteMessage.notification?.title?.takeIf { it.isNotBlank() }
-            ?: remoteMessage.data["title"]?.takeIf { it.isNotBlank() }
-        val title = rawTitle ?: "Juko"
-        val body = remoteMessage.notification?.body?.takeIf { it.isNotBlank() }
-            ?: remoteMessage.data["body"]?.takeIf { it.isNotBlank() }
-            ?: remoteMessage.data["message"]?.takeIf { it.isNotBlank() }
-            ?: ""
+        val notifType = (
+            remoteMessage.data["type"]
+                ?: remoteMessage.data["notification_type"]
+                ?: remoteMessage.data["notificationType"]
+            )?.trim()?.lowercase()
+        val hasExplicitTitle = !remoteMessage.notification?.title.isNullOrBlank() ||
+            !remoteMessage.data["title"].isNullOrBlank()
+        val (title, body) = com.juko.app.core.navigation.NotificationRouter.resolveDisplayContent(
+            data = remoteMessage.data,
+            explicitTitle = remoteMessage.notification?.title,
+            explicitBody = remoteMessage.notification?.body
+        )
 
-        if (body.isNotBlank() || title.isNotBlank()) {
+        if (body.isNotBlank() || hasExplicitTitle || !notifType.isNullOrBlank()) {
             val notifId = remoteMessage.messageId ?: "fcm_${System.currentTimeMillis()}"
             val enrichedData = buildMap {
                 putAll(remoteMessage.data)
-                if (rawTitle != null) {
-                    putIfAbsent("title", rawTitle)
-                    put("juko_notif_title", rawTitle)
+                if (hasExplicitTitle || title != "Juko") {
+                    putIfAbsent("title", title)
+                    put("juko_notif_title", title)
                 }
                 if (body.isNotBlank()) {
                     putIfAbsent("body", body)
@@ -91,6 +96,7 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
                 body = body,
                 data = enrichedData
             )
+            com.juko.app.core.navigation.NotificationRouter.onPushReceived(enrichedData)
             showNotification(notifId, title, body, enrichedData)
         }
     }
@@ -129,6 +135,11 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(pendingIntent)
+            .apply {
+                if (body.isNotBlank()) {
+                    setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                }
+            }
 
         val notificationManager = NotificationManagerCompat.from(this)
         try {

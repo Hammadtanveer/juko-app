@@ -58,14 +58,30 @@ class MainActivity : ComponentActivity() {
             }
         }
         val notifId = payload["juko_notif_id"] ?: payload["google.message_id"]
-        val title = payload["juko_notif_title"] ?: payload["title"]
-        val body = payload["juko_notif_body"] ?: payload["body"] ?: payload["message"]
-        if (notifId != null || title != null || body != null) {
+        val rawTitle = payload["juko_notif_title"] ?: payload["title"]
+        val rawBody = payload["juko_notif_body"] ?: payload["body"] ?: payload["message"]
+        val (resolvedTitle, resolvedBody) = NotificationRouter.resolveDisplayContent(
+            data = payload,
+            explicitTitle = rawTitle,
+            explicitBody = rawBody
+        )
+        val enrichedPayload = buildMap {
+            putAll(payload)
+            if (!rawTitle.isNullOrBlank() || resolvedTitle != "Juko") {
+                putIfAbsent("title", resolvedTitle)
+                putIfAbsent("juko_notif_title", resolvedTitle)
+            }
+            if (resolvedBody.isNotBlank()) {
+                putIfAbsent("body", resolvedBody)
+                putIfAbsent("juko_notif_body", resolvedBody)
+            }
+        }
+        if (notifId != null || rawTitle != null || rawBody != null) {
             com.juko.app.core.data.NotificationHistoryManager.recordIncoming(
                 id = notifId,
-                title = title ?: "Juko",
-                body = body ?: "",
-                data = payload,
+                title = resolvedTitle,
+                body = resolvedBody,
+                data = enrichedPayload,
                 markRead = true
             )
         }
@@ -73,7 +89,7 @@ class MainActivity : ComponentActivity() {
             com.juko.app.core.data.NotificationHistoryManager.notifications.value
                 .find { it.id == id }
                 ?.payload
-        } ?: payload
+        } ?: enrichedPayload
         NotificationRouter.handlePayload(routingPayload)
     }
 }

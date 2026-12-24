@@ -119,22 +119,13 @@ class PostRideReviewScreen(
                     Row(
                         modifier = Modifier
                             .padding(spacing.md)
-                            .navigationBarsPadding(),
-                        horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                            .navigationBarsPadding()
                     ) {
-                        OutlinedButton(
-                            onClick = { sharedViewModel.onEvent(PostRideEvent.SaveDraft) },
-                            modifier = Modifier.weight(1f).height(52.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Text("Save Draft", fontWeight = FontWeight.SemiBold)
-                        }
                         JukoButton(
                             text = "Publish Ride",
                             onClick = { sharedViewModel.onEvent(PostRideEvent.Submit) },
                             isLoading = state.isLoading,
-                            modifier = Modifier.weight(1.5f).height(52.dp),
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
                             shape = RoundedCornerShape(12.dp)
                         )
                     }

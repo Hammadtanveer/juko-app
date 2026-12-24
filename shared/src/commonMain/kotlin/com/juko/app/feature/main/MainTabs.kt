@@ -215,14 +215,9 @@ internal object YourRidesTab : Tab {
                         } else if (targetBookingId.isNotBlank()) {
                             openOrRefreshBookedRide(targetBookingId, route.title, route.body)
                         } else if (targetRideId.isNotBlank()) {
-                            var matchedBooking = bookingRepository.customerBookings.value.find {
+                            bookingRepository.getCustomerBookings()
+                            val matchedBooking = bookingRepository.customerBookings.value.find {
                                 com.juko.app.core.navigation.NotificationRouter.normalizeRideId(it.rideId) == targetRideId
-                            }
-                            if (matchedBooking == null) {
-                                bookingRepository.getCustomerBookings()
-                                matchedBooking = bookingRepository.customerBookings.value.find {
-                                    com.juko.app.core.navigation.NotificationRouter.normalizeRideId(it.rideId) == targetRideId
-                                }
                             }
                             if (matchedBooking != null) {
                                 openOrRefreshBookedRide(matchedBooking.id, route.title, route.body)

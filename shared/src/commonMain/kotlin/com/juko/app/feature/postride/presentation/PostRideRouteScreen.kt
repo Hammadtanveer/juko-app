@@ -33,7 +33,6 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import com.juko.app.core.domain.repository.BookingRepository
 import com.juko.app.core.presentation.components.JukoButton
-import com.juko.app.core.presentation.components.JukoGhostButton
 import com.juko.app.core.presentation.util.bringIntoViewOnFocus
 import com.juko.app.core.presentation.components.LocationAutocompleteRow
 import com.juko.app.core.util.sanitizeErrorMessage
@@ -120,10 +119,6 @@ class PostRideRouteScreen : Screen {
                                 }
                             },
                             modifier = Modifier.fillMaxWidth().height(56.dp)
-                        )
-                        JukoGhostButton(
-                            text = "Save as Draft",
-                            onClick = { viewModel.onEvent(PostRideEvent.SaveDraft) }
                         )
                     }
                 }

@@ -106,9 +106,8 @@ sealed interface PostRideEvent {
     data class WholeCarPriceChanged(val value: Int) : PostRideEvent
     data class NotesChanged(val value: String) : PostRideEvent
 
-    // Submission & Draft
+    // Submission
     data object Submit : PostRideEvent
-    data object SaveDraft : PostRideEvent
     data object ResetForm : PostRideEvent
 }
 

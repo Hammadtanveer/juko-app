@@ -103,7 +103,7 @@ class RatingsScreen : Screen {
                 }
             },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             if (reviews.isEmpty()) {
                 Box(

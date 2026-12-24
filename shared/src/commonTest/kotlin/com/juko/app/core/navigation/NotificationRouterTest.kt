@@ -247,4 +247,79 @@ class NotificationRouterTest {
         assertTrue(NotificationRouter.handleUri("https://juko.app/ride/305"))
         assertEquals(NotificationRoute.SharedRide("305"), NotificationRouter.pendingRoute.value)
     }
+
+    @Test
+    fun rideCancelledPushRoutesPassengerToBookingAndTriggersBookingRefresh() {
+        val initialBookingTick = NotificationRouter.bookingRefreshTick.value
+        val initialScreenTick = NotificationRouter.refreshTick.value
+
+        val routeRideOnly = NotificationRouter.resolveRoute(
+            mapOf(
+                "type" to "RIDE_CANCELLED",
+                "ride_id" to "ride_305",
+                "title" to "Ride Cancelled",
+                "body" to "Driver cancelled the ride"
+            )
+        )
+        assertEquals(
+            NotificationRoute.Booking(
+                bookingId = "",
+                rideId = "305",
+                title = "Ride Cancelled",
+                body = "Driver cancelled the ride",
+                isAmbiguousRole = false
+            ),
+            routeRideOnly
+        )
+
+        val routeWithBooking = NotificationRouter.resolveRoute(
+            mapOf(
+                "notification_type" to "ride_cancelled",
+                "ride_id" to "305",
+                "booking_id" to "bk_77"
+            )
+        )
+        assertEquals(
+            NotificationRoute.Booking(
+                bookingId = "77",
+                rideId = "305",
+                isAmbiguousRole = false
+            ),
+            routeWithBooking
+        )
+
+        assertEquals(
+            NotificationRoute.Notifications,
+            NotificationRouter.resolveRoute(mapOf("type" to "RIDE_CANCELLED"))
+        )
+
+        // Unrelated chat push does not increment bookingRefreshTick
+        NotificationRouter.onPushReceived(mapOf("type" to "chat", "ride_id" to "305", "sender_id" to "12"))
+        assertEquals(initialBookingTick, NotificationRouter.bookingRefreshTick.value)
+
+        // Foreground RIDE_CANCELLED push increments bookingRefreshTick and refreshTick
+        NotificationRouter.onPushReceived(mapOf("type" to "RIDE_CANCELLED", "ride_id" to "305"))
+        assertEquals(initialBookingTick + 1, NotificationRouter.bookingRefreshTick.value)
+        assertEquals(initialScreenTick + 1, NotificationRouter.refreshTick.value)
+
+        // Tapping RIDE_CANCELLED payload also increments ticks and sets pending route
+        NotificationRouter.handlePayload(mapOf("type" to "RIDE_CANCELLED", "ride_id" to "305"))
+        assertEquals(initialBookingTick + 2, NotificationRouter.bookingRefreshTick.value)
+        assertTrue(NotificationRouter.pendingRoute.value is NotificationRoute.Booking)
+
+        // Fallback display copy is populated when FCM omits title/body (e.g. background tray tap)
+        val (fallbackTitle, fallbackBody) = NotificationRouter.resolveDisplayContent(
+            mapOf("type" to "RIDE_CANCELLED", "ride_id" to "305")
+        )
+        assertEquals("Ride Cancelled", fallbackTitle)
+        assertEquals("Your booked ride has been cancelled by the driver.", fallbackBody)
+
+        val (explicitTitle, explicitBody) = NotificationRouter.resolveDisplayContent(
+            data = mapOf("type" to "RIDE_CANCELLED", "ride_id" to "305"),
+            explicitTitle = "Trip Cancelled",
+            explicitBody = "Driver had an emergency"
+        )
+        assertEquals("Trip Cancelled", explicitTitle)
+        assertEquals("Driver had an emergency", explicitBody)
+    }
 }

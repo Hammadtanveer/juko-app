@@ -30,28 +30,41 @@ import cafe.adriel.voyager.core.screen.Screen
 import cafe.adriel.voyager.koin.getScreenModel
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import com.juko.app.core.storage.PendingOtpStorage
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
 import com.juko.app.feature.auth.presentation.resetpassword.ResetPasswordScreen
 import com.juko.app.feature.main.MainContainerScreen
 
 class OtpScreen(
     val initialEmail: String = "",
-    val flow: OtpFlow = OtpFlow.SIGNUP
+    val flow: OtpFlow = OtpFlow.SIGNUP,
+    val isRestoredSession: Boolean = false
 ) : Screen {
     @Composable
     override fun Content() {
         val viewModel = getScreenModel<OtpViewModel>()
         val state by viewModel.state.collectAsState()
         val navigator = LocalNavigator.currentOrThrow
+        val pendingOtpStorage = remember { PendingOtpStorage() }
 
-        LaunchedEffect(initialEmail, flow) {
-            viewModel.onEvent(OtpEvent.Init(email = initialEmail, flow = flow))
+        LaunchedEffect(initialEmail, flow, isRestoredSession) {
+            if (initialEmail.isNotBlank() && flow != OtpFlow.PASSWORD_RESET) {
+                pendingOtpStorage.savePendingOtp(initialEmail.trim(), flow.name)
+            }
+            viewModel.onEvent(
+                OtpEvent.Init(
+                    email = initialEmail,
+                    flow = flow,
+                    isAutoResendRequired = !isRestoredSession && flow == OtpFlow.UNVERIFIED_LOGIN
+                )
+            )
         }
 
         LaunchedEffect(Unit) {
             viewModel.effect.collect { effect ->
                 when (effect) {
                     is OtpSideEffect.NavigateToNext -> {
+                        pendingOtpStorage.clearPendingOtp()
                         when (effect.flow) {
                             OtpFlow.PASSWORD_RESET -> {
                                 navigator.push(
@@ -77,6 +90,7 @@ class OtpScreen(
                         }
                     }
                     OtpSideEffect.NavigateBack -> {
+                        pendingOtpStorage.clearPendingOtp()
                         val popped = if (navigator.canPop) navigator.pop() else false
                         if (!popped) {
                             val parentPopped = navigator.parent?.pop() ?: false

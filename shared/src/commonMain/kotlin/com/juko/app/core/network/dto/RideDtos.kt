@@ -429,7 +429,9 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
                     ?: (stopObj["price"] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
                     ?: (stopObj["price"] as? JsonPrimitive)?.content?.toIntOrNull()
                 val sTime = (stopObj["estimated_pickup_time"] as? JsonPrimitive)?.content
+                val sId = (stopObj["id"] as? JsonPrimitive)?.content
                 SearchRideStopDto(
+                    id = sId,
                     location = sLoc,
                     sourcePoint = stopObj["source_point"],
                     pricePerSeat = sPrice,
@@ -533,7 +535,8 @@ fun SearchRideItemResponseDto.toSearchRideItem(): SearchRideItem {
                     priceFromPrevious = p,
                     estimatedTime = estTime,
                     latitude = stopCoords?.first,
-                    longitude = stopCoords?.second
+                    longitude = stopCoords?.second,
+                    backendStopId = stopDto.id?.trim()?.toIntOrNull()?.takeIf { it > 0 }
                 )
             )
         }
@@ -602,13 +605,17 @@ data class CreateRideSeatOptionInputDto(
 
 @Serializable
 data class CreateRideStopInputDto(
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    @SerialName("id") val id: Int? = null,
     @SerialName("location") val location: String,
     @SerialName("latitude") val latitude: String,
     @SerialName("longitude") val longitude: String,
     @SerialName("sequence") val sequence: Int,
     @SerialName("estimated_pickup_time") val estimatedPickupTime: String? = null,
-    @SerialName("price_per_seat") val pricePerSeat: Int
+    @SerialName("price_per_seat") val pricePerSeat: String
 )
+
+internal fun formatDecimalPrice(price: Int): String = "$price.00"
 
 @Serializable
 data class CreateRideDetailInputDto(
@@ -769,7 +776,8 @@ fun CreateRideDetailOutputDto.toPublishedRideModel(
                     priceFromPrevious = stopFare,
                     estimatedTime = stopTime,
                     latitude = stopCoords?.first,
-                    longitude = stopCoords?.second
+                    longitude = stopCoords?.second,
+                    backendStopId = stopDto.id?.takeIf { it > 0 }
                 )
             )
         }

@@ -271,6 +271,14 @@ class SearchRepositoryImpl(
                         ?: (obj["seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
                         ?: 2
 
+                    val totalSeats = (targetObj["total_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (targetObj["total_offer_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (targetObj["seats_capacity"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (obj["total_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (obj["total_offer_seats"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: (obj["seats_capacity"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
+                        ?: 0
+
                     val ratingRaw = (targetObj["average_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (targetObj["rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
                         ?: (targetObj["avg_rating"] as? kotlinx.serialization.json.JsonPrimitive)?.content
@@ -281,11 +289,14 @@ class SearchRepositoryImpl(
 
                     var driverName = "Driver"
                     var driverAvatar: String? = null
-                    when (val d = obj["driver"]) {
+                    val driverElem = targetObj["driver"] ?: obj["driver"]
+                    when (val d = driverElem) {
                         is kotlinx.serialization.json.JsonObject -> {
                             driverName = (d["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: (d["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: (d["full_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (targetObj["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (obj["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: "Driver"
                             driverAvatar = (d["profile_image"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                 ?: (d["avatar"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
@@ -296,7 +307,8 @@ class SearchRepositoryImpl(
                             }
                         }
                         else -> {
-                            val directName = (obj["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                            val directName = (targetObj["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (obj["driver_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                             if (!directName.isNullOrBlank()) driverName = directName
                         }
                     }
@@ -304,7 +316,8 @@ class SearchRepositoryImpl(
                     var parsedVehicleName = "Car"
                     var parsedVehicleModel = "Car"
                     var parsedVehiclePlate = ""
-                    when (val v = obj["vehicle"]) {
+                    val vehicleElem = targetObj["vehicle"] ?: obj["vehicle"]
+                    when (val v = vehicleElem) {
                         is kotlinx.serialization.json.JsonObject -> {
                             val name = (v["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                             val model = (v["model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
@@ -329,13 +342,16 @@ class SearchRepositoryImpl(
                             }
                         }
                         else -> {
-                            val directVehicle = (obj["vehicle_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content
-                                ?: (obj["vehicle_model"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                            val directVehicle = (targetObj["vehicle_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (targetObj["vehicle_model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (obj["vehicle_name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (obj["vehicle_model"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                             if (!directVehicle.isNullOrBlank()) {
                                 parsedVehicleName = directVehicle
                                 parsedVehicleModel = directVehicle
                             }
-                            val directPlate = (obj["vehicle_plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+                            val directPlate = (targetObj["vehicle_plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
+                                ?: (obj["vehicle_plate"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                             if (!directPlate.isNullOrBlank()) parsedVehiclePlate = directPlate
                         }
                     }
@@ -343,18 +359,24 @@ class SearchRepositoryImpl(
                     val stopNames = mutableListOf<String>()
                     val stopPrices = mutableMapOf<String, Int>()
                     val stopTimes = mutableMapOf<String, String>()
+                    val stopBackendIds = mutableListOf<Int?>()
                     val stopsElem = (targetObj["stops"] as? kotlinx.serialization.json.JsonArray)
                         ?: (obj["stops"] as? kotlinx.serialization.json.JsonArray)
                     if (stopsElem != null) {
                         for (s in stopsElem) {
                             when (s) {
-                                is kotlinx.serialization.json.JsonPrimitive -> if (s.content.isNotBlank()) stopNames.add(s.content)
+                                is kotlinx.serialization.json.JsonPrimitive -> if (s.content.isNotBlank()) {
+                                    stopNames.add(s.content)
+                                    stopBackendIds.add(null)
+                                }
                                 is kotlinx.serialization.json.JsonObject -> {
                                     val loc = (s["location"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                         ?: (s["source_point"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                         ?: (s["name"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.ifBlank { null }
                                     if (!loc.isNullOrBlank()) {
                                         stopNames.add(loc)
+                                        val sId = (s["id"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+                                        stopBackendIds.add(sId)
                                         val sPrice = (s["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
                                             ?: (s["price_per_seat"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toIntOrNull()
                                             ?: (s["price"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
@@ -413,7 +435,8 @@ class SearchRepositoryImpl(
                                     order = sIdx + 1,
                                     pricePerSeat = sPrice,
                                     priceFromPrevious = sPrice,
-                                    estimatedTime = sTime
+                                    estimatedTime = sTime,
+                                    backendStopId = stopBackendIds.getOrNull(sIdx)
                                 )
                             )
                         }
@@ -519,6 +542,7 @@ class SearchRepositoryImpl(
                             driverRating = rating,
                             driverAvatar = driverAvatar,
                             seatsLeft = availableSeats,
+                            totalSeats = totalSeats,
                             vehicleName = parsedVehicleName,
                             vehicleModel = parsedVehicleModel,
                             vehiclePlate = parsedVehiclePlate,

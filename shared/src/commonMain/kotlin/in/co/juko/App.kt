@@ -17,7 +17,10 @@ import com.juko.app.core.navigation.NotificationRoute
 import com.juko.app.core.navigation.NotificationRouter
 import com.juko.app.core.presentation.components.LocalRootNavigator
 import com.juko.app.core.presentation.theme.JukoTheme
+import com.juko.app.core.storage.PendingOtpStorage
 import com.juko.app.feature.auth.presentation.auth.AuthScreen
+import com.juko.app.feature.auth.presentation.otp.OtpFlow
+import com.juko.app.feature.auth.presentation.otp.OtpScreen
 import com.juko.app.feature.main.MainContainerScreen
 import com.juko.app.feature.notifications.presentation.NotificationsScreen
 import com.juko.app.feature.profile.domain.usecase.GetProfileUseCase
@@ -33,6 +36,8 @@ fun App() {
     val isAuthInitialized by AuthStateManager.isInitialized.collectAsState()
     var isSessionVerified by remember { mutableStateOf(false) }
     var promptedAuthForRoute by remember { mutableStateOf<NotificationRoute?>(null) }
+    val pendingOtpStorage = remember { PendingOtpStorage() }
+    var pendingOtpToRestore by remember { mutableStateOf<Pair<String, OtpFlow>?>(null) }
 
     LaunchedEffect(Unit) {
         AuthStateManager.initialize(tokenManager)
@@ -41,9 +46,27 @@ fun App() {
         AuthStateManager.setLoggedIn(hasToken)
         AuthStateManager.markInitialized()
         if (hasToken) {
+            pendingOtpStorage.clearPendingOtp()
             getProfileUseCase()
+        } else {
+            val savedOtp = pendingOtpStorage.loadPendingOtp()
+            val savedFlow = savedOtp?.let { session ->
+                OtpFlow.entries.firstOrNull { it.name == session.flowName }
+            }
+            if (savedOtp != null && (savedFlow == OtpFlow.SIGNUP || savedFlow == OtpFlow.UNVERIFIED_LOGIN)) {
+                pendingOtpToRestore = savedOtp.email to savedFlow
+            } else if (savedOtp != null) {
+                pendingOtpStorage.clearPendingOtp()
+            }
         }
         isSessionVerified = true
+    }
+
+    LaunchedEffect(isLoggedIn) {
+        if (isLoggedIn) {
+            pendingOtpStorage.clearPendingOtp()
+            pendingOtpToRestore = null
+        }
     }
 
     JukoTheme {
@@ -57,6 +80,29 @@ fun App() {
             val pauseRouting = !isAuthInitialized || (isLoggedIn && !isSessionVerified) || inAuthFlow
             LaunchedEffect(pauseRouting) {
                 NotificationRouter.setRoutingPaused(pauseRouting)
+            }
+
+            LaunchedEffect(pendingOtpToRestore, isAuthInitialized, isLoggedIn) {
+                val pending = pendingOtpToRestore ?: return@LaunchedEffect
+                if (!isAuthInitialized) return@LaunchedEffect
+                if (isLoggedIn) {
+                    pendingOtpStorage.clearPendingOtp()
+                    pendingOtpToRestore = null
+                    return@LaunchedEffect
+                }
+                if (rootNavigator.items.none { it is OtpScreen }) {
+                    if (rootNavigator.items.none { it is AuthScreen }) {
+                        rootNavigator.push(AuthScreen(initialTab = 0))
+                    }
+                    rootNavigator.push(
+                        OtpScreen(
+                            initialEmail = pending.first,
+                            flow = pending.second,
+                            isRestoredSession = true
+                        )
+                    )
+                }
+                pendingOtpToRestore = null
             }
 
             LaunchedEffect(pendingRoute, isLoggedIn, isAuthInitialized, isSessionVerified, inAuthFlow, rootNavigator.lastItem) {

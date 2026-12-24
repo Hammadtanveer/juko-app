@@ -54,6 +54,8 @@ import com.juko.app.feature.auth.presentation.signup.SignupSideEffect
 import com.juko.app.feature.auth.presentation.signup.SignupState
 import com.juko.app.feature.auth.presentation.signup.SignupViewModel
 import com.juko.app.feature.main.MainContainerScreen
+import com.juko.app.feature.sidebar.presentation.DataProtectionScreen
+import com.juko.app.feature.sidebar.presentation.TermsAndConditionsScreen
 
 class AuthScreen(val initialTab: Int = 0) : Screen {
     @Composable
@@ -114,6 +116,8 @@ class AuthScreen(val initialTab: Int = 0) : Screen {
             onLoginEvent = loginViewModel::onEvent,
             signupState = signupState,
             onSignupEvent = signupViewModel::onEvent,
+            onTermsClick = { navigator.push(TermsAndConditionsScreen()) },
+            onPrivacyClick = { navigator.push(DataProtectionScreen()) },
             onDismiss = handleDismiss
         )
     }
@@ -127,6 +131,8 @@ private fun AuthContent(
     onLoginEvent: (LoginEvent) -> Unit,
     signupState: SignupState,
     onSignupEvent: (SignupEvent) -> Unit,
+    onTermsClick: () -> Unit = {},
+    onPrivacyClick: () -> Unit = {},
     onDismiss: () -> Unit = {}
 ) {
     val spacing = LocalSpacing.current
@@ -174,7 +180,7 @@ private fun AuthContent(
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+        contentWindowInsets = WindowInsets.navigationBars
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -241,7 +247,12 @@ private fun AuthContent(
                 if (selectedTab == 0) {
                     LoginForm(state = loginState, onEvent = onLoginEvent)
                 } else {
-                    SignupForm(state = signupState, onEvent = onSignupEvent)
+                    SignupForm(
+                        state = signupState,
+                        onEvent = onSignupEvent,
+                        onTermsClick = onTermsClick,
+                        onPrivacyClick = onPrivacyClick
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(spacing.xl))
@@ -411,7 +422,9 @@ private fun LoginForm(
 @Composable
 private fun SignupForm(
     state: SignupState,
-    onEvent: (SignupEvent) -> Unit
+    onEvent: (SignupEvent) -> Unit,
+    onTermsClick: () -> Unit = {},
+    onPrivacyClick: () -> Unit = {}
 ) {
     val spacing = LocalSpacing.current
     val focusManager = LocalFocusManager.current
@@ -683,7 +696,8 @@ private fun SignupForm(
                         text = "Terms of Service",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onTermsClick() }
                     )
                     Text(
                         text = "and",
@@ -694,7 +708,8 @@ private fun SignupForm(
                         text = "Privacy Policy.",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable { onPrivacyClick() }
                     )
                 }
             }

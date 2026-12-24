@@ -471,35 +471,90 @@ class AuthRepositoryImpl(
             val json = Json { ignoreUnknownKeys = true; isLenient = true }
             val element = json.parseToJsonElement(bodyText)
             if (element is JsonObject) {
-                // 1. Check "errors" field (can be string or map of lists)
+                // 1. Check "errors" field (can be string or map of lists/strings)
                 val errors = element["errors"]
                 if (errors is JsonPrimitive && errors.isString) {
-                    return errors.content
+                    return humanizeErrorLine(null, errors.content)
                 } else if (errors is JsonObject) {
-                    val messages = errors.entries.map { (field, value) ->
-                        val text = if (value is JsonArray) {
-                            value.joinToString(", ") { (it as? JsonPrimitive)?.content ?: it.toString() }
-                        } else {
-                            (value as? JsonPrimitive)?.content ?: value.toString()
-                        }
-                        "$field: $text"
-                    }
+                    val messages = formatFieldErrors(errors)
                     if (messages.isNotEmpty()) return messages.joinToString("\n")
                 }
                 // 2. Check "message" field
                 val message = element["message"]
-                if (message is JsonPrimitive && message.isString) {
-                    return message.content
+                if (message is JsonPrimitive && message.isString && message.content.isNotBlank()) {
+                    return humanizeErrorLine(null, message.content)
                 }
                 // 3. Check "detail" field
                 val detail = element["detail"]
-                if (detail is JsonPrimitive && detail.isString) {
-                    return detail.content
+                if (detail is JsonPrimitive && detail.isString && detail.content.isNotBlank()) {
+                    return humanizeErrorLine(null, detail.content)
+                }
+                // 4. Check root-level DRF field error entries (e.g. {"email": ["..."]})
+                val ignoredKeys = setOf("status", "status_code", "success", "code", "data", "meta")
+                val rootErrors = element.entries
+                    .filter { (key, value) -> key !in ignoredKeys && (value is JsonArray || (value is JsonPrimitive && value.isString)) }
+                    .associate { it.key to it.value }
+                if (rootErrors.isNotEmpty()) {
+                    val messages = formatFieldErrors(JsonObject(rootErrors))
+                    if (messages.isNotEmpty()) return messages.joinToString("\n")
                 }
             }
             "Something went wrong. Please try again."
         } catch (_: Exception) {
             "Something went wrong. Please try again."
+        }
+    }
+
+    private fun formatFieldErrors(errors: JsonObject): List<String> {
+        return errors.entries.mapNotNull { (field, value) ->
+            val rawText = when (value) {
+                is JsonArray -> value.joinToString(" ") { (it as? JsonPrimitive)?.content ?: it.toString() }
+                is JsonPrimitive -> value.content
+                else -> value.toString()
+            }.trim()
+            if (rawText.isBlank()) null else humanizeErrorLine(field, rawText)
+        }.distinct()
+    }
+
+    private fun humanizeErrorLine(field: String?, rawText: String): String {
+        val text = rawText.trim()
+        val lowerField = field?.lowercase()
+        val lowerText = text.lowercase()
+
+        // Duplicate account errors (common DRF phrasing)
+        if (lowerText.contains("already exists") || lowerText.contains("already registered") || lowerText.contains("already in use")) {
+            return when {
+                lowerField == "email" || lowerText.contains("email") ->
+                    "This email is already registered. Please log in instead."
+                lowerField == "phone_number" || lowerField == "phone" || lowerText.contains("phone") || lowerText.contains("mobile") ->
+                    "This phone number is already registered."
+                else -> text.replaceFirstChar { it.uppercase() }
+            }
+        }
+
+        // Remove raw "non_field_errors" / "detail" wrappers and keep clean sentence
+        if (lowerField == null || lowerField == "non_field_errors" || lowerField == "detail" || lowerField == "error") {
+            return text.replaceFirstChar { it.uppercase() }
+        }
+
+        // If the backend sentence already mentions the field name, don't prepend it
+        val friendlyLabel = when (lowerField) {
+            "email" -> "Email"
+            "phone_number", "phone" -> "Phone number"
+            "password" -> "Password"
+            "confirm_password" -> "Confirm password"
+            "name", "full_name" -> "Full name"
+            "profile_image" -> "Profile photo"
+            else -> lowerField.replace('_', ' ').replaceFirstChar { it.uppercase() }
+        }
+        val cleanText = text.replaceFirstChar { it.uppercase() }
+        return if (lowerText.contains(friendlyLabel.lowercase()) ||
+            (lowerField == "phone_number" && lowerText.contains("phone")) ||
+            (lowerField == "profile_image" && lowerText.contains("image"))
+        ) {
+            cleanText
+        } else {
+            "$friendlyLabel: $cleanText"
         }
     }
 

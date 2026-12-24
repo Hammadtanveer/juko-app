@@ -333,30 +333,9 @@ class PostRideViewModel(
             is PostRideEvent.WholeCarPriceChanged -> _state.update { it.copy(wholeCarPrice = event.value) }
             is PostRideEvent.NotesChanged -> _state.update { it.copy(notes = event.value) }
 
-            // Publish / Draft
+            // Publish
             is PostRideEvent.Submit -> performPublish()
             is PostRideEvent.ResetForm -> resetForm()
-            is PostRideEvent.SaveDraft -> {
-                screenModelScope.launch {
-                    val published = rideRepository.publishRide(
-                        origin = _state.value.origin.ifBlank { "Draft Route" },
-                        destination = _state.value.destination.ifBlank { "Destination Pending" },
-                        stops = _state.value.pickupPoints.map { it.name }.filter { it.isNotBlank() },
-                        departureDate = _state.value.departureDate,
-                        departureTime = _state.value.departureTime,
-                        totalSeats = _state.value.availableSeats,
-                        pricePerSeat = _state.value.pricePerSeat,
-                        destinationPrices = _state.value.destinationPrices,
-                        vehicleName = _state.value.vehicleName,
-                        isDraft = true,
-                        originLocation = _state.value.originLocation,
-                        destinationLocation = _state.value.destinationLocation,
-                        pickupLocations = _state.value.pickupPoints
-                    )
-                    _effect.send(PostRideSideEffect.ShowToast("Draft saved successfully."))
-                    _effect.send(PostRideSideEffect.NavigateToPublishedDetail(published.id))
-                }
-            }
         }
     }
 

@@ -25,10 +25,9 @@ dependencies {
     implementation(libs.koin.android)
     implementation(libs.koin.core)
 
-    // Firebase Cloud Messaging & Analytics
+    // Firebase Cloud Messaging
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
-    implementation(libs.firebase.analytics)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -44,11 +43,20 @@ android {
         localProps.load(FileInputStream(localFile))
     }
     val googlePlacesApiKeyProp = localProps.getProperty("GOOGLE_PLACES_API_KEY")?.takeIf { it.isNotBlank() }
+    val hasGooglePlacesApiKey = googlePlacesApiKeyProp != null
     val googlePlacesApiKey = if (googlePlacesApiKeyProp != null) {
         googlePlacesApiKeyProp
     } else {
         logger.warn("WARNING: 'GOOGLE_PLACES_API_KEY' is missing or blank in local.properties. Location autocomplete and place resolution will be unavailable.")
         "YOUR_GOOGLE_PLACES_API_KEY_HERE"
+    }
+
+    tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+        doFirst {
+            if (!hasGooglePlacesApiKey) {
+                throw GradleException("Missing GOOGLE_PLACES_API_KEY in local.properties. A valid key is required for release builds.")
+            }
+        }
     }
 
     defaultConfig {

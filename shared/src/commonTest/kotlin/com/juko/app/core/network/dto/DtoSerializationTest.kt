@@ -927,4 +927,158 @@ class DtoSerializationTest {
         assertNotNull(decoded.data)
         assertEquals(null, decoded.errors)
     }
+
+    @Test
+    fun rideStopInputSerializesPriceAsDecimalStringAndBookingReasonObjectDeserializes() {
+        val stopInput = CreateRideStopInputDto(
+            location = "Noorpur",
+            latitude = "29.150000",
+            longitude = "78.410000",
+            sequence = 0,
+            estimatedPickupTime = "2026-10-18T09:00:00Z",
+            pricePerSeat = formatDecimalPrice(150)
+        )
+        val encoded = json.encodeToString(stopInput)
+        assertTrue(encoded.contains("\"price_per_seat\":\"150.00\""), "Expected decimal string in: $encoded")
+
+        val cancelledBookingsJson = """
+            {
+              "data": [
+                {
+                  "id": 44,
+                  "uuid": "c1bde366-7de7-4953-8fa1-110cad99ba1b",
+                  "seats_booked": 2,
+                  "booking_type": 1,
+                  "seat_type": 1,
+                  "source": "Chandpur",
+                  "destination": "Delhi",
+                  "total_amount": "500.00",
+                  "booking_status": 4,
+                  "reason": {"action": "cancelled", "cancelled_by": "driver"},
+                  "payment_mode": 1
+                }
+              ],
+              "errors": null
+            }
+        """.trimIndent()
+        val parsed = json.decodeFromString<ListCustomerBookingsApiResponseDto>(cancelledBookingsJson)
+        assertEquals(1, parsed.data.size)
+        assertEquals(4, parsed.data[0].bookingStatus)
+        assertEquals("Cancelled", parsed.data[0].toDomain().status)
+
+        val cancelledRideFallbackJson = """
+            {
+              "data": {
+                "id": 45,
+                "uuid": "d1bde366-7de7-4953-8fa1-110cad99ba1c",
+                "seats_booked": 1,
+                "source": "Chandpur",
+                "destination": "Delhi",
+                "total_amount": "250.00",
+                "booking_status": null,
+                "reason": {"action": "cancelled"},
+                "ride": {
+                  "id": 305,
+                  "source": "Chandpur",
+                  "destination": "Delhi",
+                  "status": 5
+                }
+              },
+              "errors": null
+            }
+        """.trimIndent()
+        val parsedSingle = json.decodeFromString<RetrieveBookingApiResponseDto>(cancelledRideFallbackJson)
+        assertNotNull(parsedSingle.data)
+        assertEquals("Cancelled", parsedSingle.data!!.toDomain().status)
+    }
+
+    @Test
+    fun createBookingInputIncludesRideStopOnlyWhenSetAndSearchPreservesStopIds() {
+        val prodJson = com.juko.app.core.network.createJson()
+        val stopBooking = CreateBookingInputDto(
+            ride = 105,
+            bookingType = 1,
+            seats = listOf(BookingSeatItemDto(seatType = 1, count = 1)),
+            source = "Chandpur",
+            destination = "Delhi",
+            pickupLatitude = "29.1369",
+            pickupLongitude = "78.2683",
+            destinationLatitude = "28.6139",
+            destinationLongitude = "77.2090",
+            rideStop = 43
+        )
+        val stopJson = prodJson.encodeToString(stopBooking)
+        assertTrue(stopJson.contains("\"ride_stop\":43"), "Expected ride_stop=43 in: $stopJson")
+
+        val wholeCarBooking = stopBooking.copy(bookingType = 2, rideStop = null)
+        val wholeCarJson = prodJson.encodeToString(wholeCarBooking)
+        assertTrue(!wholeCarJson.contains("ride_stop"), "Whole car / null ride_stop should be omitted in: $wholeCarJson")
+
+        val searchJson = """
+            {
+              "data": [
+                {
+                  "id": 105,
+                  "source": "Seohara",
+                  "destination": "Delhi",
+                  "price_per_seat": "450.00",
+                  "available_seats": 3,
+                  "stops": [
+                    { "id": 42, "location": "Noorpur", "sequence": 0, "price_per_seat": "380.00" },
+                    { "id": 43, "location": "Chandpur", "sequence": 1, "price_per_seat": "320.00" }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+        val searchItem = prodJson.decodeFromString<SearchRidesApiResponseDto>(searchJson).data.single().toSearchRideItem()
+        assertEquals(null, searchItem.routeLocations.first().backendStopId)
+        assertEquals(42, searchItem.routeLocations[1].backendStopId)
+        assertEquals(43, searchItem.routeLocations[2].backendStopId)
+        assertEquals(320, searchItem.routeLocations[2].pricePerSeat)
+        assertEquals(null, searchItem.routeLocations.last().backendStopId)
+    }
+
+    @Test
+    fun createRideStopInputDtoOmitsNullIdAndEncodesPresentId() {
+        val prodJson = createJson()
+        val existingStop = CreateRideStopInputDto(
+            id = 42,
+            location = "Noorpur",
+            latitude = "29.1528",
+            longitude = "78.4146",
+            sequence = 0,
+            pricePerSeat = "380.00"
+        )
+        val existingJson = prodJson.encodeToString(existingStop)
+        assertTrue(existingJson.contains("\"id\":42"), "Expected id=42 in: $existingJson")
+
+        val newStop = existingStop.copy(id = null)
+        val newJson = prodJson.encodeToString(newStop)
+        assertTrue(!newJson.contains("\"id\""), "Null id should be omitted in: $newJson")
+    }
+
+    @Test
+    fun bookingStatusUnknownAndBlankUuidPinFallback() {
+        assertEquals("Pending", 1.toBookingStatusString())
+        assertEquals("Confirmed", 2.toBookingStatusString())
+        assertEquals("Rejected", 3.toBookingStatusString())
+        assertEquals("Cancelled", 4.toBookingStatusString())
+        assertEquals("Unknown", (null as Int?).toBookingStatusString())
+        assertEquals("Unknown", 0.toBookingStatusString())
+        assertEquals("Unknown", 99.toBookingStatusString())
+
+        val detail = BookingDetailOutputDto(
+            id = 7,
+            uuid = "",
+            seatsBooked = 1,
+            source = "Seohara",
+            destination = "Delhi",
+            totalAmount = "450.00",
+            bookingStatus = null,
+            ride = 105
+        ).toDomain()
+        assertEquals("", detail.boardingPin)
+        assertEquals("Unknown", detail.status)
+    }
 }

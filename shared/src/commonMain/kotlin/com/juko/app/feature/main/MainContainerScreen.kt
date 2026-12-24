@@ -69,8 +69,19 @@ class MainContainerScreen : Screen {
             ) {
                 TabNavigator(SearchTab) { tabNavigator ->
                     val getProfileUseCase = org.koin.compose.koinInject<com.juko.app.feature.profile.domain.usecase.GetProfileUseCase>()
+                    val bookingRepository = org.koin.compose.koinInject<com.juko.app.core.domain.repository.BookingRepository>()
                     val pendingNotificationRoute by com.juko.app.core.navigation.NotificationRouter.pendingRoute.collectAsState()
                     val isRoutingPaused by com.juko.app.core.navigation.NotificationRouter.isRoutingPaused.collectAsState()
+                    val bookingRefreshTick by com.juko.app.core.navigation.NotificationRouter.bookingRefreshTick.collectAsState()
+                    LaunchedEffect(bookingRefreshTick, isLoggedIn) {
+                        if (isLoggedIn && bookingRefreshTick > 0L) {
+                            try {
+                                bookingRepository.getCustomerBookings()
+                            } catch (_: Exception) {
+                                // Best-effort refresh; keep cached state on transient failure
+                            }
+                        }
+                    }
                     LaunchedEffect(isLoggedIn) {
                         if (isLoggedIn) {
                             getProfileUseCase(forceRefresh = true)
