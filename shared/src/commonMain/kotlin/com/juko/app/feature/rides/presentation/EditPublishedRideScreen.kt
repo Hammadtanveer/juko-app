@@ -169,17 +169,28 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
         var approxJourneyTime by remember { mutableStateOf("") }
         var arrivalDate by remember { mutableStateOf("") }
         var routeDurationMinutes by remember { mutableStateOf<Int?>(null) }
+        var isSaving by remember { mutableStateOf(false) }
         val placesService = remember { DefaultPlacesAutocompleteService() }
 
         suspend fun recalculateSchedule() {
                 val dummyPickup = intermediateStops.map { PlaceLocation(name = it, isConfirmed = true) }
-                val durationMins = placesService.calculateRouteDurationMinutes(
-                    origin = origin,
-                    destination = destination,
-                    pickupPoints = dummyPickup
-                )
+                val rawDurationMins = try {
+                    placesService.calculateRouteDurationMinutes(
+                        origin = origin,
+                        destination = destination,
+                        pickupPoints = dummyPickup
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    0
+                }
                 currentCoroutineContext().ensureActive()
-                if (durationMins <= 0) return
+                val durationMins = if (rawDurationMins > 0) rawDurationMins else ride.durationMinutes
+                if (durationMins <= 0) {
+                    snackbarHostState.showSnackbar("Unable to estimate route duration. Please check the route and try again.")
+                    return
+                }
                 val hours = durationMins / 60
                 val mins = durationMins % 60
                 approxJourneyTime = if (hours > 0) "${hours}h ${mins}m" else "${mins}m"
@@ -208,10 +219,18 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                 }
                 val partsDate = departureDate.trim().split(" ")
                 val months = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-                val day = partsDate.firstOrNull()?.toIntOrNull() ?: return
+                val day = partsDate.firstOrNull()?.toIntOrNull()
                 val month = months.indexOf(partsDate.getOrNull(1)?.lowercase()) + 1
-                val year = departureYear ?: return
-                val date = try { LocalDate(year, month, day) } catch (_: IllegalArgumentException) { return }
+                val year = departureYear
+                val date = if (day != null && month in 1..12 && year != null) {
+                    try { LocalDate(year, month, day) } catch (_: IllegalArgumentException) { null }
+                } else {
+                    null
+                }
+                if (date == null) {
+                    snackbarHostState.showSnackbar("Please select a valid departure date.")
+                    return
+                }
                 val endDate = date.plus(DatePeriod(days = totalMins / (24 * 60)))
                 arrivalDate = "${endDate.dayOfMonth} ${endDate.month.name.take(3).lowercase().replaceFirstChar { it.uppercase() }}"
                 estimatedArrival = "${arrHour12.toString().padStart(2, '0')}:${arrMin.toString().padStart(2, '0')} $arrAmPm"
@@ -489,10 +508,20 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                         JukoButton(
                             text = "Save Changes",
                             onClick = {
+                                if (isSaving) return@JukoButton
                                 val priceInt = pricePerSeat.toIntOrNull()
                                 if (priceInt == null || priceInt <= 0) {
                                     coroutineScope.launch {
                                         snackbarHostState.showSnackbar("Please enter a valid price per seat")
+                                    }
+                                    return@JukoButton
+                                }
+                                val invalidStop = intermediateStops.firstOrNull { stopName ->
+                                    (destinationPrices[stopName] ?: priceInt) <= 0
+                                }
+                                if (invalidStop != null) {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar("Please enter a valid price per seat for $invalidStop")
                                     }
                                     return@JukoButton
                                 }
@@ -503,6 +532,7 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                     return@JukoButton
                                 }
 
+                                isSaving = true
                                 coroutineScope.launch {
                                     try {
                                         val updated = rideRepository.updatePublishedRide(
@@ -518,12 +548,17 @@ data class EditPublishedRideScreen(val rideId: String) : Screen {
                                             destinationPrices = destinationPrices
                                         )
                                         if (updated) navigator.pop() else snackbarHostState.showSnackbar("We couldn't update your ride. Please check the route and try again.")
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
                                     } catch (e: Exception) {
                                         snackbarHostState.showSnackbar(e.toUserFriendlyMessage("We couldn't update your ride. Please try again."))
+                                    } finally {
+                                        isSaving = false
                                     }
                                 }
                             },
-                            enabled = routeDurationMinutes != null,
+                            isLoading = isSaving,
+                            enabled = routeDurationMinutes != null && !isSaving,
                             modifier = Modifier.weight(1.5f).height(50.dp),
                             shape = RoundedCornerShape(12.dp)
                         )

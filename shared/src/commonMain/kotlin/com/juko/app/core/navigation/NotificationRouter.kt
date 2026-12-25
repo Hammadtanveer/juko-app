@@ -51,6 +51,9 @@ object NotificationRouter {
     private val _refreshTick = MutableStateFlow(0L)
     val refreshTick: StateFlow<Long> = _refreshTick.asStateFlow()
 
+    private val _bookingRefreshTick = MutableStateFlow(0L)
+    val bookingRefreshTick: StateFlow<Long> = _bookingRefreshTick.asStateFlow()
+
     fun setRoutingPaused(paused: Boolean) {
         _isRoutingPaused.value = paused
     }
@@ -62,6 +65,37 @@ object NotificationRouter {
         return next
     }
 
+    /** Signals passenger booking lists to re-fetch after a booking-impacting push (e.g. RIDE_CANCELLED). */
+    fun requestBookingRefresh(): Long {
+        val next = _bookingRefreshTick.value + 1L
+        _bookingRefreshTick.value = next
+        return next
+    }
+
+    fun onPushReceived(data: Map<String, String>) {
+        if (shouldRefreshBookings(data)) {
+            requestBookingRefresh()
+            requestScreenRefresh()
+        }
+    }
+
+    /** Resolves notification display title/body with ride-cancellation fallbacks when FCM data omits text. */
+    fun resolveDisplayContent(
+        data: Map<String, String>,
+        explicitTitle: String? = null,
+        explicitBody: String? = null
+    ): Pair<String, String> {
+        val type = firstNonBlank(data, "type", "notification_type", "notificationType")?.lowercase()
+        val isRideCancelled = type in PASSENGER_RIDE_CANCELLED_TYPES
+        val title = explicitTitle?.trim()?.takeIf { it.isNotBlank() }
+            ?: firstNonBlank(data, "juko_notif_title", "title")
+            ?: if (isRideCancelled) "Ride Cancelled" else "Juko"
+        val body = explicitBody?.trim()?.takeIf { it.isNotBlank() }
+            ?: firstNonBlank(data, "juko_notif_body", "body", "message")
+            ?: if (isRideCancelled) "Your booked ride has been cancelled by the driver." else ""
+        return title to body
+    }
+
     fun normalizeRideId(raw: String): String =
         raw.trim().removePrefix("hist_ride_").removePrefix("ride_")
 
@@ -69,6 +103,7 @@ object NotificationRouter {
         raw.trim().removePrefix("booking_").removePrefix("bk_")
 
     fun handlePayload(data: Map<String, String>) {
+        onPushReceived(data)
         val resolved = resolveRoute(data) ?: return
         _pendingRoute.value = resolved
     }
@@ -281,6 +316,20 @@ object NotificationRouter {
             }
         }
 
+        if (type in PASSENGER_RIDE_CANCELLED_TYPES && !explicitDriverRole) {
+            return if (!normalizedBookingId.isNullOrBlank() || !effectiveRideIdStr.isNullOrBlank()) {
+                NotificationRoute.Booking(
+                    bookingId = normalizedBookingId.orEmpty(),
+                    rideId = effectiveRideIdStr.orEmpty(),
+                    title = notifTitle,
+                    body = notifBody,
+                    isAmbiguousRole = false
+                )
+            } else {
+                NotificationRoute.Notifications
+            }
+        }
+
         if (type != null && "ride" in type) {
             return when {
                 !normalizedBookingId.isNullOrBlank() && !explicitDriverRole -> NotificationRoute.Booking(
@@ -337,8 +386,17 @@ object NotificationRouter {
         return null
     }
 
+    private fun shouldRefreshBookings(data: Map<String, String>): Boolean {
+        val type = firstNonBlank(data, "type", "notification_type", "notificationType")?.lowercase() ?: return false
+        return type in PASSENGER_RIDE_CANCELLED_TYPES ||
+            type in PASSENGER_BOOKING_TYPES ||
+            "booking" in type ||
+            "cancel" in type
+    }
+
     private val CHAT_TYPES = setOf("chat", "chat_message", "new_message", "message")
     private val DRIVER_RIDE_TYPES = setOf("booking_request", "new_booking_request", "booking_requested", "new_booking", "passenger_cancelled", "passenger_canceled")
     private val PASSENGER_BOOKING_TYPES = setOf("booking_accepted", "booking_confirmed", "booking_rejected", "booking_declined", "booking_approved", "ride_booked")
+    private val PASSENGER_RIDE_CANCELLED_TYPES = setOf("ride_cancelled", "ride_canceled")
     private val SUPPORTED_WEB_HOSTS = setOf("juko.app", "www.juko.app", "juko.co.in", "www.juko.co.in")
 }

@@ -231,7 +231,7 @@ class MyRidesScreen(val initialTab: Int = 0) : Screen {
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -564,6 +564,12 @@ private fun PassengerBookingCard(
 ) {
     val spacing = LocalSpacing.current
     val primaryBlue = JukoPrimary
+    val statusText = booking.status.ifBlank { "Unknown" }
+    val isConfirmed = statusText.equals("Confirmed", ignoreCase = true) || statusText.equals("Accepted", ignoreCase = true)
+    val isPending = statusText.equals("Pending", ignoreCase = true) || statusText.equals("Requested", ignoreCase = true)
+    val isNegative = statusText.equals("Cancelled", ignoreCase = true) ||
+        statusText.equals("Rejected", ignoreCase = true) ||
+        statusText.equals("Declined", ignoreCase = true)
 
     Surface(
         modifier = Modifier
@@ -617,19 +623,17 @@ private fun PassengerBookingCard(
                     )
                 }
 
-                val statusText = booking.status.ifBlank { "Confirmed" }
-                val isConfirmed = statusText.equals("Confirmed", ignoreCase = true) || statusText.equals("Accepted", ignoreCase = true)
-                val isPending = statusText.equals("Pending", ignoreCase = true) || statusText.equals("Requested", ignoreCase = true)
-
                 val statusBg = when {
                     isConfirmed -> JukoSuccessContainer
                     isPending -> JukoWarningContainer
-                    else -> JukoErrorContainer
+                    isNegative -> JukoErrorContainer
+                    else -> JukoSurfaceContainerHigh
                 }
                 val statusFg = when {
                     isConfirmed -> JukoSuccess
                     isPending -> JukoWarning
-                    else -> JukoError
+                    isNegative -> JukoError
+                    else -> JukoOnSurfaceVariant
                 }
 
                 Surface(
@@ -710,13 +714,15 @@ private fun PassengerBookingCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(spacing.sm)
             ) {
-                OutlinedButton(
-                    onClick = onCancel,
-                    modifier = Modifier.weight(1f).height(40.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Cancel Booking", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                if (isConfirmed || isPending) {
+                    OutlinedButton(
+                        onClick = onCancel,
+                        modifier = Modifier.weight(1f).height(40.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Cancel Booking", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    }
                 }
                 Button(
                     onClick = onChat,

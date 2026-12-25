@@ -228,9 +228,9 @@ class BookingRepositoryImpl(
 
         return try {
 
-            JukoLogger.d("BookingAPI", "--> GET ${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve")
+            JukoLogger.d("BookingAPI", "--> GET ${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve/")
 
-            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve") {
+            val response = httpClient.get("${appConfig.baseUrl}/v1/rides/bookings/$numericId/retrieve/") {
 
                 header("Product", "ride_sharing")
 
@@ -322,7 +322,7 @@ class BookingRepositoryImpl(
 
                     totalFare = p.totalFare,
 
-                    status = "Confirmed"
+                    status = p.status.ifBlank { "Unknown" }
 
                 )
 
@@ -384,6 +384,8 @@ class BookingRepositoryImpl(
 
                 val publishedRide = RideStateManager.publishedRides.value.find { it.id == rideId }
 
+                val acceptedIds = mutableSetOf<String>()
+
                 if (publishedRide?.autoAcceptBooking == true) {
 
                     val pending = passengerEntries.filter { it.bookingStatus == 1 }
@@ -392,7 +394,15 @@ class BookingRepositoryImpl(
 
                         try {
 
-                            acceptRequest(p.id)
+                            if (acceptRequest(p.id)) {
+
+                                acceptedIds.addAll(p.id.split(",").map { it.trim() }.filter { it.isNotBlank() })
+
+                            }
+
+                        } catch (e: CancellationException) {
+
+                            throw e
 
                         } catch (e: Exception) {
 
@@ -406,7 +416,19 @@ class BookingRepositoryImpl(
 
 
 
-                domainBookings
+                if (acceptedIds.isEmpty()) {
+
+                    domainBookings
+
+                } else {
+
+                    domainBookings.map { booking ->
+
+                        if (booking.id in acceptedIds) booking.copy(status = "Confirmed") else booking
+
+                    }
+
+                }
 
             } else {
 
@@ -472,7 +494,9 @@ class BookingRepositoryImpl(
 
         isFrontSeatAvailable: Boolean,
 
-        isWholeCar: Boolean
+        isWholeCar: Boolean,
+
+        rideStopId: Int?
 
     ): Result<CustomerBookingModel> {
 
@@ -631,6 +655,16 @@ class BookingRepositoryImpl(
             else -> listOf(BookingSeatItemDto(seatType = seatType, count = seats))
         }
 
+        val resolvedRideStopId = if (safeBookingType == 2 || isWholeCar || pickupStopIndex <= 0) {
+            null
+        } else {
+            rideStopId?.takeIf { it > 0 }
+                ?: publishedRide?.routeLocations?.getOrNull(pickupStopIndex)
+                    ?.takeIf { !it.isSource && !it.isDestination }
+                    ?.backendStopId
+                    ?.takeIf { it > 0 }
+        }
+
         val inputDto = CreateBookingInputDto(
 
             ride = numericRideId,
@@ -649,7 +683,9 @@ class BookingRepositoryImpl(
 
             destinationLatitude = formatCoordinate(safeDestLat),
 
-            destinationLongitude = formatCoordinate(safeDestLng)
+            destinationLongitude = formatCoordinate(safeDestLng),
+
+            rideStop = resolvedRideStopId
 
         )
 

@@ -61,7 +61,7 @@ class TermsAndConditionsScreen : Screen {
                 }
             },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -113,6 +113,11 @@ class TermsAndConditionsScreen : Screen {
                 SectionBlock(
                     title = "6. Code of Conduct & Safety",
                     content = "Users must treat fellow community members with dignity, respect, and safety. Smoking, illegal substances, and hazardous items are strictly banned across all vehicles on the Juko platform."
+                )
+
+                SectionBlock(
+                    title = "7. User-Generated Content & Zero Tolerance Policy",
+                    content = "Juko has zero tolerance for objectionable content, harassment, hate speech, threats, fraud, spam, explicit material, or abusive behavior in chat messages, ratings, reviews, ride posts, or user profiles. You may report abusive users or content at support@juko.co.in. Our moderation team reviews reports within 24 hours and may remove offending content and permanently suspend or ban accounts that violate these terms."
                 )
 
                 Spacer(modifier = Modifier.height(spacing.xl))

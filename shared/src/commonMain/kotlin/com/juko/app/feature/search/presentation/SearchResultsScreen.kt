@@ -274,7 +274,7 @@ data class SearchResultsScreen(
                 }
             },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             val shimmer = searchResultsShimmerBrush()
             LazyColumn(
@@ -353,7 +353,18 @@ data class SearchResultsScreen(
                         SearchResultCard(
                             ride = ride,
                             onClick = {
-                                navigator.push(RideDetailsScreen(ride = ride))
+                                val normalizedOrigin = currentOrigin.trim()
+                                val matchedStopIndex = RideDetailsScreen.resolvePickupStopIndex(
+                                    locations = ride.routeLocations,
+                                    query = normalizedOrigin,
+                                    fallbackIndex = ride.initialSelectedStopIndex
+                                )
+                                navigator.push(
+                                    RideDetailsScreen(
+                                        ride = ride.copy(initialSelectedStopIndex = matchedStopIndex),
+                                        preferredPickupQuery = normalizedOrigin
+                                    )
+                                )
                             },
                             onDriverClick = {
                                 navigator.push(

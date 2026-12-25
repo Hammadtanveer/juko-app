@@ -18,7 +18,8 @@ data class RouteLocation(
     val priceFromPrevious: Int = 0,
     val pricePerSeat: Int? = null,
     val latitude: Double? = null,
-    val longitude: Double? = null
+    val longitude: Double? = null,
+    val backendStopId: Int? = null
 )
 
 /**

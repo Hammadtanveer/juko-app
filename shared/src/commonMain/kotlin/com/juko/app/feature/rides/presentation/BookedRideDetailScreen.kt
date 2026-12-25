@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cafe.adriel.voyager.core.screen.Screen
@@ -68,12 +69,13 @@ data class BookedRideDetailScreen(
         val normalizedBookingId = bookingId.trim().removePrefix("booking_").removePrefix("bk_")
         val booking = bookingsList.find { it.id == bookingId || it.id == normalizedBookingId }
         var isLoading by remember(bookingId) { mutableStateOf(booking == null) }
-        val statusUpper = booking?.status?.uppercase().orEmpty()
+        val statusUpper = booking?.status?.trim()?.uppercase().orEmpty()
+        val isConfirmedStatus = statusUpper.contains("CONFIRM") || statusUpper.contains("ACCEPT")
         val isNegativeStatus = statusUpper.contains("CANCEL") ||
             statusUpper.contains("DECLIN") ||
             statusUpper.contains("REJECT")
-        val isPendingStatus = statusUpper.contains("PENDING")
-        val isInactiveStatus = isNegativeStatus || statusUpper.contains("COMPLET")
+        val isPendingStatus = statusUpper.contains("PENDING") || statusUpper.contains("REQUEST")
+        val isCompletedStatus = statusUpper.contains("COMPLET")
 
         val refreshTick by com.juko.app.core.navigation.NotificationRouter.refreshTick.collectAsState()
         LaunchedEffect(bookingId, refreshTick) {
@@ -128,18 +130,20 @@ data class BookedRideDetailScreen(
                                 color = when {
                                     isNegativeStatus -> JukoErrorContainer
                                     isPendingStatus -> JukoWarningContainer
-                                    else -> JukoSuccessContainer
+                                    isConfirmedStatus || isCompletedStatus -> JukoSuccessContainer
+                                    else -> JukoSurfaceContainerHigh
                                 },
                                 shape = RoundedCornerShape(percent = 50)
                             ) {
                                 Text(
-                                    text = statusUpper.ifBlank { "CONFIRMED" },
+                                    text = statusUpper.ifBlank { "UNKNOWN" },
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when {
                                         isNegativeStatus -> JukoError
                                         isPendingStatus -> JukoWarning
-                                        else -> JukoSuccess
+                                        isConfirmedStatus || isCompletedStatus -> JukoSuccess
+                                        else -> JukoOnSurfaceVariant
                                     },
                                     fontWeight = FontWeight.Bold
                                 )
@@ -157,21 +161,27 @@ data class BookedRideDetailScreen(
                     ) {
                         Row(
                             modifier = Modifier
-                                .padding(spacing.md)
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.edgeMargin, vertical = spacing.sm)
                                 .navigationBarsPadding(),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.md)
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (!isInactiveStatus) {
+                            if (isConfirmedStatus || isPendingStatus) {
                                 OutlinedButton(
                                     onClick = { showCancelDialog = true },
-                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.error)
                                 ) {
                                     Text(
                                         text = "Cancel Booking",
                                         color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -191,8 +201,9 @@ data class BookedRideDetailScreen(
                                         )
                                     )
                                 },
-                                modifier = Modifier.weight(1.2f).height(48.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = primaryBlue, contentColor = JukoOnPrimary)
                             ) {
                                 Icon(
@@ -202,7 +213,14 @@ data class BookedRideDetailScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Chat Driver", fontWeight = FontWeight.Bold, color = JukoOnPrimary)
+                                Text(
+                                    text = "Chat Driver",
+                                    fontWeight = FontWeight.Bold,
+                                    color = JukoOnPrimary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -258,7 +276,15 @@ data class BookedRideDetailScreen(
                         listOf(
                             RouteLocation(id = "start", name = booking.origin.ifBlank { booking.boardingStop }, order = 0, isSource = true, estimatedTime = booking.departureTime),
                             RouteLocation(id = "pickup", name = booking.boardingStop, order = 1, estimatedTime = booking.departureTime),
-                            RouteLocation(id = "end", name = booking.destination, order = 2, isDestination = true, estimatedTime = "Arrival")
+                            RouteLocation(
+                                id = "end",
+                                name = booking.destination,
+                                order = 2,
+                                isDestination = true,
+                                estimatedTime = booking.arrivalTime.ifBlank {
+                                    relatedRide?.routeLocations?.lastOrNull()?.estimatedTime.orEmpty()
+                                }
+                            )
                         ).distinctBy { it.name }
                     }
                 }
@@ -271,10 +297,58 @@ data class BookedRideDetailScreen(
                         .padding(spacing.md),
                     verticalArrangement = Arrangement.spacedBy(spacing.md)
                 ) {
-                    // 1. Confirmed Status Banner
+                    // 1. Status Banner
+                    val bannerBg = when {
+                        isNegativeStatus -> JukoErrorContainer
+                        isPendingStatus -> JukoWarningContainer
+                        isConfirmedStatus || isCompletedStatus -> JukoSuccessContainer
+                        else -> JukoSurfaceContainerHigh
+                    }
+                    val bannerAccent = when {
+                        isNegativeStatus -> JukoError
+                        isPendingStatus -> JukoWarning
+                        isConfirmedStatus || isCompletedStatus -> JukoSuccess
+                        else -> JukoOnSurfaceVariant
+                    }
+                    val bannerOnAccent = when {
+                        isNegativeStatus -> JukoOnError
+                        isPendingStatus -> JukoOnPrimary
+                        isConfirmedStatus || isCompletedStatus -> JukoOnSuccess
+                        else -> JukoSurface
+                    }
+                    val bannerIcon = when {
+                        isNegativeStatus -> Icons.Outlined.Close
+                        isPendingStatus -> Icons.Outlined.Schedule
+                        isConfirmedStatus || isCompletedStatus -> Icons.Outlined.Check
+                        else -> Icons.Outlined.Info
+                    }
+                    val hasNegativeNotificationCopy = notificationTitle.contains("cancel", ignoreCase = true) ||
+                        notificationTitle.contains("declin", ignoreCase = true) ||
+                        notificationTitle.contains("reject", ignoreCase = true) ||
+                        notificationBody.contains("cancel", ignoreCase = true) ||
+                        notificationBody.contains("declin", ignoreCase = true) ||
+                        notificationBody.contains("reject", ignoreCase = true)
+                    val bannerTitle = when {
+                        isNegativeStatus -> notificationTitle.takeIf { it.isNotBlank() && hasNegativeNotificationCopy } ?: (
+                            if (statusUpper.contains("REJECT") || statusUpper.contains("DECLIN")) "Booking Declined" else "Booking Cancelled"
+                        )
+                        isPendingStatus -> "Booking Request Pending"
+                        isCompletedStatus -> "Ride Completed"
+                        isConfirmedStatus -> "Your Booking is Confirmed!"
+                        else -> "Booking Status Unavailable"
+                    }
+                    val bannerSubtitle = when {
+                        isNegativeStatus -> notificationBody.takeIf { it.isNotBlank() && hasNegativeNotificationCopy }
+                            ?: "This booking has been ${booking.status.lowercase()}."
+                        isPendingStatus -> "Waiting for the driver to confirm your seat."
+                        isCompletedStatus -> "Thank you for travelling with Juko."
+                        isConfirmedStatus -> "Be at the boarding station 10 mins before departure."
+                        else -> "Please refresh to check the latest booking status."
+                    }
+
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = JukoSuccessContainer,
+                        color = bannerBg,
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
@@ -286,22 +360,22 @@ data class BookedRideDetailScreen(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(JukoSuccess),
+                                    .background(bannerAccent),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Outlined.Check, contentDescription = null, tint = JukoOnSuccess, modifier = Modifier.size(18.dp))
+                                Icon(bannerIcon, contentDescription = null, tint = bannerOnAccent, modifier = Modifier.size(18.dp))
                             }
                             Column {
                                 Text(
-                                    text = "Your Booking is Confirmed!",
+                                    text = bannerTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = JukoSuccess
+                                    color = bannerAccent
                                 )
                                 Text(
-                                    text = "Be at the boarding station 10 mins before departure.",
+                                    text = bannerSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = JukoSuccess.copy(alpha = 0.85f)
+                                    color = bannerAccent.copy(alpha = 0.85f)
                                 )
                             }
                         }
@@ -553,20 +627,27 @@ data class BookedRideDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = spacing.sm),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.sm)
                                 ) {
-                                    JukoAvatar(imageUrl = booking.driverAvatar, size = 50.dp)
-                                    Column {
+                                    JukoAvatar(imageUrl = booking.driverAvatar, size = if (spacing.isCompact) 44.dp else 50.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = booking.driverName,
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = booking.vehicleName,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = JukoOnSurfaceVariant
+                                            color = JukoOnSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -579,9 +660,11 @@ data class BookedRideDetailScreen(
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
-                                                text = "Verified Member",
+                                                text = "Verified Driver",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = JukoOnSurfaceVariant
+                                                color = JukoOnSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -600,9 +683,17 @@ data class BookedRideDetailScreen(
                                             )
                                         )
                                     },
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.heightIn(min = 36.dp)
                                 ) {
-                                    Text("View Profile", style = MaterialTheme.typography.labelSmall)
+                                    Text(
+                                        text = "View Profile",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }

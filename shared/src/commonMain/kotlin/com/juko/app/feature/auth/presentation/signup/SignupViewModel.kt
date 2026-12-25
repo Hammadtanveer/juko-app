@@ -34,23 +34,22 @@ class SignupViewModel(
             is SignupEvent.ProfilePhotoError -> {
                 _state.update {
                     it.copy(
-                        profilePhotoError = event.message,
-                        generalError = event.message
+                        profilePhotoError = event.message
                     )
                 }
                 screenModelScope.launch {
                     _effect.send(SignupSideEffect.ShowError(event.message))
                 }
             }
-            is SignupEvent.NameChanged -> _state.update { it.copy(fullName = event.value, nameError = null) }
-            is SignupEvent.EmailChanged -> _state.update { it.copy(email = event.value, emailError = null) }
+            is SignupEvent.NameChanged -> _state.update { it.copy(fullName = event.value, nameError = null, generalError = null) }
+            is SignupEvent.EmailChanged -> _state.update { it.copy(email = event.value, emailError = null, generalError = null) }
             is SignupEvent.PhoneChanged -> {
                 val digits = event.value.filter { char -> char.isDigit() }.take(10)
                 val error = if (digits.length in 1..9) "Phone number must be 10 digits" else null
-                _state.update { it.copy(phone = digits, phoneError = error) }
+                _state.update { it.copy(phone = digits, phoneError = error, generalError = null) }
             }
-            is SignupEvent.PasswordChanged -> _state.update { it.copy(password = event.value.take(16), passwordError = null) }
-            is SignupEvent.ConfirmPasswordChanged -> _state.update { it.copy(confirmPassword = event.value.take(16), confirmPasswordError = null) }
+            is SignupEvent.PasswordChanged -> _state.update { it.copy(password = event.value.take(16), passwordError = null, generalError = null) }
+            is SignupEvent.ConfirmPasswordChanged -> _state.update { it.copy(confirmPassword = event.value.take(16), confirmPasswordError = null, generalError = null) }
             is SignupEvent.Submit -> performSignup()
             is SignupEvent.LoginClicked -> {
                 screenModelScope.launch { _effect.send(SignupSideEffect.NavigateToLogin) }

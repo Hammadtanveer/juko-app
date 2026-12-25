@@ -26,6 +26,7 @@ data class BookingSeatItemDto(
 /**
  * Request payload for POST /v1/rides/bookings/create/
  */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 data class CreateBookingInputDto(
     @SerialName("ride") val ride: Int,
@@ -36,7 +37,9 @@ data class CreateBookingInputDto(
     @SerialName("pickup_latitude") val pickupLatitude: String,
     @SerialName("pickup_longitude") val pickupLongitude: String,
     @SerialName("destination_latitude") val destinationLatitude: String,
-    @SerialName("destination_longitude") val destinationLongitude: String
+    @SerialName("destination_longitude") val destinationLongitude: String,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    @SerialName("ride_stop") val rideStop: Int? = null
 )
 
 /**
@@ -76,10 +79,12 @@ data class BookingDetailOutputDto(
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("total_amount") val totalAmount: String? = null,
     @SerialName("booking_status") val bookingStatus: Int? = 1,
-    @SerialName("reason") val reason: String? = null,
+    @SerialName("reason") val reason: JsonElement? = null,
     @SerialName("payment_mode") val paymentMode: Int? = 1,
     @SerialName("ride") val ride: Int? = null,
-    @SerialName("customer") val customer: Int? = null
+    @SerialName("customer") val customer: Int? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("ride_stop") val rideStop: Int? = null
 )
 
 /**
@@ -156,9 +161,11 @@ data class RetrieveBookingDetailOutputDto(
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("total_amount") val totalAmount: String? = null,
     @SerialName("booking_status") val bookingStatus: Int? = 1,
-    @SerialName("reason") val reason: String? = null,
+    @SerialName("reason") val reason: JsonElement? = null,
     @SerialName("payment_mode") val paymentMode: Int? = 1,
-    @SerialName("customer") val customer: JsonElement? = null
+    @SerialName("customer") val customer: JsonElement? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("ride_stop") val rideStop: Int? = null
 )
 
 /**
@@ -208,9 +215,11 @@ data class DriverRideBookingItemDto(
     @Serializable(with = LenientStringSerializer::class)
     @SerialName("total_amount") val totalAmount: String? = null,
     @SerialName("booking_status") val bookingStatus: Int? = 1,
-    @SerialName("reason") val reason: String? = null,
+    @SerialName("reason") val reason: JsonElement? = null,
     @SerialName("payment_mode") val paymentMode: Int? = 1,
-    @SerialName("ride") val ride: Int? = null
+    @SerialName("ride") val ride: Int? = null,
+    @Serializable(with = LenientIntOrNullSerializer::class)
+    @SerialName("ride_stop") val rideStop: Int? = null
 )
 
 @Serializable
@@ -227,7 +236,7 @@ fun Int?.toBookingStatusString(): String = when (this) {
     2 -> "Confirmed"
     3 -> "Rejected"
     4 -> "Cancelled"
-    else -> "Confirmed"
+    else -> "Unknown"
 }
 
 fun BookingDetailOutputDto.toDomain(
@@ -243,7 +252,7 @@ fun BookingDetailOutputDto.toDomain(
     val fareInt = totalAmount?.toDoubleOrNull()?.toInt()
         ?: totalAmount?.toIntOrNull()
         ?: 0
-    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else "1234"
+    val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else ""
     return CustomerBookingModel(
         id = id.toString(),
         rideId = (ride ?: 0).toString(),
@@ -272,6 +281,7 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         ?: 0
     val pin = if (uuid.isNotBlank()) uuid.takeLast(4).uppercase() else (existingBooking?.boardingPin?.ifBlank { null } ?: "")
     val departureDisplay = formatIsoDisplayTime(ride?.startTime)
+    val arrivalDisplay = formatIsoDisplayTime(ride?.endTime)
     val departureDateDisplay = formatIsoDisplayDate(ride?.startTime)
     val vehicleDisplayName = listOfNotNull(ride?.vehicle?.name, ride?.vehicle?.model, ride?.vehicle?.plateNumber)
         .filter { it.isNotBlank() }
@@ -318,6 +328,12 @@ fun RetrieveBookingDetailOutputDto.toDomain(
             ?: 0
     }
 
+    val effectiveStatus = if (ride?.status == 5 && bookingStatus != 3) {
+        "Cancelled"
+    } else {
+        bookingStatus.toBookingStatusString()
+    }
+
     return CustomerBookingModel(
         id = id.toString(),
         rideId = (ride?.id ?: existingBooking?.rideId?.toIntOrNull() ?: 0).toString(),
@@ -326,13 +342,14 @@ fun RetrieveBookingDetailOutputDto.toDomain(
         destination = destination.ifBlank { ride?.destination ?: existingBooking?.destination ?: "Destination" },
         departureDate = departureDateDisplay.ifBlank { existingBooking?.departureDate ?: "Today" },
         departureTime = departureDisplay.ifBlank { existingBooking?.departureTime ?: "08:00 AM" },
+        arrivalTime = arrivalDisplay.ifBlank { existingBooking?.arrivalTime ?: "" },
         driverName = resolvedDriverName,
         driverAvatar = resolvedDriverAvatar,
         vehicleName = vehicleDisplayName,
         seatsBooked = seatsBooked,
         totalFare = fareInt,
         boardingPin = pin,
-        status = bookingStatus.toBookingStatusString(),
+        status = effectiveStatus,
         driverId = resolvedDriverId
     )
 }

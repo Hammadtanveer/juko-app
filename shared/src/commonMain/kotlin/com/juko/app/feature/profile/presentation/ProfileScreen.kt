@@ -433,7 +433,7 @@ data class ProfileScreen(
             },
             snackbarHost = { SnackbarHost(snackbarHostState) },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             LazyColumn(
                 modifier = Modifier
@@ -1116,7 +1116,7 @@ data class ProfileScreen(
                                         }
                                     }.onFailure { error ->
                                         val msg = error.toUserFriendlyMessage("We couldn't save your driving licence details. Please check your photos and try again.")
-                                        snackbarHostState.showSnackbar("Your profile was updated, but some details couldn't be saved.")
+                                        snackbarHostState.showSnackbar(msg)
                                     }
                                 } else {
                                     isSavingProfile = false

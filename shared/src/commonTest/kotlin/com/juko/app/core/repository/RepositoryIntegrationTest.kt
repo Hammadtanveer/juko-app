@@ -741,7 +741,7 @@ class RepositoryIntegrationTest {
     fun bookingRepositoryRetrievesBookingByIdFromRemote() = runTest {
         var remoteRetrieveCalled = false
         val mockClient = createMockHttpClient { request ->
-            if (request.url.encodedPath == "/v1/rides/bookings/501/retrieve") {
+            if (request.url.encodedPath == "/v1/rides/bookings/501/retrieve/") {
                 remoteRetrieveCalled = true
                 assertEquals("ride_sharing", request.headers["Product"])
                 respond(
@@ -2306,5 +2306,413 @@ class RepositoryIntegrationTest {
         assertTrue(capturedUpdateBody!!.contains("\"auto_accept_booking\":true"))
         assertTrue(capturedUpdateBody!!.contains("\"has_roof_rack\":true"))
         assertTrue(capturedUpdateBody!!.contains("\"seat_type\":2"))
+    }
+
+    @Test
+    fun publishAndUpdateRideSendStopPricesAsDecimalStrings() = runTest {
+        var createBody: String? = null
+        var updateBody: String? = null
+        val mockClient = HttpClient(MockEngine) {
+            install(ContentNegotiation) { json(json) }
+            engine {
+                addHandler { request ->
+                    when (request.url.encodedPath) {
+                        "/v1/rides/create/" -> {
+                            createBody = (request.body as? io.ktor.http.content.OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString()
+                                ?: (request.body as? TextContent)?.text
+                            respond(
+                                content = """
+                                    {
+                                      "data": {
+                                        "id": 909,
+                                        "source": "Seohara",
+                                        "destination": "Delhi",
+                                        "pickup_latitude": "29.205900",
+                                        "pickup_longitude": "78.463100",
+                                        "destination_latitude": "28.613900",
+                                        "destination_longitude": "77.209000",
+                                        "start_time": "2026-10-18T08:00:00Z",
+                                        "end_time": "2026-10-18T12:00:00Z",
+                                        "price_per_seat": "450.00",
+                                        "available_seats": 3,
+                                        "stops": [
+                                          { "id": 1, "location": "Noorpur", "latitude": "29.150000", "longitude": "78.410000", "sequence": 0, "price_per_seat": "350.00" }
+                                        ]
+                                      },
+                                      "errors": null
+                                    }
+                                """.trimIndent(),
+                                status = HttpStatusCode.Created,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                            )
+                        }
+                        "/v1/rides/909/update/" -> {
+                            updateBody = (request.body as? io.ktor.http.content.OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString()
+                                ?: (request.body as? TextContent)?.text
+                            respond(
+                                content = """
+                                    {
+                                      "data": {
+                                        "id": 909,
+                                        "source": "Seohara",
+                                        "destination": "Delhi",
+                                        "start_time": "2026-10-18T08:00:00Z",
+                                        "end_time": "2026-10-18T12:00:00Z",
+                                        "price_per_seat": "450.00",
+                                        "available_seats": 3,
+                                        "stops": [
+                                          { "id": 1, "location": "Noorpur", "sequence": 0, "price_per_seat": "320.00" }
+                                        ]
+                                      },
+                                      "errors": null
+                                    }
+                                """.trimIndent(),
+                                status = HttpStatusCode.OK,
+                                headers = headersOf(HttpHeaders.ContentType, "application/json")
+                            )
+                        }
+                        else -> respond(
+                            content = """{"error": "Not Found"}""",
+                            status = HttpStatusCode.NotFound,
+                            headers = headersOf(HttpHeaders.ContentType, "application/json")
+                        )
+                    }
+                }
+            }
+        }
+
+        val repo = RideRepositoryImpl(mockClient, AppConfig)
+        val published = repo.publishRide(
+            origin = "Seohara",
+            destination = "Delhi",
+            stops = listOf("Noorpur"),
+            departureDate = "2026-10-18",
+            departureTime = "08:00 AM",
+            arrivalDate = "2026-10-18",
+            arrivalTime = "12:00 PM",
+            totalSeats = 3,
+            pricePerSeat = 450,
+            destinationPrices = mapOf("Seohara" to 450, "Noorpur" to 350),
+            originLocation = PlaceLocation("Seohara", latitude = 29.2059, longitude = 78.4631),
+            destinationLocation = PlaceLocation("Delhi", latitude = 28.6139, longitude = 77.2090),
+            pickupLocations = listOf(PlaceLocation("Noorpur", latitude = 29.1500, longitude = 78.4100))
+        )
+        assertNotNull(createBody)
+        assertTrue(createBody!!.contains("\"price_per_seat\":\"350.00\""), "Expected decimal stop price in createBody: $createBody")
+        assertEquals(350, published.destinationPrices["Noorpur"])
+
+        val updated = repo.updatePublishedRide(
+            rideId = "909",
+            intermediateStops = listOf("Noorpur"),
+            destinationPrices = mapOf("Seohara" to 450, "Noorpur" to 320),
+            routeDurationMinutes = 240
+        )
+        assertTrue(updated)
+        assertNotNull(updateBody)
+        assertTrue(updateBody!!.contains("\"price_per_seat\":\"320.00\""), "Expected decimal stop price in updateBody: $updateBody")
+    }
+
+    @Test
+    fun `bookRide sends ride_stop for shared seat stop and omits for origin or whole car`() = runTest {
+        val capturedBodies = mutableListOf<String>()
+        val mockClient = HttpClient(MockEngine { request ->
+            if (request.url.encodedPath == "/v1/rides/bookings/create/") {
+                capturedBodies.add((request.body as TextContent).text)
+                respond(
+                    content = """{"data":{"id":901,"ride":105,"booking_type":1,"seats_booked":1,"booking_status":1,"source":"Chandpur","destination":"Delhi","total_amount":"320.00","ride_stop":43},"errors":null}""",
+                    status = HttpStatusCode.Created,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond("{}", HttpStatusCode.NotFound)
+            }
+        }) {
+            install(ContentNegotiation) { json(createJson()) }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+
+        val stopResult = bookingRepo.bookRide(
+            rideId = "105",
+            pickupStopIndex = 2,
+            seats = 1,
+            source = "Chandpur",
+            destination = "Delhi",
+            pickupLatitude = 29.1369,
+            pickupLongitude = 78.2683,
+            destinationLatitude = 28.6139,
+            destinationLongitude = 77.2090,
+            bookingType = 1,
+            isWholeCar = false,
+            rideStopId = 43
+        )
+        assertTrue(stopResult.isSuccess)
+        assertTrue(capturedBodies[0].contains("\"ride_stop\":43"), "Expected ride_stop=43 in: ${capturedBodies[0]}")
+
+        val wholeCarResult = bookingRepo.bookRide(
+            rideId = "105",
+            pickupStopIndex = 2,
+            seats = 3,
+            source = "Chandpur",
+            destination = "Delhi",
+            pickupLatitude = 29.1369,
+            pickupLongitude = 78.2683,
+            destinationLatitude = 28.6139,
+            destinationLongitude = 77.2090,
+            bookingType = 2,
+            isWholeCar = true,
+            rideStopId = 43
+        )
+        assertTrue(wholeCarResult.isSuccess)
+        assertFalse(capturedBodies[1].contains("ride_stop"), "Whole car must omit ride_stop in: ${capturedBodies[1]}")
+
+        val originResult = bookingRepo.bookRide(
+            rideId = "105",
+            pickupStopIndex = 0,
+            seats = 1,
+            source = "Seohara",
+            destination = "Delhi",
+            pickupLatitude = 29.2059,
+            pickupLongitude = 78.4631,
+            destinationLatitude = 28.6139,
+            destinationLongitude = 77.2090,
+            bookingType = 1,
+            isWholeCar = false,
+            rideStopId = 43
+        )
+        assertTrue(originResult.isSuccess)
+        assertFalse(capturedBodies[2].contains("ride_stop"), "Origin pickup must omit ride_stop in: ${capturedBodies[2]}")
+    }
+
+    @Test
+    fun getBookingByIdUsesTrailingSlashOnRetrieveEndpoint() = runTest {
+        var requestedPath = ""
+        val mockClient = createMockHttpClient { request ->
+            requestedPath = request.url.encodedPath
+            respond(
+                content = """
+                    {
+                      "data": {
+                        "id": 42,
+                        "uuid": "abc12345",
+                        "seats_booked": 1,
+                        "source": "Seohara",
+                        "destination": "Delhi",
+                        "total_amount": "450.00",
+                        "booking_status": 2
+                      },
+                      "errors": null
+                    }
+                """.trimIndent(),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json")
+            )
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val booking = bookingRepo.getBookingById("42")
+        assertNotNull(booking)
+        assertEquals("/v1/rides/bookings/42/retrieve/", requestedPath)
+        assertEquals("Confirmed", booking.status)
+    }
+
+    @Test
+    fun getDriverRideBookingsAutoAcceptUpdatesReturnedBookingStatusOnlyOnSuccess() = runTest {
+        RideStateManager.reset()
+        val rideId = "777"
+        RideStateManager.addOrUpdatePublishedRide(
+            PublishedRideModel(
+                id = rideId,
+                origin = "Seohara",
+                destination = "Delhi",
+                dateTime = "2026-10-10 • 08:00 AM",
+                departureDate = "Today",
+                departureTime = "08:00 AM",
+                vehicleName = "Swift",
+                totalSeats = 4,
+                filledSeats = 0,
+                pricePerSeat = 450,
+                autoAcceptBooking = true
+            )
+        )
+
+        val mockClient = createMockHttpClient { request ->
+            when {
+                request.url.encodedPath == "/v1/rides/777/driver/bookings/" -> respond(
+                    content = """
+                        {
+                          "data": [
+                            { "id": 10, "seats_booked": 1, "source": "Seohara", "destination": "Delhi", "total_amount": "450", "booking_status": 1, "ride": 777 },
+                            { "id": 11, "seats_booked": 1, "source": "Noorpur", "destination": "Delhi", "total_amount": "380", "booking_status": 1, "ride": 777 }
+                          ]
+                        }
+                    """.trimIndent(),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+                request.url.encodedPath == "/v1/rides/driver/bookings/10/update/" -> respond(
+                    content = """{"data":{},"errors":null}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+                request.url.encodedPath == "/v1/rides/driver/bookings/11/update/" -> respond(
+                    content = """{"errors":"Cannot accept"}""",
+                    status = HttpStatusCode.BadRequest,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+                else -> respond(
+                    content = "{}",
+                    status = HttpStatusCode.NotFound,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val bookings = bookingRepo.getDriverRideBookings(rideId)
+        assertEquals(2, bookings.size)
+        assertEquals("Confirmed", bookings.first { it.id == "10" }.status)
+        assertEquals("Pending", bookings.first { it.id == "11" }.status)
+    }
+
+    @Test
+    fun updatePublishedRideSendsStopIdAndThrowsOnUnresolvedStopCoordinates() = runTest {
+        RideStateManager.reset()
+        val rideId = "888"
+        RideStateManager.addOrUpdatePublishedRide(
+            PublishedRideModel(
+                id = rideId,
+                origin = "Seohara",
+                destination = "Delhi",
+                dateTime = "2026-10-10 • 08:00 AM",
+                departureDate = "2026-10-10",
+                departureTime = "08:00 AM",
+                vehicleName = "Swift",
+                totalSeats = 4,
+                filledSeats = 0,
+                pricePerSeat = 450,
+                routeLocations = listOf(
+                    com.juko.app.core.model.RouteLocation(
+                        id = "src",
+                        name = "Seohara",
+                        order = 0,
+                        isSource = true,
+                        latitude = 29.2059,
+                        longitude = 78.4631
+                    ),
+                    com.juko.app.core.model.RouteLocation(
+                        id = "stop_42",
+                        name = "Noorpur",
+                        order = 1,
+                        latitude = 29.1528,
+                        longitude = 78.4146,
+                        backendStopId = 42
+                    ),
+                    com.juko.app.core.model.RouteLocation(
+                        id = "dst",
+                        name = "Delhi",
+                        order = 2,
+                        isDestination = true,
+                        latitude = 28.6139,
+                        longitude = 77.2090
+                    )
+                )
+            )
+        )
+
+        var capturedUpdateBody = ""
+        val mockClient = createMockHttpClient { request ->
+            if (request.url.encodedPath == "/v1/rides/888/update/" && request.method == HttpMethod.Put) {
+                capturedUpdateBody = (request.body as TextContent).text
+                respond(
+                    content = """{"data":{},"errors":null}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            } else {
+                respond(
+                    content = """{"data":[]}""",
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/json")
+                )
+            }
+        }
+
+        val noResultsPlaces = object : PlacesAutocompleteService by DefaultPlacesAutocompleteService() {
+            override suspend fun resolveCoordinatesForPlace(query: String): Pair<Double, Double>? = null
+            override suspend fun calculateRouteDurationMinutes(
+                origin: String,
+                destination: String,
+                originLoc: PlaceLocation?,
+                destinationLoc: PlaceLocation?,
+                pickupPoints: List<PlaceLocation>
+            ): Int = 180
+        }
+
+        val rideRepo = RideRepositoryImpl(mockClient, AppConfig, placesService = noResultsPlaces)
+
+        val updated = rideRepo.updatePublishedRide(
+            rideId = rideId,
+            origin = "Seohara",
+            destination = "Delhi",
+            intermediateStops = listOf("Noorpur"),
+            departureDate = "2026-10-10",
+            departureTime = "08:00 AM",
+            totalSeats = 4,
+            pricePerSeat = 450,
+            routeDurationMinutes = 180
+        )
+        assertTrue(updated)
+        assertTrue(capturedUpdateBody.contains("\"id\":42"), "Expected stop id=42 in: $capturedUpdateBody")
+
+        var thrown: Throwable? = null
+        try {
+            rideRepo.updatePublishedRide(
+                rideId = rideId,
+                origin = "Seohara",
+                destination = "Delhi",
+                intermediateStops = listOf("UnknownNonexistentTownXYZ"),
+                departureDate = "2026-10-10",
+                departureTime = "08:00 AM",
+                totalSeats = 4,
+                pricePerSeat = 450,
+                routeDurationMinutes = 180
+            )
+        } catch (e: Exception) {
+            thrown = e
+        }
+        assertTrue(thrown is IllegalArgumentException, "Expected IllegalArgumentException, got: $thrown")
+        assertTrue(thrown.message?.contains("UnknownNonexistentTownXYZ") == true)
+    }
+
+    @Test
+    fun getDriverRideBookingsOfflineFallbackPreservesPassengerStatusInsteadOfConfirming() = runTest {
+        RideStateManager.reset()
+        val rideId = "offline_ride"
+        RideStateManager.addOrUpdatePublishedRide(
+            PublishedRideModel(
+                id = rideId,
+                origin = "Seohara",
+                destination = "Delhi",
+                dateTime = "2026-10-10 • 08:00 AM",
+                departureDate = "2026-10-10",
+                departureTime = "08:00 AM",
+                vehicleName = "Swift",
+                totalSeats = 4,
+                filledSeats = 1,
+                pricePerSeat = 450,
+                passengersList = listOf(
+                    com.juko.app.core.model.PassengerEntry(id = "p1", name = "Asha", boardingStop = "Seohara", seats = 1, totalFare = 450, status = "Pending", bookingStatus = 1),
+                    com.juko.app.core.model.PassengerEntry(id = "p2", name = "Ravi", boardingStop = "Noorpur", seats = 1, totalFare = 380, status = "", bookingStatus = 0)
+                )
+            )
+        )
+
+        val mockClient = createMockHttpClient { respond(content = "{}", status = HttpStatusCode.NotFound) }
+        val bookingRepo = BookingRepositoryImpl(mockClient, AppConfig)
+        val bookings = bookingRepo.getDriverRideBookings(rideId)
+        assertEquals(2, bookings.size)
+        assertEquals("Pending", bookings.first { it.id == "p1" }.status)
+        assertEquals("Unknown", bookings.first { it.id == "p2" }.status)
     }
 }

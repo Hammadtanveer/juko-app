@@ -75,13 +75,21 @@ class LoginViewModel(
                 }
                 .onFailure { error ->
                     val friendlyMsg = error.toUserFriendlyMessage("We couldn't log you in. Please check your credentials and try again.")
-                    _state.update { 
-                        it.copy(
-                            isLoading = false, 
-                            generalError = friendlyMsg
-                        ) 
+                    val isUnverifiedEmail = friendlyMsg.contains("verify your email", ignoreCase = true) ||
+                        friendlyMsg.contains("email is not verified", ignoreCase = true) ||
+                        friendlyMsg.contains("email not verified", ignoreCase = true)
+                    if (isUnverifiedEmail) {
+                        _state.update { it.copy(isLoading = false, generalError = null) }
+                        _effect.send(LoginSideEffect.NavigateToOtp(email = email.trim()))
+                    } else {
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                generalError = friendlyMsg
+                            )
+                        }
+                        _effect.send(LoginSideEffect.ShowError(friendlyMsg))
                     }
-                    _effect.send(LoginSideEffect.ShowError(friendlyMsg))
                 }
         }
     }

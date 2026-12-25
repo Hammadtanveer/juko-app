@@ -22,6 +22,7 @@ import com.juko.app.core.network.dto.EstimateFareStartLocationInputDto
 import com.juko.app.core.network.dto.RideListApiResponseDto
 import com.juko.app.core.network.dto.UpdateRideDetailInputDto
 import com.juko.app.core.network.dto.UpdateRideStatusInputDto
+import com.juko.app.core.network.dto.formatDecimalPrice
 import com.juko.app.core.network.dto.toPublishedRideModel
 import io.ktor.client.HttpClient
 import io.ktor.client.request.delete
@@ -218,7 +219,7 @@ class RideRepositoryImpl(
                 longitude = formatCoordinate(stopCoords.second),
                 sequence = index,
                 estimatedPickupTime = stopPickupTime,
-                pricePerSeat = stopPrice
+                pricePerSeat = formatDecimalPrice(stopPrice)
             )
         }
 
@@ -560,7 +561,9 @@ class RideRepositoryImpl(
         val endIso = (startInstant + duration.minutes).toString()
 
         val stopsList = intermediateStops?.mapIndexed { index, stopName ->
-            val loc = existingRide?.routeLocations?.find { it.name.equals(stopName, ignoreCase = true) }
+            val loc = existingRide?.routeLocations?.find {
+                !it.isSource && !it.isDestination && it.name.equals(stopName, ignoreCase = true)
+            }
             var sLat = loc?.latitude
             var sLng = loc?.longitude
             if (!isValidCoordinate(sLat, sLng)) {
@@ -570,7 +573,7 @@ class RideRepositoryImpl(
             }
             if (!isValidCoordinate(sLat, sLng)) {
                 JukoLogger.e("RideAPI", "Update ride aborted: Unable to resolve valid coordinates for stop '$stopName'")
-                return false
+                throw IllegalArgumentException("We couldn't find coordinates for the stop \"$stopName\". Please re-select it and try again.")
             }
             val pickupTime = parseToIsoDateTime(
                 departureDate ?: existingRide?.departureDate ?: existingRide?.dateTime ?: "Today",
@@ -579,12 +582,13 @@ class RideRepositoryImpl(
             )
             val stopPrice = destinationPrices?.get(stopName) ?: (pricePerSeat ?: existingRide?.pricePerSeat ?: 100)
             CreateRideStopInputDto(
+                id = loc?.backendStopId,
                 location = stopName,
                 latitude = formatCoordinate(sLat!!),
                 longitude = formatCoordinate(sLng!!),
                 sequence = index,
                 estimatedPickupTime = pickupTime,
-                pricePerSeat = stopPrice
+                pricePerSeat = formatDecimalPrice(stopPrice)
             )
         } ?: emptyList()
 

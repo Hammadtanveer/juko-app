@@ -341,7 +341,7 @@ fun MainDrawerContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "JUKO App v1.0.0",
+                    text = "JUKO App v1.0",
                     style = MaterialTheme.typography.labelSmall,
                     color = JukoOnSurfaceVariant,
                     letterSpacing = 1.sp

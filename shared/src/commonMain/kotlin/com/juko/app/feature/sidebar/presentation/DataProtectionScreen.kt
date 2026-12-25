@@ -2,6 +2,7 @@ package com.juko.app.feature.sidebar.presentation
 import com.juko.app.core.presentation.theme.*
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,6 +28,7 @@ class DataProtectionScreen : Screen {
     override fun Content() {
         val navigator = LocalNavigator.currentOrThrow
         val spacing = LocalSpacing.current
+        val uriHandler = LocalUriHandler.current
         val primaryBlue = JukoPrimary
 
         Scaffold(
@@ -61,7 +64,7 @@ class DataProtectionScreen : Screen {
                 }
             },
             containerColor = MaterialTheme.colorScheme.background,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0)
+            contentWindowInsets = WindowInsets.navigationBars
         ) { padding ->
             Column(
                 modifier = Modifier
@@ -109,6 +112,48 @@ class DataProtectionScreen : Screen {
                     title = "5. Right to Erasure & Account Closure",
                     content = "You have full control over your data. You may request account deletion at any time via 'Close My Account' in the main menu, which permanently purges your personal profile records."
                 )
+
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    Text(
+                        text = "6. Contact & Support",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "If you have questions about this Privacy Policy or your data rights, contact us:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = JukoSecondary,
+                        lineHeight = 22.sp
+                    )
+                    Text(
+                        text = "support@juko.co.in",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryBlue,
+                        modifier = Modifier.clickable {
+                            runCatching { uriHandler.openUri("mailto:support@juko.co.in?subject=Juko%20Privacy%20Inquiry") }
+                        }
+                    )
+                    Text(
+                        text = "View Privacy Policy Online",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryBlue,
+                        modifier = Modifier.clickable {
+                            runCatching { uriHandler.openUri("https://dev.juko.co.in/privacy-policy/") }
+                        }
+                    )
+                    Text(
+                        text = "Account Deletion Portal",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = primaryBlue,
+                        modifier = Modifier.clickable {
+                            runCatching { uriHandler.openUri("https://dev.juko.co.in/delete-account/") }
+                        }
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(spacing.xl))
             }
