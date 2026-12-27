@@ -10,10 +10,16 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.juko.app.core.network.FcmTokenSyncService
 import com.juko.app.core.util.JukoLogger
 import `in`.co.juko.MainActivity
 import `in`.co.juko.R
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
 
 /**
  * Handles Firebase Cloud Messaging token updates and incoming push notifications.
@@ -26,6 +32,7 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         const val PREFS_NAME = "juko_fcm_prefs"
         const val KEY_FCM_TOKEN = "fcm_device_token"
         private val notificationIdCounter = AtomicInteger(1000)
+        private val tokenSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         internal fun nextNotificationId(): Int = notificationIdCounter.getAndIncrement()
 
@@ -56,6 +63,12 @@ class JukoFirebaseMessagingService : FirebaseMessagingService() {
         // Persist token locally
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit().putString(KEY_FCM_TOKEN, token).apply()
+
+        // Sync rotated token to backend when user is authenticated
+        val syncService = GlobalContext.getOrNull()?.getOrNull<FcmTokenSyncService>() ?: return
+        tokenSyncScope.launch {
+            syncService.syncToken(token)
+        }
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {

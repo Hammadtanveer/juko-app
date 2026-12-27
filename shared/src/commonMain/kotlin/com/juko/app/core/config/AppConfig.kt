@@ -28,6 +28,12 @@ object AppConfig {
     var deviceTokenProvider: suspend () -> String? = { null }
 
     /**
+     * Platform hook for the Android package name and signing cert SHA-1 (hex, no colons)
+     * sent in `X-Android-Package` / `X-Android-Cert` headers for restricted Google APIs.
+     */
+    var androidAppIdentityProvider: () -> AndroidAppIdentity? = { getPlatformAndroidAppIdentity() }
+
+    /**
      * Custom override for base URL (e.g. for switching to new server or local testing).
      */
     var customBaseUrl: String? = null

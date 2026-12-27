@@ -4,6 +4,7 @@ import com.juko.app.core.config.AppConfig
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.createPlatformHttpClient
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
@@ -12,6 +13,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -90,34 +92,33 @@ class GooglePlacesDataSource(
             val response = client.post(newApiUrl) {
                 contentType(ContentType.Application.Json)
                 header("X-Goog-Api-Key", apiKey)
+                applyAndroidRestrictionHeaders()
                 setBody(requestBody)
             }
 
             if (response.status.isSuccess()) {
                 val body = response.bodyAsText()
                 val root = json.parseToJsonElement(body).jsonObject
-                val suggestionsArray = root["suggestions"]?.jsonArray
-                if (suggestionsArray != null && suggestionsArray.isNotEmpty()) {
-                    val list = mutableListOf<PlaceSuggestion>()
-                    for (elem in suggestionsArray) {
-                        val pred = elem.jsonObject["placePrediction"]?.jsonObject ?: continue
-                        val placeId = pred["placeId"]?.jsonPrimitive?.content ?: continue
-                        val structured = pred["structuredFormat"]?.jsonObject
-                        val mainText = structured?.get("mainText")?.jsonObject?.get("text")?.jsonPrimitive?.content
-                            ?: pred["text"]?.jsonObject?.get("text")?.jsonPrimitive?.content
-                            ?: ""
-                        val secondaryText = structured?.get("secondaryText")?.jsonObject?.get("text")?.jsonPrimitive?.content ?: ""
+                val suggestionsArray = root["suggestions"]?.jsonArray ?: return@withContext emptyList()
+                val list = mutableListOf<PlaceSuggestion>()
+                for (elem in suggestionsArray) {
+                    val pred = elem.jsonObject["placePrediction"]?.jsonObject ?: continue
+                    val placeId = pred["placeId"]?.jsonPrimitive?.content ?: continue
+                    val structured = pred["structuredFormat"]?.jsonObject
+                    val mainText = structured?.get("mainText")?.jsonObject?.get("text")?.jsonPrimitive?.content
+                        ?: pred["text"]?.jsonObject?.get("text")?.jsonPrimitive?.content
+                        ?: ""
+                    val secondaryText = structured?.get("secondaryText")?.jsonObject?.get("text")?.jsonPrimitive?.content ?: ""
 
-                        list.add(
-                            PlaceSuggestion(
-                                placeId = placeId,
-                                primaryText = mainText,
-                                secondaryText = secondaryText
-                            )
+                    list.add(
+                        PlaceSuggestion(
+                            placeId = placeId,
+                            primaryText = mainText,
+                            secondaryText = secondaryText
                         )
-                    }
-                    if (list.isNotEmpty()) return@withContext list
+                    )
                 }
+                return@withContext list
             }
 
             // 3. Fallback to Legacy Places API if needed
@@ -125,9 +126,11 @@ class GooglePlacesDataSource(
                     "?input=$encodedQuery" +
                     "&components=country:in" +
                     "&types=(regions)" +
-                    "&sessiontoken=$sessionToken" +
-                    "&key=$apiKey"
-            val legacyResp = client.get(legacyUrl)
+                    "&sessiontoken=${sessionToken.encodeURLParameter()}" +
+                    "&key=${apiKey.encodeURLParameter()}"
+            val legacyResp = client.get(legacyUrl) {
+                applyAndroidRestrictionHeaders()
+            }
             if (legacyResp.status.isSuccess()) {
                 parseLegacyPredictions(legacyResp.bodyAsText())
             } else {
@@ -155,8 +158,13 @@ class GooglePlacesDataSource(
             if (!AppConfig.isGooglePlacesConfigured) return@withContext null
 
             // 2. Modern Google Places API (New)
-            val newDetailsUrl = "https://places.googleapis.com/v1/places/$placeId?fields=id,displayName,formattedAddress,location&key=$apiKey&sessionToken=$sessionToken"
-            val response = client.get(newDetailsUrl)
+            val newDetailsUrl = "https://places.googleapis.com/v1/places/${placeId.encodeURLPathPart()}" +
+                    "?fields=id,displayName,formattedAddress,location" +
+                    "&sessionToken=${sessionToken.encodeURLParameter()}"
+            val response = client.get(newDetailsUrl) {
+                header("X-Goog-Api-Key", apiKey)
+                applyAndroidRestrictionHeaders()
+            }
 
             if (response.status.isSuccess()) {
                 val body = response.bodyAsText()
@@ -179,15 +187,18 @@ class GooglePlacesDataSource(
                         isConfirmed = true
                     )
                 }
+                return@withContext null
             }
 
             // 3. Fallback to Legacy Place Details API
             val legacyUrl = "https://maps.googleapis.com/maps/api/place/details/json" +
-                    "?place_id=$placeId" +
+                    "?place_id=${placeId.encodeURLParameter()}" +
                     "&fields=geometry,name,formatted_address" +
-                    "&sessiontoken=$sessionToken" +
-                    "&key=$apiKey"
-            val legacyResp = client.get(legacyUrl)
+                    "&sessiontoken=${sessionToken.encodeURLParameter()}" +
+                    "&key=${apiKey.encodeURLParameter()}"
+            val legacyResp = client.get(legacyUrl) {
+                applyAndroidRestrictionHeaders()
+            }
             if (legacyResp.status.isSuccess()) {
                 parseLegacyPlaceDetails(placeId, legacyResp.bodyAsText())
             } else {
@@ -237,6 +248,7 @@ class GooglePlacesDataSource(
                 contentType(ContentType.Application.Json)
                 header("X-Goog-Api-Key", apiKey)
                 header("X-Goog-FieldMask", "routes.duration,routes.distanceMeters,routes.legs.distanceMeters")
+                applyAndroidRestrictionHeaders()
                 setBody(requestBody)
             }
 
@@ -265,6 +277,7 @@ class GooglePlacesDataSource(
                         )
                     }
                 }
+                return@withContext null
             }
 
             // 3. Fallback to Legacy Directions API
@@ -277,8 +290,10 @@ class GooglePlacesDataSource(
                     "?origin=$encodedOrigin" +
                     "&destination=$encodedDest" +
                     waypointsParam +
-                    "&key=$apiKey"
-            val legacyResp = client.get(legacyUrl)
+                    "&key=${apiKey.encodeURLParameter()}"
+            val legacyResp = client.get(legacyUrl) {
+                applyAndroidRestrictionHeaders()
+            }
             if (legacyResp.status.isSuccess()) {
                 parseLegacyDirections(legacyResp.bodyAsText())
             } else {
@@ -286,6 +301,16 @@ class GooglePlacesDataSource(
             }
         } catch (e: Exception) {
             null
+        }
+    }
+
+    private fun HttpRequestBuilder.applyAndroidRestrictionHeaders() {
+        val identity = AppConfig.androidAppIdentityProvider() ?: return
+        val pkg = identity.packageName.trim()
+        val cert = identity.sha1CertHex.replace(":", "").trim().uppercase()
+        if (pkg.isNotEmpty() && cert.isNotEmpty()) {
+            header("X-Android-Package", pkg)
+            header("X-Android-Cert", cert)
         }
     }
 
