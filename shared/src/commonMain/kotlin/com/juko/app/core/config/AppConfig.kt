@@ -4,9 +4,9 @@ package com.juko.app.core.config
  * Supported runtime backend environments.
  */
 enum class AppEnvironment(val defaultBaseUrl: String) {
-    DEV("https://j6w0b5nf-8000.inc1.devtunnels.ms"),
-    STAGING("https://staging-api.juko.app"),
-    PROD("https://api.juko.app")
+    DEV("https://dev.juko.co.in"),
+    STAGING("https://dev.juko.co.in"),
+    PROD("https://dev.juko.co.in")
 }
 
 /**
@@ -15,7 +15,7 @@ enum class AppEnvironment(val defaultBaseUrl: String) {
  */
 object AppConfig {
 
-    // shortcut: Using DEV tunnel while server is pending setup, update to PROD or use setServerUrl() when backend is deployed.
+    // Using https://dev.juko.co.in across all environments; override via setServerUrl() if needed.
     var environment: AppEnvironment = AppEnvironment.DEV
 
     /**
@@ -26,6 +26,12 @@ object AppConfig {
 
     /** Platform hook for the FCM registration token sent as login's nullable device_id. */
     var deviceTokenProvider: suspend () -> String? = { null }
+
+    /**
+     * Platform hook for the Android package name and signing cert SHA-1 (hex, no colons)
+     * sent in `X-Android-Package` / `X-Android-Cert` headers for restricted Google APIs.
+     */
+    var androidAppIdentityProvider: () -> AndroidAppIdentity? = { getPlatformAndroidAppIdentity() }
 
     /**
      * Custom override for base URL (e.g. for switching to new server or local testing).

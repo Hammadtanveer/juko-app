@@ -11,8 +11,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import cafe.adriel.voyager.navigator.CurrentScreen
 import cafe.adriel.voyager.navigator.Navigator
+import com.juko.app.core.config.AppConfig
 import com.juko.app.core.data.AuthStateManager
 import com.juko.app.core.data.TokenManager
+import com.juko.app.core.network.FcmTokenSyncService
 import com.juko.app.core.navigation.NotificationRoute
 import com.juko.app.core.navigation.NotificationRouter
 import com.juko.app.core.presentation.components.LocalRootNavigator
@@ -31,6 +33,7 @@ import org.koin.compose.koinInject
 fun App() {
     val tokenManager = koinInject<TokenManager>()
     val getProfileUseCase = koinInject<GetProfileUseCase>()
+    val fcmTokenSyncService = koinInject<FcmTokenSyncService>()
     val pendingRoute by NotificationRouter.pendingRoute.collectAsState()
     val isLoggedIn by AuthStateManager.isLoggedIn.collectAsState()
     val isAuthInitialized by AuthStateManager.isInitialized.collectAsState()
@@ -48,6 +51,9 @@ fun App() {
         if (hasToken) {
             pendingOtpStorage.clearPendingOtp()
             getProfileUseCase()
+            AppConfig.deviceTokenProvider()?.takeIf { it.isNotBlank() }?.let { fcmToken ->
+                fcmTokenSyncService.syncToken(fcmToken)
+            }
         } else {
             val savedOtp = pendingOtpStorage.loadPendingOtp()
             val savedFlow = savedOtp?.let { session ->

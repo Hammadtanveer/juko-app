@@ -11,6 +11,7 @@ import com.juko.app.core.domain.repository.RideRepository
 import com.juko.app.core.domain.repository.SearchRepository
 import com.juko.app.core.location.DefaultPlacesAutocompleteService
 import com.juko.app.core.location.PlacesAutocompleteService
+import com.juko.app.core.network.FcmTokenSyncService
 import com.juko.app.core.network.createJson
 import com.juko.app.core.network.createPlatformHttpClient
 import com.juko.app.feature.auth.di.authModule
@@ -39,6 +40,7 @@ val coreModule = module {
     single { createJson() }
     single<TokenManager> { createPersistentTokenManager() }
     single { createPlatformHttpClient(json = get(), tokenManager = get()) }
+    single { FcmTokenSyncService(httpClient = get(), tokenManager = get(), appConfig = get()) }
     single<PlacesAutocompleteService> { DefaultPlacesAutocompleteService() }
 }
 

@@ -7,7 +7,7 @@ class ErrorMessageMapperTest {
 
     @Test
     fun mapsHostResolutionAndOfflineErrorsToNoInternet() {
-        val err1 = Exception("Unable to resolve host \"j6w0b5nf-8000.inc1.devtunnels.ms\": No address associated with hostname")
+        val err1 = Exception("Unable to resolve host \"dev.juko.co.in\": No address associated with hostname")
         assertEquals("No internet connection. Please check your connection and try again.", err1.toUserFriendlyMessage())
 
         val err2 = Exception("java.net.UnknownHostException: Unable to resolve host")
