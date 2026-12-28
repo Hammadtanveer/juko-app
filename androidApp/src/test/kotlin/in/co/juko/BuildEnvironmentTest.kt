@@ -28,11 +28,7 @@ class BuildEnvironmentTest {
         configureAppForBuild()
 
         val expectedEnvironment = if (BuildConfig.DEBUG) AppEnvironment.DEV else AppEnvironment.PROD
-        val expectedUrl = if (BuildConfig.DEBUG) {
-            "https://j6w0b5nf-8000.inc1.devtunnels.ms"
-        } else {
-            "https://api.juko.app"
-        }
+        val expectedUrl = "https://dev.juko.co.in"
         assertEquals(expectedEnvironment, AppConfig.environment)
         assertEquals(expectedUrl, AppConfig.baseUrl)
         assertEquals(BuildConfig.DEBUG, AppConfig.isDebug)

@@ -48,11 +48,11 @@ class DtoSerializationTest {
         assertEquals("/media/vehicles/car.jpg", vehicle.images.first().image)
         assertTrue(vehicle.hasRoofRack)
 
-        val domain = vehicle.toDomain("https://api.juko.app")
+        val domain = vehicle.toDomain("https://dev.juko.co.in")
         assertEquals("DL 01 AB 1234", domain.plateNumber)
         assertEquals("10", domain.id)
-        assertEquals("https://api.juko.app/media/vehicles/car.jpg", domain.photos.first())
-        assertEquals("https://api.juko.app/media/vehicles/car.jpg", domain.imageUrl)
+        assertEquals("https://dev.juko.co.in/media/vehicles/car.jpg", domain.photos.first())
+        assertEquals("https://dev.juko.co.in/media/vehicles/car.jpg", domain.imageUrl)
     }
 
     @Test

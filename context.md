@@ -116,9 +116,9 @@ Source: `core/config/AppConfig.kt`, HTTP factories, `JukoApplication.kt`.
 
 | Environment | Configured base URL |
 |---|---|
-| DEV | https://j6w0b5nf-8000.inc1.devtunnels.ms |
-| STAGING | https://staging-api.juko.app |
-| PROD | https://api.juko.app |
+| DEV | https://dev.juko.co.in |
+| STAGING | https://dev.juko.co.in |
+| PROD | https://dev.juko.co.in |
 
 **Android startup now selects DEV for debug and PROD for release via BuildConfig.APP_ENVIRONMENT.** The shared AppConfig initial default remains DEV; Android applies its build setting before initializing networking. Startup clears an existing custom URL override. Explicit runtime overrides remain available through `customBaseUrl` / `setServerUrl()`. These URLs are configuration values; reachability was not tested. iOS environment selection requires a separate platform review.
 
